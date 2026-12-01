@@ -69,4 +69,9 @@ def new_page(browser, server):
 def open_beta_with_sample(pg):
     """Open Beta's home page and wait until the sample project ("TEST – Beta Sample") is in storage."""
     pg.goto(pg.base + 'beta/index.html')
-    pg.wait_for_function("window.ftGetSetting && ftGetSetting('betaSeed', null).then(v => !!v)", polling=250, timeout=20000)
+    # wait_for_function doesn't await a returned Promise (a Promise is truthy), so poll the flag from Python.
+    for _ in range(80):
+        if pg.evaluate("window.ftGetSetting ? ftGetSetting('betaSeed', null).then(v => !!v) : false"):
+            return
+        pg.wait_for_timeout(250)
+    raise AssertionError('Beta sample project was not seeded within 20 s')
