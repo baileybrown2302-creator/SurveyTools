@@ -298,6 +298,21 @@ async function ftGetAllBidContracts() { return ftGetAll('bidContracts'); }
 async function ftGetBidContract(id) { return ftGet('bidContracts', id); }
 async function ftSaveBidContract(c) { return ftPut('bidContracts', c); }
 async function ftDeleteBidContract(id) { return ftDelete('bidContracts', id); }
+// Which bid contracts (AEBs) belong to a project: an explicit link set when the AEB was synced to Project
+// Manager, otherwise the same contract number, or the same NDOT Project ID (EA).
+function ftBidMatchesProject(b, proj) {
+  if (!b || !proj) return false;
+  if (b.pmProjectId) return b.pmProjectId === proj.id;
+  const n = s => String(s || '').trim().toLowerCase();
+  if (b.projectId && b.projectId === proj.id) return true;
+  if (n(b.contractNo) && n(b.contractNo) === n(proj.contractNumber)) return true;
+  if (n(b.projectId) && n(b.projectId) === n(proj.projectId)) return true;
+  return false;
+}
+async function ftGetBidContractsForProject(projectId) {
+  const [proj, all] = await Promise.all([ftGet('projects', projectId), ftGetAllBidContracts()]);
+  return all.filter(b => ftBidMatchesProject(b, proj || { id: projectId }));
+}
 
 // --- Stake session context (navigation) ---
 async function ftGetStakeContext() { return ftGet('stakeContext', 'active'); }
@@ -362,12 +377,13 @@ async function ftGetProjectManifest(projectId) {
     ftGetSoilTestsByProject(projectId),
     ftGetAlignmentsForProject(projectId),
   ]);
+  const projRec = await ftGet('projects', projectId);
   return {
     projectId,
     levelProject: levelProject || null,
     controlProject: controlProject || null,
     materials: materials || null,
-    bidContracts: allBidContracts.filter(b => b.projectId === projectId),
+    bidContracts: allBidContracts.filter(b => ftBidMatchesProject(b, projRec || { id: projectId })),
     levelLoops: loops,
     controlPoints: controlPts,
     stakeSessions: sessions,

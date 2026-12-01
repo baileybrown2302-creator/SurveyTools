@@ -770,6 +770,9 @@ async function init() {
   contracts = await ftGetAllBidContracts();
   contracts.sort((a,b) => (b.created||0) - (a.created||0));
   renderContractList();
+  // Opened from Project Manager: bidestimate.html?contract=<id>
+  const want = new URLSearchParams(location.search).get('contract');
+  if (want && contracts.some(c => c.id === want)) openContract(want);
 }
 init();
 
@@ -1761,6 +1764,7 @@ async function applyPmSync(bidContract, existingProject) {
     // Apply only checked fields
     selected.forEach(f => { proj[f.pmKey] = bidContract[f.key]; });
     await ftSaveProject(proj);
+    bidContract.pmProjectId = id; if (bidContract.id) await ftSaveBidContract(bidContract);
     // Create stub materials entry so project appears in other tools
     await ftSaveMaterials({ id, number: proj.contractNumber || proj.projectNumber || proj.name || id, description: '', archived: false, created: proj.created, materials: [] });
     closePmSyncSheet();
@@ -1770,6 +1774,7 @@ async function applyPmSync(bidContract, existingProject) {
     const updated = { ...existingProject };
     selected.forEach(f => { updated[f.pmKey] = bidContract[f.key]; });
     await ftSaveProject(updated);
+    bidContract.pmProjectId = updated.id; if (bidContract.id) await ftSaveBidContract(bidContract);
     closePmSyncSheet();
     showToast('Project updated in Project Manager');
   }

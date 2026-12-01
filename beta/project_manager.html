@@ -245,6 +245,11 @@
             <div id="detailStakeSessions"><div class="data-empty">Loading…</div></div>
         </div>
 
+        <div class="section-card" id="detailBidCard" style="display:none">
+            <div class="section-card-title">Bid Items (AEB)</div>
+            <div id="detailBidContracts"></div>
+        </div>
+
         <div class="section-card">
             <div class="section-card-title">Materials</div>
             <div id="detailMaterials"><div class="data-empty">Loading…</div></div>
@@ -613,6 +618,25 @@ async function openDetailView(projectId) {
             </div>`;
         }).join('');
     }
+
+    // Bid Items (AEB) linked to this project: shown only when one has been added
+    const bids = await ftGetBidContractsForProject(projectId);
+    document.getElementById('detailBidCard').style.display = bids.length ? '' : 'none';
+    document.getElementById('detailBidContracts').innerHTML = bids.map(b => {
+        const items = (b.breakouts || []).reduce((n, bo) => n + (bo.items || []).length, 0);
+        const total = (b.breakouts || []).reduce((s, bo) => s + (bo.items || []).reduce((a, i) => a + (+i.itemCost || 0), 0), 0);
+        const meta = [(b.breakouts || []).length + ' breakout' + ((b.breakouts || []).length !== 1 ? 's' : ''), items + ' item' + (items !== 1 ? 's' : ''),
+            total ? '$' + total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''].filter(Boolean).join(' \u00b7 ');
+        return `<div class="data-item">
+            <div class="data-item-info">
+                <div class="data-item-name">Contract ${escHtml(b.contractNo || '—')}${b.location ? ' \u2014 ' + escHtml(b.location) : ''}</div>
+                <div class="data-item-meta">${escHtml(meta)}</div>
+            </div>
+            <div class="data-item-actions">
+                <a href="bidestimate.html?contract=${encodeURIComponent(b.id)}" class="btn btn-primary btn-xs">Open AEB</a>
+            </div>
+        </div>`;
+    }).join('');
 
     const matEl = document.getElementById('detailMaterials');
     if (!materialsData || !materialsData.materials || materialsData.materials.length === 0) {
