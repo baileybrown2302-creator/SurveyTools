@@ -1,6 +1,8 @@
 # SurveyTools
 Level Looping tool and other survey helping tools
 
+Developer notes (layout, release checklist, tests): see [CLAUDE.md](CLAUDE.md). Tests: `python -m pytest tests -q`; before committing: `python3 tools/check_release.py`.
+
 ## Demo version (`/demo/`)
 
 A desktop demonstration build: the app runs inside a phone frame on the left and a map with walk
