@@ -60,6 +60,10 @@
         .label { display:block; font-size:0.85em; font-weight:600; color:var(--text-secondary); margin-bottom:4px; }
         .input, .select-input { display:block; width:100%; padding:10px 12px; border:1.5px solid var(--input-border); border-radius:8px; background:var(--input-bg); color:var(--text-primary); font-size:1em; outline:none; transition:border-color 0.2s; }
         .input:focus, .select-input:focus { border-color:var(--accent-blue); box-shadow:0 0 0 3px rgba(59,130,246,0.15); }
+        /* iOS Safari: native date inputs ignore width:100% and overflow their container */
+        input[type="date"].input { -webkit-appearance:none; appearance:none; min-width:0; max-width:100%; min-height:44px; }
+        input[type="date"].input::-webkit-date-and-time-value { text-align:left; }
+        #projectInfoFields > div { min-width:0; }
         .button { display:inline-flex; align-items:center; justify-content:center; padding:10px 16px; border:none; border-radius:10px; font-size:0.9em; font-weight:600; cursor:pointer; transition:all 0.15s ease; color:white; min-height:44px; min-width:44px; -webkit-user-select:none; user-select:none; }
         .button:active:not(:disabled) { transform:scale(0.97); } .button:disabled { opacity:0.4; cursor:not-allowed; }
         .button-primary { background:var(--accent-blue); } .button-primary:hover:not(:disabled) { background:var(--accent-blue-hover); }
