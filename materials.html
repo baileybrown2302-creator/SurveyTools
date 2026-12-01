@@ -302,15 +302,30 @@
             <div class="section-divider">Mix Design Info</div>
             <div class="field-group"><label class="label">Mix Design ID / Number</label><input class="input" type="text" id="hma_id" placeholder="e.g., SM-9.5A"></div>
             <div class="two-col">
+                <div class="field-group"><label class="label">JMF #</label><input class="input" type="text" id="hma_jmf" placeholder="JMF number"></div>
+                <div class="field-group"><label class="label">Hot Plant</label><input class="input" type="text" id="hma_plant" placeholder="Plant name / location"></div>
+            </div>
+            <div class="two-col">
                 <div class="field-group"><label class="label">JMF Density (pcf)</label><input class="input" type="number" inputmode="decimal" id="hma_density" placeholder="e.g., 148.5" step="0.1"></div>
                 <div class="field-group"><label class="label">Bitumen Ratio (%)</label><input class="input" type="number" inputmode="decimal" id="hma_ac" placeholder="e.g., 5.2" step="0.01"></div>
             </div>
-            <div class="field-group"><label class="label">Notes <span class="optional">(optional)</span></label><textarea class="textarea-input" id="hma_notes" placeholder="Additional notes…"></textarea></div>
+            <div class="field-group"><label class="label">Mineral Filler (%)</label><input class="input" type="number" inputmode="decimal" id="hma_filler" placeholder="e.g., 1.5" step="0.01"></div>
+            <div class="section-divider">Asphalt Binder</div>
+            <div class="two-col">
+                <div class="field-group"><label class="label">Asphalt Supplier</label><input class="input" type="text" id="hma_binderSupplier" placeholder="Supplier"></div>
+                <div class="field-group"><label class="label">Grade</label><input class="input" type="text" id="hma_binderGrade" placeholder="e.g., PG 64-28NV"></div>
+            </div>
+            <div class="section-divider">Bin Sizes / %</div>
+            <div id="hma_binList"></div>
+            <div id="hma_binTotal" style="font-size:0.8em;font-weight:700;color:var(--text-muted);margin:0 0 4px;"></div>
+            <button type="button" class="rep-add" onclick="concAddRow('bins')">+ Add bin</button>
+            <div class="field-group" style="margin-top:12px;"><label class="label">Notes <span class="optional">(optional)</span></label><textarea class="textarea-input" id="hma_notes" placeholder="Additional notes…"></textarea></div>
         </div>
         <!-- Concrete -->
         <div id="fields_Concrete" class="hidden">
             <div class="section-divider">Mix Design Info</div>
             <div class="field-group"><label class="label">Mix Design ID / Number</label><input class="input" type="text" id="conc_id" placeholder="e.g., A4-4000"></div>
+            <div class="field-group"><label class="label">Concrete Supplier</label><input class="input" type="text" id="conc_supplier" placeholder="Ready-mix supplier / plant"></div>
             <div class="two-col">
                 <div class="field-group"><label class="label">Unit Weight (pcf)</label><input class="input" type="number" inputmode="decimal" id="conc_uw" placeholder="e.g., 150.0" step="0.1"></div>
                 <div class="field-group"><label class="label">f'c (psi)</label><input class="input" type="number" inputmode="numeric" id="conc_fc" placeholder="e.g., 4000"></div>
@@ -535,19 +550,25 @@ function fallbackDownload(text,filename){
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2);}
 // Concrete: repeatable rows for approved admixtures and aggregate sources
 const CONC_ADMIX_TYPES=['Air entraining','Water reducer','Mid-range water reducer','High-range water reducer','Retarder','Accelerator','Corrosion inhibitor','Shrinkage reducer','Fly ash / SCM','Other'];
-const CONC_AGG_TYPES=['Coarse','Fine','Intermediate','Other'];
+const CONC_AGG_TYPES=['Coarse','Fine','#4','#7','#8','#57','#67','#89','Other'];
 function concRowHtml(kind,v,i){
     const opt=(list,sel)=>`<option value="">Type…</option>`+list.map(o=>`<option${o===sel?' selected':''}>${escHtml(o)}</option>`).join('')+(sel&&!list.includes(sel)?`<option selected>${escHtml(sel)}</option>`:'');
     const del=`<button type="button" class="rep-del" title="Remove" aria-label="Remove" onclick="concDelRow('${kind}',${i})">×</button>`;
     if(kind==='admix')return`<div class="rep-card" data-i="${i}"><div class="rep-row"><input class="input" data-f="product" placeholder="Product name" value="${escHtml(v.product)}"><select class="select-input" data-f="type">${opt(CONC_ADMIX_TYPES,v.type)}</select>${del}</div>
         <div class="rep-row" style="margin-bottom:0"><input class="input" data-f="mfr" placeholder="Manufacturer (opt)" value="${escHtml(v.mfr)}"><input class="input" data-f="dose" placeholder="Dosage (opt)" value="${escHtml(v.dose)}"><span></span></div></div>`;
-    return`<div class="rep-card" data-i="${i}"><div class="rep-row"><input class="input" data-f="source" placeholder="Source / pit name" value="${escHtml(v.source)}"><select class="select-input" data-f="type">${opt(CONC_AGG_TYPES,v.type)}</select>${del}</div>
+    if(kind==='bins')return`<div class="rep-card" data-i="${i}" style="padding:6px 8px"><div class="rep-row" style="margin-bottom:0;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 36px"><input class="input" data-f="size" placeholder="Bin / size (e.g., 3/4&quot;, RAP)" value="${escHtml(v.size)}"><input class="input" data-f="pct" type="number" inputmode="decimal" step="0.1" placeholder="%" value="${escHtml(v.pct)}" oninput="binTotal()">${del}</div></div>`;
+    const oth=v.type==='Other';
+    return`<div class="rep-card" data-i="${i}"><div class="rep-row"><input class="input" data-f="source" placeholder="Source / pit name" value="${escHtml(v.source)}"><select class="select-input" data-f="type" onchange="aggTypeChange(this)">${opt(CONC_AGG_TYPES,v.type)}</select>${del}</div>
+        <div class="rep-row agg-other${oth?'':' hidden'}"><input class="input rep-wide" data-f="typeOther" placeholder="Describe size / type" value="${escHtml(v.typeOther)}"></div>
         <div class="rep-row" style="margin-bottom:0"><input class="input" data-f="pit" placeholder="Pit / source no. (opt)" value="${escHtml(v.pit)}"><input class="input" data-f="supplier" placeholder="Supplier (opt)" value="${escHtml(v.supplier)}"><span></span></div></div>`;
 }
-function concListEl(kind){return document.getElementById(kind==='admix'?'conc_admixList':'conc_aggList');}
-function concRender(kind,rows){concListEl(kind).innerHTML=(rows||[]).map((v,i)=>concRowHtml(kind,v||{},i)).join('');}
+function concListEl(kind){return document.getElementById(kind==='admix'?'conc_admixList':kind==='bins'?'hma_binList':'conc_aggList');}
+function aggTypeChange(sel){const o=sel.closest('.rep-card').querySelector('.agg-other');o.classList.toggle('hidden',sel.value!=='Other');if(sel.value==='Other')o.querySelector('input').focus();}
+function aggTypeText(a){return a.type==='Other'?(a.typeOther||'Other'):(a.type||'');}
+function binTotal(){const el=document.getElementById('hma_binTotal');if(!el)return;const rows=concRows('bins').filter(r=>r.pct!=='');if(!rows.length){el.textContent='';return;}const s=rows.reduce((a,r)=>a+(+r.pct||0),0);el.textContent=`Total: ${+s.toFixed(2)}%`+(Math.abs(s-100)>0.05?' (not 100%)':' ✓');el.style.color=Math.abs(s-100)>0.05?'#d97706':'var(--accent-green,#16a34a)';}
+function concRender(kind,rows){concListEl(kind).innerHTML=(rows||[]).map((v,i)=>concRowHtml(kind,v||{},i)).join('');if(kind==='bins')binTotal();}
 function concRows(kind){return[...concListEl(kind).querySelectorAll('.rep-card')].map(c=>{const o={};c.querySelectorAll('[data-f]').forEach(el=>o[el.dataset.f]=el.value.trim());return o;});}
-function concRead(kind){return concRows(kind).filter(o=>Object.values(o).some(Boolean));}
+function concRead(kind){return concRows(kind).map(o=>{if('typeOther'in o&&o.type!=='Other')delete o.typeOther;if(kind==='bins')o.pct=o.pct===''?null:+o.pct;return o;}).filter(o=>Object.values(o).some(v=>v!==''&&v!=null));}
 function concAddRow(kind){const rows=concRows(kind);rows.push({});concRender(kind,rows);const cards=concListEl(kind).querySelectorAll('.rep-card');cards[cards.length-1].querySelector('input').focus();}
 function concDelRow(kind,i){const rows=concRows(kind);rows.splice(i,1);concRender(kind,rows);}
 function escHtml(str){if(!str)return'';return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
@@ -698,7 +719,7 @@ function getMaterialTitle(m){
     return m.other_name||'Unnamed Material';
 }
 function getMaterialSubtitle(m){
-    if(m.category==='HMA')return[m.hma_density?`JMF: ${m.hma_density} pcf`:'',m.hma_ac?`AC: ${m.hma_ac}%`:''].filter(Boolean).join('  |  ');
+    if(m.category==='HMA')return[m.hma_plant||'',m.hma_density?`JMF: ${m.hma_density} pcf`:'',m.hma_ac?`AC: ${m.hma_ac}%`:''].filter(Boolean).join('  |  ');
     if(m.category==='Concrete'){const na=(m.conc_admix||[]).length,ng=(m.conc_agg||[]).length;return[m.conc_uw?`${m.conc_uw} pcf`:'',m.conc_fc?`f'c: ${m.conc_fc} psi`:'',na?`${na} admixture${na>1?'s':''}`:'',ng?`${ng} agg source${ng>1?'s':''}`:''].filter(Boolean).join('  |  ');}
     if(m.category==='Granular')return m.gran_source?`Source: ${m.gran_source}`:'';
     return m.other_uw?`${m.other_uw} pcf`:'';
@@ -770,15 +791,21 @@ function renderMaterialBody(m){
         <div><div class="data-label">Mix Design ID</div><div class="data-value">${escHtml(m.hma_id||'—')}</div></div>
         <div><div class="data-label">JMF Density</div><div class="data-value">${m.hma_density!=null?m.hma_density+' pcf':'—'}</div></div>
         <div><div class="data-label">Bitumen Ratio</div><div class="data-value">${m.hma_ac!=null?m.hma_ac+'%':'—'}</div></div>
+        ${m.hma_jmf?`<div><div class="data-label">JMF #</div><div class="data-value">${escHtml(m.hma_jmf)}</div></div>`:''}
+        ${m.hma_plant?`<div><div class="data-label">Hot Plant</div><div class="data-value">${escHtml(m.hma_plant)}</div></div>`:''}
+        ${m.hma_filler!=null?`<div><div class="data-label">Mineral Filler</div><div class="data-value">${m.hma_filler}%</div></div>`:''}
+        ${m.hma_binderSupplier||m.hma_binderGrade?`<div><div class="data-label">Asphalt Binder</div><div class="data-value">${escHtml([m.hma_binderGrade,m.hma_binderSupplier].filter(Boolean).join(' — '))}</div></div>`:''}
+        ${(m.hma_bins||[]).length?`<div class="data-full"><div class="data-label">Bin Sizes / %</div><table class="rep-table"><tr><th>Bin / size</th><th style="text-align:right">%</th></tr>${m.hma_bins.map(b=>`<tr><td>${escHtml(b.size||'—')}</td><td style="text-align:right">${b.pct!=null?b.pct+'%':''}</td></tr>`).join('')}${m.hma_bins.some(b=>b.pct!=null)?`<tr><td><strong>Total</strong></td><td style="text-align:right"><strong>${+m.hma_bins.reduce((a,b)=>a+(+b.pct||0),0).toFixed(2)}%</strong></td></tr>`:''}</table></div>`:''}
         ${m.hma_notes?`<div class="data-full"><div class="data-label">Notes</div><div class="description-block">${escHtml(m.hma_notes)}</div></div>`:''}
         ${photoStripHtml(m)}
     </div>`;
     if(m.category==='Concrete')return`<div class="data-grid">
         <div><div class="data-label">Mix Design ID</div><div class="data-value">${escHtml(m.conc_id||'—')}</div></div>
+        ${m.conc_supplier?`<div><div class="data-label">Concrete Supplier</div><div class="data-value">${escHtml(m.conc_supplier)}</div></div>`:''}
         <div><div class="data-label">Unit Weight</div><div class="data-value">${m.conc_uw!=null?m.conc_uw+' pcf':'—'}</div></div>
         <div><div class="data-label">f'c</div><div class="data-value">${m.conc_fc!=null?m.conc_fc+' psi':'—'}</div></div>
         ${(m.conc_admix||[]).length?`<div class="data-full"><div class="data-label">Approved Admixtures</div><table class="rep-table"><tr><th>Product</th><th>Type</th><th>Manufacturer</th><th>Dosage</th></tr>${m.conc_admix.map(a=>`<tr><td>${escHtml(a.product||'—')}</td><td>${escHtml(a.type||'')}</td><td>${escHtml(a.mfr||'')}</td><td>${escHtml(a.dose||'')}</td></tr>`).join('')}</table></div>`:''}
-        ${(m.conc_agg||[]).length?`<div class="data-full"><div class="data-label">Aggregate Sources</div><table class="rep-table"><tr><th>Type</th><th>Source / Pit</th><th>Pit No.</th><th>Supplier</th></tr>${m.conc_agg.map(a=>`<tr><td>${escHtml(a.type||'')}</td><td>${escHtml(a.source||'—')}</td><td>${escHtml(a.pit||'')}</td><td>${escHtml(a.supplier||'')}</td></tr>`).join('')}</table></div>`:''}
+        ${(m.conc_agg||[]).length?`<div class="data-full"><div class="data-label">Aggregate Sources</div><table class="rep-table"><tr><th>Type</th><th>Source / Pit</th><th>Pit No.</th><th>Supplier</th></tr>${m.conc_agg.map(a=>`<tr><td>${escHtml(aggTypeText(a))}</td><td>${escHtml(a.source||'—')}</td><td>${escHtml(a.pit||'')}</td><td>${escHtml(a.supplier||'')}</td></tr>`).join('')}</table></div>`:''}
         ${m.conc_notes?`<div class="data-full"><div class="data-label">Notes</div><div class="description-block">${escHtml(m.conc_notes)}</div></div>`:''}
         ${photoStripHtml(m)}
     </div>`;
@@ -840,18 +867,18 @@ function openEditMaterial(id){
     clearMaterialForm();
     document.getElementById('mm_cat').value=m.category;
     updateModalFields();
-    if(m.category==='HMA'){document.getElementById('hma_id').value=m.hma_id||'';document.getElementById('hma_density').value=m.hma_density??'';document.getElementById('hma_ac').value=m.hma_ac??'';document.getElementById('hma_notes').value=m.hma_notes||'';}
-    else if(m.category==='Concrete'){document.getElementById('conc_id').value=m.conc_id||'';document.getElementById('conc_uw').value=m.conc_uw??'';document.getElementById('conc_fc').value=m.conc_fc??'';document.getElementById('conc_notes').value=m.conc_notes||'';concRender('admix',m.conc_admix);concRender('agg',m.conc_agg);}
+    if(m.category==='HMA'){document.getElementById('hma_id').value=m.hma_id||'';document.getElementById('hma_density').value=m.hma_density??'';document.getElementById('hma_ac').value=m.hma_ac??'';document.getElementById('hma_notes').value=m.hma_notes||'';['hma_jmf','hma_plant','hma_binderSupplier','hma_binderGrade'].forEach(k=>document.getElementById(k).value=m[k]||'');document.getElementById('hma_filler').value=m.hma_filler??'';concRender('bins',m.hma_bins);}
+    else if(m.category==='Concrete'){document.getElementById('conc_id').value=m.conc_id||'';document.getElementById('conc_uw').value=m.conc_uw??'';document.getElementById('conc_fc').value=m.conc_fc??'';document.getElementById('conc_notes').value=m.conc_notes||'';document.getElementById('conc_supplier').value=m.conc_supplier||'';concRender('admix',m.conc_admix);concRender('agg',m.conc_agg);}
     else if(m.category==='Granular'){document.getElementById('gran_name').value=m.gran_name||'';document.getElementById('gran_source').value=m.gran_source||'';document.getElementById('gran_proctorTestNo').value=m.gran_proctorTestNo||'';document.getElementById('gran_proctorDate').value=m.gran_proctorDate||'';document.getElementById('gran_mdd').value=m.gran_mdd??'';document.getElementById('gran_omc').value=m.gran_omc??'';document.getElementById('gran_mdd_corr').value=m.gran_mdd_corr??'';document.getElementById('gran_omc_corr').value=m.gran_omc_corr??'';document.getElementById('gran_desc').value=m.gran_desc||'';_editProctors=JSON.parse(JSON.stringify(m.gran_proctors||[]));_editCorrelations=JSON.parse(JSON.stringify(m.gran_correlations||[]));renderModalProctors();renderModalCorrelations();}
     else{document.getElementById('other_name').value=m.other_name||'';document.getElementById('other_uw').value=m.other_uw??'';document.getElementById('other_notes').value=m.other_notes||'';}
     _editPhotos=JSON.parse(JSON.stringify(m.photos||[]));renderModalPhotos();
     openModal('materialModal');
 }
 function clearMaterialForm(){
-    ['hma_id','hma_density','hma_ac','hma_notes','conc_id','conc_uw','conc_fc','conc_notes',
+    ['hma_id','hma_density','hma_ac','hma_notes','hma_jmf','hma_plant','hma_filler','hma_binderSupplier','hma_binderGrade','conc_supplier','conc_id','conc_uw','conc_fc','conc_notes',
      'gran_name','gran_source','gran_proctorTestNo','gran_proctorDate','gran_mdd','gran_omc','gran_mdd_corr','gran_omc_corr','gran_desc',
      'other_name','other_uw','other_notes'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
-    _editProctors=[];_editCorrelations=[];_editPhotos=[];concRender('admix',[]);concRender('agg',[]);
+    _editProctors=[];_editCorrelations=[];_editPhotos=[];concRender('admix',[]);concRender('agg',[]);concRender('bins',[]);
     renderModalPhotos();
     // Collapse toggle sections
     ['proctorLog','corrList'].forEach(k=>{
@@ -865,8 +892,8 @@ async function saveMaterial(){
     const c=getContract(currentContractId);
     if(!c.materials)c.materials=[];
     let m={id:editingMaterialId||uid(),category:cat};
-    if(cat==='HMA'){const id=document.getElementById('hma_id').value.trim();if(!id){alert('Enter a mix design ID.');return;}m.hma_id=id;m.hma_density=parseNum('hma_density');m.hma_ac=parseNum('hma_ac');m.hma_notes=document.getElementById('hma_notes').value.trim();}
-    else if(cat==='Concrete'){const id=document.getElementById('conc_id').value.trim();if(!id){alert('Enter a mix design ID.');return;}m.conc_id=id;m.conc_uw=parseNum('conc_uw');m.conc_fc=parseNum('conc_fc');m.conc_notes=document.getElementById('conc_notes').value.trim();m.conc_admix=concRead('admix');m.conc_agg=concRead('agg');}
+    if(cat==='HMA'){const id=document.getElementById('hma_id').value.trim();if(!id){alert('Enter a mix design ID.');return;}m.hma_id=id;m.hma_density=parseNum('hma_density');m.hma_ac=parseNum('hma_ac');m.hma_filler=parseNum('hma_filler');['hma_jmf','hma_plant','hma_binderSupplier','hma_binderGrade'].forEach(k=>m[k]=document.getElementById(k).value.trim());m.hma_bins=concRead('bins');m.hma_notes=document.getElementById('hma_notes').value.trim();}
+    else if(cat==='Concrete'){const id=document.getElementById('conc_id').value.trim();if(!id){alert('Enter a mix design ID.');return;}m.conc_id=id;m.conc_uw=parseNum('conc_uw');m.conc_fc=parseNum('conc_fc');m.conc_notes=document.getElementById('conc_notes').value.trim();m.conc_supplier=document.getElementById('conc_supplier').value.trim();m.conc_admix=concRead('admix');m.conc_agg=concRead('agg');}
     else if(cat==='Granular'){const name=document.getElementById('gran_name').value.trim();if(!name){alert('Enter a material name.');return;}m.gran_name=name;m.gran_source=document.getElementById('gran_source').value.trim();m.gran_proctorTestNo=document.getElementById('gran_proctorTestNo').value.trim();m.gran_proctorDate=document.getElementById('gran_proctorDate').value;m.gran_mdd=parseNum('gran_mdd');m.gran_omc=parseNum('gran_omc');m.gran_mdd_corr=parseNum('gran_mdd_corr');m.gran_omc_corr=parseNum('gran_omc_corr');m.gran_desc=document.getElementById('gran_desc').value.trim();m.gran_proctors=_editProctors;m.gran_correlations=_editCorrelations;}
     else{const name=document.getElementById('other_name').value.trim();if(!name){alert('Enter a material name.');return;}m.other_name=name;m.other_uw=parseNum('other_uw');m.other_notes=document.getElementById('other_notes').value.trim();}
     m.photos=_editPhotos;
