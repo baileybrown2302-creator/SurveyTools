@@ -247,7 +247,6 @@
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
             <button class="btn-ghost btn-small" style="display:none" id="archiveToggleBtn" onclick="toggleArchiveContract()"></button>
-            <button class="btn btn-danger btn-small" onclick="deleteCurrentContract()">Clear materials</button>
         </div>
     </div>
     <div class="cat-tabs" id="catTabs">
@@ -665,14 +664,6 @@ async function toggleArchiveContract(){
     const c=getContract(currentContractId);c.archived=!c.archived;await saveData();
     document.getElementById('archiveToggleBtn').textContent=c.archived?'Restore':'Archive';
     renderContracts();
-}
-function deleteCurrentContract(){
-    const c=getContract(currentContractId);
-    // Projects themselves are archived/deleted in Project Manager; this only clears the material list
-    showConfirm(`Clear materials for ${escHtml(cTitle(c))}?`,`Permanently deletes all ${(c.materials||[]).length} material entries. The project stays in Project Manager. Cannot be undone.`,'Clear',async ()=>{
-        c.materials=[]; await ftSaveMaterials(c);
-        showContractsView(); renderContracts();
-    });
 }
 
 // ── Materials ──────────────────────────────────────────
