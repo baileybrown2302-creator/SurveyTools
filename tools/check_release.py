@@ -17,8 +17,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 TAG = '<script src="lib/betaseed.js"></script>'
 BETA_DIFFERS = {'index.html', 'project_manager.html', 'sw.js', 'manifest.json', 'README.md'}
-BETA_ONLY = {'slope_stake.html', 'slope_stake_home.html', 'slope_stake_model.html', 'lib/betaseed.js', 'lib/sample_alignment.xml'}
+# Beta redesign in progress: these Beta files intentionally differ from main until the new look is promoted.
+# Fixes made in main meanwhile must be copied into them by hand.
+BETA_REDESIGN = {f for f in os.listdir('beta') if f.endswith('.html')} - BETA_DIFFERS
+BETA_ONLY = {'lib/ft-ui.css', 'lib/ft-ui.js', 'slope_stake.html', 'slope_stake_home.html', 'slope_stake_model.html', 'lib/betaseed.js', 'lib/sample_alignment.xml'}
 problems = []
+redesign_skipped = []
 
 
 def check_beta():
@@ -28,6 +32,8 @@ def check_beta():
             rel = os.path.relpath(b, 'beta')
             if rel in BETA_ONLY or rel in BETA_DIFFERS:
                 continue
+            if rel in BETA_REDESIGN:
+                redesign_skipped.append(rel); continue
             if not os.path.exists(rel):
                 problems.append(f'beta/{rel} has no main copy (add it to BETA_ONLY if that is intended)')
                 continue
@@ -92,6 +98,9 @@ if __name__ == '__main__':
     check_generated('demo/app', 'tools/build_demo.py')
     check_generated('desktop/app', 'tools/build_desktop.py')
     check_cache(sys.argv[1] if len(sys.argv) > 1 else 'origin/main')
+    if redesign_skipped:
+        print(f'Note: {len(redesign_skipped)} Beta pages are on the redesign and were not compared with main '
+              '(copy any main fixes into them by hand).')
     if problems:
         print('RELEASE CHECK FAILED:'); [print(' -', p) for p in problems]; sys.exit(1)
     print('Release check OK: beta mirrors main, demo and desktop are current, cache versions bumped.')

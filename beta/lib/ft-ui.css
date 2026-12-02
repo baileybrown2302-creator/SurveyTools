@@ -79,6 +79,9 @@ html[data-ui], html[data-ui][data-theme="high-contrast"] {
   --stadia-warn-bg: var(--ui-warn-soft); --stadia-warn-border: var(--ui-warn-fill);
   --stadia-danger-bg: var(--ui-bad-soft); --stadia-danger-border: var(--ui-bad-fill);
   --void-text: var(--ui-faint);
+  --result-bg: var(--ui-surface); --result-border: var(--ui-line-strong); --result-text: var(--ui-ink);
+  --warn-bg: var(--ui-warn-soft); --warn-border: color-mix(in srgb, var(--ui-warn-fill) 50%, transparent); --warn-text: var(--ui-warn);
+  --plan-bg: var(--ui-surface-2);
 }
 
 /* ── 3. Base ──────────────────────────────────────────────────────────── */
@@ -144,7 +147,10 @@ html[data-ui] .ft-theme-btn {
   width: auto !important;
 }
 html[data-ui] .ft-theme-btn .ft-ic { width: 17px; height: 17px; }
-@media (max-width: 380px) { html[data-ui] .top-nav .ft-theme-lbl { display: none; } }
+@media (max-width: 600px) {
+  html[data-ui] :is(.top-nav, .tool-nav) .ft-theme-lbl { display: none; }
+  html[data-ui] :is(.top-nav, .tool-nav) .ft-theme-btn { width: 38px !important; padding: 0 !important; }
+}
 
 /* ── Buttons ── */
 html[data-ui] :is(.btn, .button) {
@@ -275,3 +281,49 @@ html[data-ui].ftd :is(.modal-sheet, .sheet) { border: 1px solid var(--ui-line); 
 }
 .ui-iconbtn .ft-ic { width: 20px; height: 20px; }
 .ui-iconbtn:active { background: var(--ui-surface-3); }
+
+/* ── Status colours used by individual pages (badges, chips, pass/fail) ── */
+html[data-ui] :is(.chip-green, .pill-green, .badge-pass, .pf-pass, .verdict-pass, .funding-federal, .result-pass, .check-pass, .status-ok) {
+  background: var(--ui-ok-soft) !important; color: var(--ui-ok) !important; border-color: color-mix(in srgb, var(--ui-ok) 35%, transparent) !important;
+}
+html[data-ui] :is(.badge-fail, .pf-fail, .verdict-fail, .result-fail, .status-error) {
+  background: var(--ui-bad-soft) !important; color: var(--ui-bad) !important; border-color: color-mix(in srgb, var(--ui-bad) 35%, transparent) !important;
+}
+html[data-ui] :is(.chip-orange, .badge-warn, .badge-orange, .check-warn, .result-yellow) {
+  background: var(--ui-warn-soft) !important; color: var(--ui-warn) !important; border-color: color-mix(in srgb, var(--ui-warn-fill) 45%, transparent) !important;
+}
+html[data-ui] :is(.chip-blue, .pill-blue, .funding-state) {
+  background: var(--ui-info-soft) !important; color: var(--ui-info) !important; border-color: color-mix(in srgb, var(--ui-info) 30%, transparent) !important;
+}
+html[data-ui] :is(.rv-green, .rt-green, .rl-green) { color: var(--ui-ok) !important; }
+html[data-ui] :is(.rv-orange, .rt-orange, .rl-orange) { color: var(--ui-warn) !important; }
+html[data-ui] :is(.rv-blue, .rt-blue, .rl-blue) { color: var(--ui-ink) !important; }
+html[data-ui] :is(.row-pass) td { background: var(--ui-ok-soft) !important; }
+html[data-ui] :is(.row-fail) td { background: var(--ui-bad-soft) !important; }
+html[data-ui] :is(.error-msg, .error) { color: var(--ui-bad); }
+html[data-ui] :is(.btn-green) { background: var(--ui-ok-fill); color: #fff; }
+html[data-ui] :is(.btn-red) { background: var(--ui-surface); color: var(--ui-bad); border: 1px solid color-mix(in srgb, var(--ui-bad) 45%, transparent); }
+
+/* Selected segment / tab / option buttons: one look in both themes (pages used amber in dark) */
+html[data-ui] :is(.mode-btn, .mode-tab, .tab, .side-btn, .mix-source-btn, .shape-btn, .seg-btn).active,
+html[data-ui][data-theme="high-contrast"] :is(.mode-btn, .mode-tab, .tab, .side-btn, .mix-source-btn).active {
+  background: var(--ui-ink) !important; color: var(--ui-surface) !important; border-color: var(--ui-ink) !important;
+}
+html[data-ui] .shape-btn.active, html[data-ui][data-theme="high-contrast"] .shape-btn.active {
+  background: var(--ui-accent-soft) !important; color: var(--ui-ink) !important; border-color: var(--ui-accent) !important;
+}
+html[data-ui] .shape-btn.active .shape-label, html[data-ui][data-theme="high-contrast"] .shape-btn.active .shape-label { color: var(--ui-ink) !important; }
+html[data-ui][data-theme="high-contrast"] :is(.block-display, .conflict-badge) { color: var(--ui-warn) !important; }
+
+/* Station / Offset + Station Photos live readout: an instrument display */
+html[data-ui] .readout { border: 1px solid var(--ui-line-strong); border-left: 4px solid var(--ui-accent); border-radius: var(--ui-radius); background: var(--ui-surface); }
+html[data-ui] :is(.ro-sta, .ro-off) { font-family: var(--ui-mono); font-weight: 650; letter-spacing: -0.03em; color: var(--ui-ink); }
+html[data-ui] .ro-label { color: var(--ui-muted); opacity: 1; letter-spacing: 0.08em; }
+html[data-ui] .ro-align-name { color: var(--ui-ink); }
+html[data-ui] .ro-sub div { font-family: var(--ui-mono); font-weight: 600; }
+html[data-ui] .readout .badge { font-family: var(--ui-mono); letter-spacing: 0.05em; border-radius: 4px; }
+html[data-ui] .readout .badge.auto { background: var(--ui-ok-fill); }
+html[data-ui] .readout .badge.lock { background: var(--ui-warn-fill); color: #111; }
+html[data-ui] .chip.ok { border-color: color-mix(in srgb, var(--ui-ok) 45%, transparent); color: var(--ui-ok); }
+html[data-ui] .chip.bad { border-color: color-mix(in srgb, var(--ui-bad) 45%, transparent); color: var(--ui-bad); }
+html[data-ui] .chip.btnchip { border-color: var(--ui-line-strong); color: var(--ui-ink); }
