@@ -1,4 +1,4 @@
-"""Every page loads without JavaScript errors on a phone and on a desktop, in main, Beta and the demo.
+"""Every page loads without JavaScript errors on a phone and on a desktop, in main, Beta, the demo and the Office shell.
 Desktop width (1440px) must switch on the desktop layout (html.ftd) on pages that use lib/desktop.js."""
 import os, pytest
 from conftest import ROOT
@@ -8,7 +8,7 @@ BETA = sorted('beta/' + f for f in os.listdir(os.path.join(ROOT, 'beta')) if f.e
 
 
 @pytest.mark.parametrize('width', [430, 1440])
-@pytest.mark.parametrize('page', MAIN + BETA + ['demo/index.html'])
+@pytest.mark.parametrize('page', MAIN + BETA + ['demo/index.html', 'desktop/index.html'])
 def test_page_loads(new_page, page, width):
     pg = new_page(width)
     pg.goto(pg.base + page)

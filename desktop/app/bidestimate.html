@@ -1,0 +1,1792 @@
+<!DOCTYPE html>
+<html lang="en" data-ftd-width="1280">
+<head>
+<script src="../desktop_frame.js"></script>
+<script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Field Tools">
+<meta name="theme-color" content="#1a1a2e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="./icon.png">
+<link rel="apple-touch-icon" href="./icon.png">
+<script src="db.js"></script>
+<title>Bid Items — Field Tools</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg-primary: #f3f4f6; --bg-secondary: #ffffff; --bg-tertiary: #f9fafb;
+  --text-primary: #111827; --text-secondary: #374151; --text-muted: #9ca3af;
+  --border-primary: #e5e7eb; --border-secondary: #d1d5db;
+  --accent-blue: #3b82f6; --accent-green: #22c55e; --accent-orange: #f97316;
+  --accent-red: #ef4444; --accent-purple: #a855f7;
+  --shadow: 0 1px 3px rgba(0,0,0,0.1); --shadow-lg: 0 10px 25px rgba(0,0,0,0.12);
+}
+[data-theme="high-contrast"] {
+  --bg-primary: #000000; --bg-secondary: #0a0a0a; --bg-tertiary: #111111;
+  --text-primary: #ffffff; --text-secondary: #f0f0f0; --text-muted: #999999;
+  --border-primary: #333333; --border-secondary: #444444;
+  --accent-blue: #60a5fa; --accent-green: #4ade80; --accent-orange: #fb923c;
+  --accent-red: #f87171; --accent-purple: #c084fc;
+  --shadow: 0 1px 3px rgba(0,0,0,0.5); --shadow-lg: 0 10px 25px rgba(0,0,0,0.5);
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+  background: var(--bg-primary); color: var(--text-primary);
+  min-height: 100vh; -webkit-tap-highlight-color: transparent; overflow-x: hidden;
+}
+.hidden { display: none !important; }
+
+/* ── Top Nav ── */
+.top-nav {
+  background: var(--bg-secondary); border-bottom: 1.5px solid var(--border-primary);
+  padding: 12px 16px; display: flex; align-items: center; gap: 10px;
+  position: sticky; top: 0; z-index: 50; box-shadow: var(--shadow);
+}
+.nav-back {
+  color: var(--accent-blue); font-weight: 700; font-size: 0.9em;
+  background: none; border: none; cursor: pointer; padding: 4px 0; white-space: nowrap;
+  text-decoration: none;
+}
+.nav-title { font-weight: 800; font-size: 1em; color: var(--text-primary); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.nav-btn {
+  background: none; border: 1.5px solid var(--border-secondary);
+  border-radius: 8px; padding: 5px 10px; font-size: 0.75em; font-weight: 700;
+  color: var(--text-secondary); cursor: pointer;
+}
+.nav-btn:active { opacity: 0.7; }
+
+/* ── Buttons ── */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 18px; border-radius: 10px; font-size: 0.9em; font-weight: 700; border: none; cursor: pointer; transition: opacity 0.15s; }
+.btn:active { opacity: 0.75; }
+.btn-primary { background: var(--accent-blue); color: #fff; }
+.btn-secondary { background: var(--bg-secondary); color: var(--text-secondary); border: 1.5px solid var(--border-secondary); }
+.btn-danger { background: var(--accent-red); color: #fff; }
+.btn-full { width: 100%; }
+.btn-small { padding: 6px 12px; font-size: 0.8em; border-radius: 8px; }
+
+/* ── Contract List ── */
+#contractListView { min-height: 100vh; }
+.list-header { padding: 16px; display: flex; gap: 10px; }
+.contract-card {
+  margin: 0 16px 10px; background: var(--bg-secondary);
+  border: 1.5px solid var(--border-primary); border-radius: 14px;
+  padding: 16px; cursor: pointer; box-shadow: var(--shadow);
+  transition: border-color 0.15s;
+}
+.contract-card:active { opacity: 0.85; }
+.contract-card:hover { border-color: var(--accent-blue); }
+.contract-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.contract-no { font-size: 1em; font-weight: 800; color: var(--text-primary); }
+.contract-delete { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 1.1em; padding: 2px 4px; }
+.contract-delete:active { color: var(--accent-red); }
+.contract-name { font-size: 0.82em; color: var(--text-secondary); margin-top: 2px; }
+.contract-meta { font-size: 0.78em; color: var(--text-muted); margin-top: 6px; }
+.contract-pills { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.pill { font-size: 0.72em; font-weight: 700; padding: 3px 8px; border-radius: 20px; }
+.pill-blue { background: rgba(59,130,246,0.12); color: var(--accent-blue); }
+.pill-green { background: rgba(34,197,94,0.12); color: var(--accent-green); }
+.empty-state { text-align: center; padding: 60px 24px; color: var(--text-muted); }
+.empty-icon { font-size: 3em; margin-bottom: 12px; }
+.empty-title { font-size: 1.05em; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px; }
+.empty-sub { font-size: 0.85em; line-height: 1.5; }
+
+/* ── Contract Detail ── */
+#contractDetailView { min-height: 100vh; }
+.search-bar-wrap {
+  padding: 10px 16px; background: var(--bg-secondary);
+  border-bottom: 1.5px solid var(--border-primary);
+  display: flex; align-items: center; gap: 8px;
+}
+.search-input {
+  flex: 1; background: var(--bg-tertiary); border: 1.5px solid var(--border-primary);
+  border-radius: 10px; padding: 8px 12px; font-size: 0.9em; color: var(--text-primary);
+  outline: none;
+}
+.search-input:focus { border-color: var(--accent-blue); }
+.search-clear { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 1.1em; padding: 4px; }
+.search-count { font-size: 0.75em; font-weight: 700; color: var(--accent-blue); white-space: nowrap; }
+
+.breakout-list { padding: 12px 16px 80px; display: flex; flex-direction: column; gap: 10px; }
+
+/* ── Breakout Accordion ── */
+.breakout-card {
+  background: var(--bg-secondary); border: 1.5px solid var(--border-primary);
+  border-radius: 14px; overflow: hidden; box-shadow: var(--shadow);
+}
+.breakout-header {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+  cursor: pointer; user-select: none;
+}
+.breakout-badge {
+  font-size: 0.72em; font-weight: 800; padding: 3px 8px; border-radius: 20px;
+  flex-shrink: 0; letter-spacing: 0.3px;
+}
+.badge-0 { background: rgba(59,130,246,0.15); color: var(--accent-blue); }
+.badge-1 { background: rgba(34,197,94,0.15); color: var(--accent-green); }
+.badge-2 { background: rgba(249,115,22,0.15); color: var(--accent-orange); }
+.badge-3 { background: rgba(168,85,247,0.15); color: var(--accent-purple); }
+.breakout-header-info { flex: 1; min-width: 0; }
+.breakout-title { font-size: 0.88em; font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.breakout-stations { font-size: 0.73em; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.breakout-header-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+.breakout-note-btn {
+  background: none; border: none; cursor: pointer; padding: 4px;
+  font-size: 1em; color: var(--text-muted); position: relative;
+}
+.breakout-note-btn:active { color: var(--accent-blue); }
+.note-dot {
+  position: absolute; top: 2px; right: 2px; width: 7px; height: 7px;
+  background: var(--accent-blue); border-radius: 50%;
+}
+.breakout-chevron {
+  color: var(--text-muted); font-size: 0.85em; transition: transform 0.2s; flex-shrink: 0;
+}
+.breakout-card.open .breakout-chevron { transform: rotate(180deg); }
+.breakout-body {
+  max-height: 0; overflow: hidden; transition: max-height 0.25s ease;
+  border-top: 0px solid var(--border-primary);
+}
+.breakout-card.open .breakout-body {
+  max-height: 9999px; border-top-width: 1px;
+}
+.breakout-item-count { font-size: 0.7em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+
+/* ── Item Rows ── */
+.item-row {
+  display: flex; align-items: baseline; gap: 10px; padding: 10px 14px;
+  border-bottom: 1px solid var(--border-primary); cursor: pointer;
+  transition: background 0.1s;
+}
+.item-row:last-of-type { border-bottom: none; }
+.item-row:active { background: var(--bg-tertiary); }
+.item-bid { font-size: 0.78em; font-weight: 800; color: var(--accent-blue); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.item-desc { flex: 1; font-size: 0.82em; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.item-qty { font-size: 0.78em; color: var(--text-secondary); font-weight: 600; flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.item-flag { color: var(--accent-red); font-weight: 900; font-size: 0.85em; flex-shrink: 0; align-self: center; }
+.item-note-dot { width: 7px; height: 7px; background: var(--accent-blue); border-radius: 50%; flex-shrink: 0; margin-left: 2px; align-self: center; }
+.add-item-row {
+  padding: 10px 14px; display: flex; justify-content: flex-end;
+  border-top: 1px solid var(--border-primary);
+}
+.add-breakout-wrap { padding: 0 0 16px; }
+
+/* ── Modals / Sheets ── */
+.modal-overlay {
+  display: none; position: fixed; inset: 0; z-index: 100;
+  background: rgba(0,0,0,0.4); align-items: flex-end; justify-content: center;
+}
+.modal-overlay.open { display: flex; }
+.modal-sheet {
+  background: var(--bg-secondary); border-radius: 20px 20px 0 0;
+  width: 100%; max-width: 600px; max-height: 90vh;
+  overflow-y: auto; padding: 0 0 env(safe-area-inset-bottom);
+  box-shadow: var(--shadow-lg);
+}
+.modal-handle {
+  width: 36px; height: 4px; background: var(--border-secondary);
+  border-radius: 2px; margin: 10px auto 0;
+}
+.modal-title { font-size: 1.05em; font-weight: 800; color: var(--text-primary); padding: 14px 20px 0; }
+.modal-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.modal-actions { display: flex; gap: 10px; padding: 0 20px 20px; }
+.field-group { display: flex; flex-direction: column; gap: 5px; }
+.field-group label { font-size: 0.78em; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.4px; }
+.field-input {
+  background: var(--bg-tertiary); border: 1.5px solid var(--border-primary);
+  border-radius: 10px; padding: 10px 12px; font-size: 0.9em; color: var(--text-primary);
+  outline: none; width: 100%;
+}
+.field-input:focus { border-color: var(--accent-blue); }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+textarea.field-input { resize: vertical; min-height: 80px; font-family: inherit; line-height: 1.5; }
+
+/* ── Item Detail Sheet ── */
+.item-detail-bid { font-size: 1.2em; font-weight: 800; color: var(--accent-blue); padding: 14px 20px 2px; }
+.item-detail-desc { font-size: 1em; font-weight: 700; color: var(--text-primary); padding: 0 20px 14px; line-height: 1.3; }
+.item-detail-divider { height: 1px; background: var(--border-primary); margin: 0 20px; }
+.item-detail-qty { font-size: 1.4em; font-weight: 800; color: var(--text-primary); padding: 14px 20px; font-variant-numeric: tabular-nums; }
+.item-detail-prices { display: flex; gap: 0; padding: 0 20px 14px; }
+.item-price-block { flex: 1; }
+.item-price-label { font-size: 0.72em; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 2px; }
+.item-price-value { font-size: 1em; font-weight: 700; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.item-detail-notes-label { font-size: 0.78em; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; padding: 0 20px; margin-top: 4px; }
+.item-note-area { margin: 8px 20px 0; background: var(--bg-tertiary); border: 1.5px solid var(--border-primary); border-radius: 10px; padding: 10px 12px; font-size: 0.88em; color: var(--text-primary); outline: none; width: calc(100% - 40px); resize: vertical; min-height: 80px; font-family: inherit; line-height: 1.5; }
+.item-note-area:focus { border-color: var(--accent-blue); }
+.item-detail-actions { display: flex; gap: 10px; padding: 12px 20px 20px; }
+
+/* ── Confirm Dialog ── */
+.confirm-overlay {
+  display: none; position: fixed; inset: 0; z-index: 200;
+  background: rgba(0,0,0,0.5); align-items: center; justify-content: center; padding: 20px;
+}
+.confirm-overlay.open { display: flex; }
+.confirm-box {
+  background: var(--bg-secondary); border-radius: 16px; padding: 24px 20px 20px;
+  max-width: 320px; width: 100%; box-shadow: var(--shadow-lg);
+}
+.confirm-title { font-size: 1em; font-weight: 800; color: var(--text-primary); margin-bottom: 8px; }
+.confirm-msg { font-size: 0.88em; color: var(--text-secondary); line-height: 1.5; margin-bottom: 20px; }
+.confirm-actions { display: flex; gap: 10px; }
+
+/* ── Loading overlay ── */
+.loading-overlay {
+  display: none; position: fixed; inset: 0; z-index: 300;
+  background: rgba(0,0,0,0.55); align-items: center; justify-content: center;
+  flex-direction: column; gap: 16px;
+}
+.loading-overlay.open { display: flex; }
+.spinner {
+  width: 40px; height: 40px; border: 4px solid rgba(255,255,255,0.2);
+  border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { color: #fff; font-size: 0.95em; font-weight: 700; }
+
+/* ── Toast ── */
+.toast {
+  position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%) translateY(80px);
+  background: #1f2937; color: #fff; padding: 10px 20px; border-radius: 20px;
+  font-size: 0.85em; font-weight: 600; z-index: 400; white-space: nowrap;
+  transition: transform 0.3s ease; pointer-events: none; box-shadow: var(--shadow-lg);
+}
+.toast.show { transform: translateX(-50%) translateY(0); }
+
+/* ── PM sync sheet ── */
+.sync-field-row {
+  display: flex; align-items: flex-start; gap: 10px; padding: 8px 0;
+  border-bottom: 1px solid var(--border-primary); cursor: pointer;
+}
+.sync-field-row:last-child { border-bottom: none; }
+.sync-field-row input[type="checkbox"] { margin-top: 2px; flex-shrink: 0; width: 16px; height: 16px; accent-color: var(--accent-blue); cursor: pointer; }
+.sync-field-label { font-size: 0.75em; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
+.sync-field-value { font-size: 0.88em; color: var(--text-primary); font-weight: 600; margin-top: 1px; }
+.sync-existing { font-size: 0.75em; color: var(--text-muted); margin-top: 1px; }
+.sync-notice { font-size: 0.82em; color: var(--text-secondary); background: var(--bg-tertiary); border-radius: 8px; padding: 10px; margin-bottom: 4px; line-height: 1.5; }
+
+/* ── Import review sheet ── */
+.import-review-info { background: var(--bg-tertiary); border-radius: 10px; padding: 12px; margin: 0 20px; }
+.import-review-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: 0.85em; }
+.import-review-label { color: var(--text-muted); font-weight: 600; }
+.import-review-val { color: var(--text-primary); font-weight: 700; }
+.import-review-val { text-align: right; margin-left: 10px; }
+.ir-check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.84em; font-weight: 600; padding: 4px 0; line-height: 1.35; }
+.ir-check span:first-child { width: 16px; flex-shrink: 0; text-align: center; font-weight: 900; }
+.ir-check.ok span:first-child, .ir-ok { color: var(--accent-green); }
+.ir-check.bad span:first-child, .ir-bad { color: var(--accent-red); }
+.ir-check.warn span:first-child { color: var(--accent-orange, #f59e0b); }
+.ir-list { margin-top: 10px; }
+.ir-bk { background: var(--bg-tertiary); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+.ir-bk summary { padding: 10px 12px; cursor: pointer; font-size: 0.85em; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.ir-bkdesc { color: var(--text-secondary); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ir-bkmeta { width: 100%; color: var(--text-muted); font-size: 0.92em; font-weight: 600; }
+.ir-item { padding: 8px 12px; border-top: 1px solid var(--border-primary); font-size: 0.8em; cursor: pointer; }
+.ir-item.mismatch, .ir-item.incomplete { background: rgba(239,68,68,0.10); border-left: 3px solid var(--accent-red); }
+.ir-item.fixed { border-left: 3px solid var(--accent-orange, #f59e0b); }
+.ir-item-top { display: flex; gap: 8px; }
+.ir-no { font-weight: 800; font-variant-numeric: tabular-nums; }
+.ir-desc { flex: 1; color: var(--text-primary); }
+.ir-item-nums { color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.ir-flag { color: var(--accent-red); font-weight: 700; margin-top: 2px; }
+.ir-item.fixed .ir-flag { color: var(--accent-orange, #f59e0b); }
+.import-stats { display: flex; gap: 10px; padding: 0 20px; margin-bottom: 4px; }
+.import-stat { flex: 1; background: var(--bg-tertiary); border-radius: 10px; padding: 12px; text-align: center; }
+.import-stat-num { font-size: 1.6em; font-weight: 800; color: var(--accent-blue); }
+.import-stat-label { font-size: 0.72em; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-top: 2px; }
+</style>
+<link rel="stylesheet" href="lib/desktop.css">
+<script src="lib/desktop.js"></script>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════
+     VIEW 1 — Contract List
+     ══════════════════════════════════════════ -->
+<div id="contractListView">
+  <nav class="top-nav">
+    <a href="index.html" class="nav-back">‹ Menu</a>
+    <span class="nav-title">📋 Bid Items</span>
+    <div class="nav-actions">
+      <button class="nav-btn" id="themeBtn">🌙 Dark</button>
+    </div>
+  </nav>
+
+  <div class="list-header">
+    <button class="btn btn-primary" style="flex:1;" onclick="triggerPdfImport()">&#8679; Import PDF</button>
+    <button class="btn btn-secondary" onclick="openNewContractModal()">+ Manual</button>
+  </div>
+
+  <div class="ftd-only" style="font-size:0.8em;color:var(--text-muted);text-align:center;margin:-4px 0 12px;">Tip: drag an Agreement Estimate PDF anywhere onto this page to import it.</div>
+  <div id="contractList"></div>
+
+  <!-- hidden file input -->
+  <input type="file" id="pdfFileInput" accept=".pdf" style="display:none" onchange="handlePdfFile(this)">
+</div>
+
+<!-- ══════════════════════════════════════════
+     VIEW 2 — Contract Detail
+     ══════════════════════════════════════════ -->
+<div id="contractDetailView" class="hidden">
+  <nav class="top-nav">
+    <button class="nav-back" onclick="showContractList()">&#8249; Contracts</button>
+    <span class="nav-title" id="detailNavTitle"></span>
+    <div class="nav-actions">
+      <button class="nav-btn" onclick="openEditContractModal()">Edit</button>
+    </div>
+  </nav>
+
+  <div class="search-bar-wrap">
+    <input class="search-input" id="searchInput" type="search" placeholder="Search bid item or description…" oninput="applySearch(this.value)">
+    <span class="search-count hidden" id="searchCount"></span>
+    <button class="search-clear hidden" id="searchClear" onclick="clearSearch()">✕</button>
+  </div>
+
+  <div class="breakout-list" id="breakoutList"></div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODAL — New / Edit Contract
+     ══════════════════════════════════════════ -->
+<div class="modal-overlay" id="contractModal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="contractModalTitle">New Contract</div>
+    <div class="modal-body">
+      <div class="field-row">
+        <div class="field-group">
+          <label>Contract No *</label>
+          <input class="field-input" id="cm_contractNo" placeholder="e.g. 3973">
+        </div>
+        <div class="field-group">
+          <label>Project Number</label>
+          <input class="field-input" id="cm_projectNo" placeholder="e.g. NHP-580-1(035)">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field-group">
+          <label>Project ID</label>
+          <input class="field-input" id="cm_projectId" placeholder="e.g. 69975">
+        </div>
+        <div class="field-group">
+          <label>County</label>
+          <input class="field-input" id="cm_county" placeholder="e.g. WASHOE">
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Location</label>
+        <input class="field-input" id="cm_location" placeholder="Route / description">
+      </div>
+      <div class="field-group">
+        <label>Contractor</label>
+        <input class="field-input" id="cm_contractor" placeholder="Contractor name">
+      </div>
+      <div class="field-group">
+        <label>Designer</label>
+        <input class="field-input" id="cm_designer" placeholder="Designer name">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" style="flex:1;" onclick="closeContractModal()">Cancel</button>
+      <button class="btn btn-primary" style="flex:2;" onclick="saveContractModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODAL — Add / Edit Breakout
+     ══════════════════════════════════════════ -->
+<div class="modal-overlay" id="breakoutModal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="breakoutModalTitle">Add Breakout</div>
+    <div class="modal-body">
+      <div class="field-row">
+        <div class="field-group">
+          <label>Breakout No *</label>
+          <input class="field-input" id="bm_no" placeholder="e.g. 01" maxlength="4">
+        </div>
+        <div class="field-group">
+          <label>Construction Type</label>
+          <input class="field-input" id="bm_type" placeholder="e.g. I000 ROADWAY">
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Description *</label>
+        <input class="field-input" id="bm_desc" placeholder="e.g. ROADWAY 20% NEW 80% EXISTING">
+      </div>
+      <div class="field-row">
+        <div class="field-group">
+          <label>From Station</label>
+          <input class="field-input" id="bm_from" placeholder='e.g. "P2A" 449+76.00'>
+        </div>
+        <div class="field-group">
+          <label>To Station</label>
+          <input class="field-input" id="bm_to" placeholder='e.g. "X" 158+23.29'>
+        </div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" style="flex:1;" onclick="closeBreakoutModal()">Cancel</button>
+      <button class="btn btn-primary" style="flex:2;" onclick="saveBreakoutModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODAL — Add / Edit Item
+     ══════════════════════════════════════════ -->
+<div class="modal-overlay" id="itemModal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="itemModalTitle">Add Item</div>
+    <div class="modal-body">
+      <div class="field-row">
+        <div class="field-group">
+          <label>Bid Item # *</label>
+          <input class="field-input" id="im_bidItem" placeholder="e.g. 2000100">
+        </div>
+        <div class="field-group">
+          <label>Unit of Measure</label>
+          <input class="field-input" id="im_unit" placeholder="e.g. HOUR">
+        </div>
+      </div>
+      <div class="field-group">
+        <label>Description *</label>
+        <input class="field-input" id="im_desc" placeholder="e.g. SURVEY CREW">
+      </div>
+      <div class="field-row-3">
+        <div class="field-group">
+          <label>Quantity</label>
+          <input class="field-input" id="im_qty" type="number" step="any" placeholder="0">
+        </div>
+        <div class="field-group">
+          <label>Unit Price</label>
+          <input class="field-input" id="im_price" type="number" step="any" placeholder="0.00">
+        </div>
+        <div class="field-group">
+          <label>Item Cost</label>
+          <input class="field-input" id="im_cost" type="number" step="any" placeholder="0.00">
+        </div>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" style="flex:1;" onclick="closeItemModal()">Cancel</button>
+      <button class="btn btn-primary" style="flex:2;" onclick="saveItemModal()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SHEET — Item Detail
+     ══════════════════════════════════════════ -->
+<div class="modal-overlay" id="itemDetailSheet">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="item-detail-bid" id="ids_bidItem"></div>
+    <div class="item-detail-desc" id="ids_desc"></div>
+    <div class="item-detail-divider"></div>
+    <div class="item-detail-qty" id="ids_qty"></div>
+    <div class="item-detail-divider"></div>
+    <div class="item-detail-prices">
+      <div class="item-price-block">
+        <div class="item-price-label">Unit Price</div>
+        <div class="item-price-value" id="ids_price"></div>
+      </div>
+      <div class="item-price-block">
+        <div class="item-price-label">Item Cost</div>
+        <div class="item-price-value" id="ids_cost"></div>
+      </div>
+    </div>
+    <div id="ids_flag" style="color:var(--accent-red);font-weight:700;font-size:0.82em;padding:6px 20px 0;"></div>
+    <div class="item-detail-divider"></div>
+    <div class="item-detail-notes-label">Notes</div>
+    <textarea class="item-note-area" id="ids_note" placeholder="No notes yet. Tap to add…"></textarea>
+    <div class="item-detail-actions">
+      <button class="btn btn-secondary btn-small" onclick="closeItemDetail()">Close</button>
+      <button class="btn btn-primary btn-small" style="flex:1;" onclick="saveItemNote()">Save Note</button>
+      <button class="btn btn-secondary btn-small" onclick="openEditItemModal()">Edit</button>
+      <button class="btn btn-danger btn-small" onclick="confirmDeleteItem()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SHEET — Breakout Note
+     ══════════════════════════════════════════ -->
+<div class="modal-overlay" id="breakoutNoteSheet">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="bns_title">Breakout Note</div>
+    <div class="modal-body">
+      <textarea class="field-input" id="bns_note" placeholder="Add a note for this breakout…" style="min-height:120px;"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" style="flex:1;" onclick="closeBreakoutNoteSheet()">Close</button>
+      <button class="btn btn-secondary btn-small" onclick="clearBreakoutNote()">Clear</button>
+      <button class="btn btn-primary" style="flex:2;" onclick="saveBreakoutNote()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SHEET — Import Review
+     ══════════════════════════════════════════ -->
+<div class="modal-overlay" id="importReviewSheet">
+  <div class="modal-sheet ftd-wide-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Review Import</div>
+    <div class="modal-body">
+      <div class="import-stats">
+        <div class="import-stat">
+          <div class="import-stat-num" id="ir_breakoutCount">0</div>
+          <div class="import-stat-label">Breakouts</div>
+        </div>
+        <div class="import-stat">
+          <div class="import-stat-num" id="ir_itemCount">0</div>
+          <div class="import-stat-label">Items</div>
+        </div>
+      </div>
+      <div class="import-review-info" id="ir_info"></div>
+      <div id="ir_checks" style="padding:10px 20px 0;"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" style="flex:1;" onclick="cancelImport()">Cancel</button>
+      <button class="btn btn-primary" style="flex:2;" onclick="confirmImport()">Confirm Import</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SHEET — Project Manager Sync
+     ══════════════════════════════════════════ -->
+<div class="modal-overlay" id="pmSyncSheet">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="pmSyncTitle">Project Manager</div>
+    <div class="modal-body" id="pmSyncBody"></div>
+    <div class="modal-actions" id="pmSyncActions"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     Confirm Dialog
+     ══════════════════════════════════════════ -->
+<div class="confirm-overlay" id="confirmOverlay">
+  <div class="confirm-box">
+    <div class="confirm-title" id="confirmTitle">Are you sure?</div>
+    <div class="confirm-msg" id="confirmMsg"></div>
+    <div class="confirm-actions">
+      <button class="btn btn-secondary" style="flex:1;" onclick="closeConfirm()">Cancel</button>
+      <button class="btn btn-danger" style="flex:1;" id="confirmOkBtn">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Re-import choice -->
+<div class="confirm-overlay" id="reimportOverlay">
+  <div class="confirm-box">
+    <div class="confirm-title">Contract already in Bid Items</div>
+    <div class="confirm-msg" id="reimportMsg"></div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+      <button class="btn btn-primary" onclick="finishImport('replace')">Update existing (keep notes)</button>
+      <button class="btn btn-secondary" onclick="finishImport('copy')">Import as a separate copy</button>
+      <button class="btn btn-secondary" onclick="document.getElementById('reimportOverlay').classList.remove('open')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text" id="loadingText">Parsing PDF…</div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── PDF.js ──────────────────────────────────────────────────────────────────
+// Bundled with the app (lib/pdfjs) so normal PDFs import offline; the CDN copy is only a fallback
+const PDFJS_LOCAL = 'lib/pdfjs/pdf.min.js', PDFJS_LOCAL_WORKER = 'lib/pdfjs/pdf.worker.min.js';
+const PDFJS_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+let PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let pdfjsLib = null;
+
+function loadPdfJs() {
+  if (pdfjsLib) return Promise.resolve(pdfjsLib);
+  const load = (src) => new Promise((resolve, reject) => {
+    const s = document.createElement('script'); s.src = src;
+    s.onload = () => window.pdfjsLib ? resolve(window.pdfjsLib) : reject(new Error('PDF reader did not load'));
+    s.onerror = () => { s.remove(); reject(new Error('Could not load ' + src)); };
+    document.head.appendChild(s);
+  });
+  const ready = lib => { pdfjsLib = lib; pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return lib; };
+  if (window.pdfjsLib) return Promise.resolve(ready(window.pdfjsLib));
+  return load(PDFJS_LOCAL).then(lib => { PDFJS_WORKER = new URL(PDFJS_LOCAL_WORKER, location.href).href; return ready(lib); })
+    .catch(() => load(PDFJS_CDN).then(ready))
+    .catch(() => { throw new Error('Could not load the PDF reader. Open Bid Items once with a connection, then try again.'); });
+}
+
+// ── Tesseract OCR (fallback for Bluebeam-encoded PDFs) ───────────────────────
+const TESSERACT_CDN = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+let tesseractLoaded = false;
+
+function loadTesseract() {
+  if (tesseractLoaded || window.Tesseract) { tesseractLoaded = true; return Promise.resolve(); }
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = TESSERACT_CDN;
+    s.onload = () => { tesseractLoaded = true; resolve(); };
+    s.onerror = () => reject(new Error('Could not load Tesseract OCR. Check your connection.'));
+    document.head.appendChild(s);
+  });
+}
+
+function isTextGarbled(items) {
+  if (!items.length) return true;
+  const combined = items.map(i => i.str).join('');
+  if (combined.length < 50) return true;
+  const printable = (combined.match(/[ -~]/g) || []).length;
+  if (printable / combined.length < 0.7) return true;
+  const lower = combined.toLowerCase();
+  return !lower.includes('breakout') && !lower.includes('contract') && !lower.includes('project');
+}
+
+// PDF.js clips each Type 3 glyph to its declared bounding box before drawing.
+// When the bbox is invalid (zero/negative dimensions — "Bad bounding box" warning),
+// clip() makes the glyph invisible.  For OCR we only need pixels on screen, so
+// we proxy the canvas context and silently drop every clip() call so every
+// glyph renders regardless of its declared bbox.
+function makeNoClipCtx(realCtx) {
+  return new Proxy(realCtx, {
+    get(target, prop) {
+      if (prop === 'clip') return () => {};
+      const val = target[prop];
+      return typeof val === 'function' ? val.bind(target) : val;
+    },
+    set(target, prop, value) { target[prop] = value; return true; }
+  });
+}
+
+async function extractTextViaOCR(pdf, updateStatus, onlyPages) {
+  updateStatus('Loading OCR engine… (first use downloads ~10 MB)');
+  await loadTesseract();
+  updateStatus('Initializing OCR…');
+  const worker = await Tesseract.createWorker('eng', 1, {
+    logger: m => {
+      if (m.status === 'loading tesseract core' || m.status === 'loading language traineddata') {
+        updateStatus(`Downloading OCR data… ${((m.progress||0)*100)|0}%`);
+      }
+    }
+  });
+  // PSM 11 = sparse text: finds the scattered labels and table cells on these forms
+  await worker.setParameters({ tessedit_pageseg_mode: '11' });
+  const OCR_SCALE = 3.0;   // pixels per PDF point; results are converted back to points
+  const pages = onlyPages || Array.from({ length: pdf.numPages }, (_, i) => i + 1);
+  try {
+    const allItems = [];
+    for (const [n, p] of pages.entries()) {
+      updateStatus(`Reading page ${n + 1} / ${pages.length} with OCR…`);
+      const page = await pdf.getPage(p);
+      const vp = page.getViewport({ scale: OCR_SCALE });
+      const canvas = document.createElement('canvas');
+      canvas.width = vp.width; canvas.height = vp.height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // no-clip proxy so Type 3 glyphs with bad bboxes still render
+      await page.render({ canvasContext: makeNoClipCtx(ctx), viewport: vp }).promise;
+      const { data } = await worker.recognize(canvas);
+      for (const w of (data.words || [])) {
+        const t = w.text.trim();
+        if (!t) continue;
+        const b = w.bbox;
+        allItems.push({ str: t, x0: b.x0 / OCR_SCALE, x1: b.x1 / OCR_SCALE, y: (b.y0 + b.y1) / 2 / OCR_SCALE, h: (b.y1 - b.y0) / OCR_SCALE, page: p });
+      }
+    }
+    return allItems;
+  } finally {
+    await worker.terminate();
+  }
+}
+
+// ── State ────────────────────────────────────────────────────────────────────
+let contracts = [];          // all loaded contracts
+let currentContract = null;  // contract being viewed
+let editingContractId = null;
+let editingBreakoutIdx = null;
+let editingItemId = null;
+let editingItemBreakoutIdx = null;
+let pendingImport = null;    // parsed data waiting for confirmation
+let confirmCallback = null;
+let activeBreakoutNoteIdx = null;
+
+// ── Utility ──────────────────────────────────────────────────────────────────
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function fmtQty(q) { if (q == null || q === '') return '—'; const n = parseFloat(q); return isNaN(n) ? String(q) : n.toLocaleString('en-US', {minimumFractionDigits:3, maximumFractionDigits:3}); }
+function fmtMoney(v) { if (v == null || v === '') return '—'; const n = parseFloat(v); return isNaN(n) ? String(v) : '$' + n.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function parseNum(s) { if (!s) return null; const n = parseFloat(String(s).replace(/,/g,'')); return isNaN(n) ? null : n; }
+function badgeClass(idx) { return 'badge-' + (idx % 4); }
+
+function showToast(msg, ms=2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), ms);
+}
+
+function openConfirm(title, msg, okLabel, cb) {
+  document.getElementById('confirmTitle').textContent = title;
+  document.getElementById('confirmMsg').textContent = msg;
+  document.getElementById('confirmOkBtn').textContent = okLabel;
+  confirmCallback = cb;
+  document.getElementById('confirmOverlay').classList.add('open');
+}
+function closeConfirm() {
+  document.getElementById('confirmOverlay').classList.remove('open');
+  confirmCallback = null;
+}
+document.getElementById('confirmOkBtn').addEventListener('click', () => {
+  if (confirmCallback) confirmCallback();
+  closeConfirm();
+});
+
+// ── Theme ────────────────────────────────────────────────────────────────────
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.addEventListener('click', () => {
+  const isHC = document.documentElement.getAttribute('data-theme') === 'high-contrast';
+  document.documentElement.setAttribute('data-theme', isHC ? '' : 'high-contrast');
+  themeBtn.textContent = isHC ? '🌙 Dark' : '☀️ Light';
+  localStorage.setItem('ft_theme', isHC ? '' : 'high-contrast');
+  ftSetSetting('surveyTheme', isHC ? '' : 'high-contrast');
+});
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+async function init() {
+  if (document.documentElement.getAttribute('data-theme') === 'high-contrast') themeBtn.textContent = '☀️ Light';
+  contracts = await ftGetAllBidContracts();
+  contracts.sort((a,b) => (b.created||0) - (a.created||0));
+  renderContractList();
+  // Opened from Project Manager: bidestimate.html?contract=<id>
+  const want = new URLSearchParams(location.search).get('contract');
+  if (want && contracts.some(c => c.id === want)) openContract(want);
+}
+init();
+
+// ── Contract List ─────────────────────────────────────────────────────────────
+function renderContractList() {
+  const el = document.getElementById('contractList');
+  if (!contracts.length) {
+    el.innerHTML = `<div class="empty-state">
+      <div class="empty-icon">📋</div>
+      <div class="empty-title">No contracts yet</div>
+      <div class="empty-sub">Import an Agreement Estimate PDF<br>or add a contract manually.</div>
+    </div>`;
+    return;
+  }
+  el.innerHTML = contracts.map(c => {
+    const bCount = (c.breakouts||[]).length;
+    const iCount = (c.breakouts||[]).reduce((sum,b)=>sum+(b.items||[]).length,0);
+    return `<div class="contract-card" onclick="openContract('${c.id}')">
+      <div class="contract-card-top">
+        <div>
+          <div class="contract-no">Contract ${esc(c.contractNo||'—')}</div>
+          <div class="contract-name">${esc(c.projectNo||c.projectId||'')}</div>
+        </div>
+        <button class="contract-delete" onclick="event.stopPropagation();deleteContract('${c.id}')" title="Delete">🗑</button>
+      </div>
+      <div class="contract-meta">${esc(c.contractor||'')}${c.county ? ' · ' + esc(c.county) : ''}</div>
+      <div class="contract-pills">
+        <span class="pill pill-blue">${bCount} breakout${bCount!==1?'s':''}</span>
+        <span class="pill pill-green">${iCount} item${iCount!==1?'s':''}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function showContractList() {
+  document.getElementById('contractDetailView').classList.add('hidden');
+  document.getElementById('contractListView').classList.remove('hidden');
+  clearSearch();
+}
+
+function openContract(id) {
+  currentContract = contracts.find(c => c.id === id);
+  if (!currentContract) return;
+  document.getElementById('detailNavTitle').textContent = 'Contract ' + (currentContract.contractNo||'');
+  document.getElementById('contractListView').classList.add('hidden');
+  document.getElementById('contractDetailView').classList.remove('hidden');
+  renderBreakouts();
+  window.scrollTo(0,0);
+}
+
+async function deleteContract(id) {
+  const c = contracts.find(x => x.id === id);
+  openConfirm('Delete Contract?', `Delete Contract ${c?.contractNo||id}? This cannot be undone.`, 'Delete', async () => {
+    await ftDeleteBidContract(id);
+    contracts = contracts.filter(x => x.id !== id);
+    renderContractList();
+    showToast('Contract deleted');
+  });
+}
+
+// ── Contract Modal ────────────────────────────────────────────────────────────
+function openNewContractModal() {
+  editingContractId = null;
+  document.getElementById('contractModalTitle').textContent = 'New Contract';
+  ['contractNo','projectNo','projectId','county','location','contractor','designer'].forEach(f => {
+    document.getElementById('cm_'+f).value = '';
+  });
+  document.getElementById('contractModal').classList.add('open');
+}
+function openEditContractModal() {
+  if (!currentContract) return;
+  editingContractId = currentContract.id;
+  document.getElementById('contractModalTitle').textContent = 'Edit Contract';
+  document.getElementById('cm_contractNo').value = currentContract.contractNo||'';
+  document.getElementById('cm_projectNo').value = currentContract.projectNo||'';
+  document.getElementById('cm_projectId').value = currentContract.projectId||'';
+  document.getElementById('cm_county').value = currentContract.county||'';
+  document.getElementById('cm_location').value = currentContract.location||'';
+  document.getElementById('cm_contractor').value = currentContract.contractor||'';
+  document.getElementById('cm_designer').value = currentContract.designer||'';
+  document.getElementById('contractModal').classList.add('open');
+}
+function closeContractModal() { document.getElementById('contractModal').classList.remove('open'); }
+async function saveContractModal() {
+  const no = document.getElementById('cm_contractNo').value.trim();
+  if (!no) { document.getElementById('cm_contractNo').focus(); return; }
+  if (editingContractId) {
+    const c = contracts.find(x => x.id === editingContractId);
+    if (c) {
+      c.contractNo = no;
+      c.projectNo = document.getElementById('cm_projectNo').value.trim();
+      c.projectId = document.getElementById('cm_projectId').value.trim();
+      c.county = document.getElementById('cm_county').value.trim();
+      c.location = document.getElementById('cm_location').value.trim();
+      c.contractor = document.getElementById('cm_contractor').value.trim();
+      c.designer = document.getElementById('cm_designer').value.trim();
+      await ftSaveBidContract(c);
+      if (currentContract?.id === c.id) {
+        currentContract = c;
+        document.getElementById('detailNavTitle').textContent = 'Contract ' + c.contractNo;
+      }
+    }
+  } else {
+    const c = {
+      id: uid(), created: Date.now(),
+      contractNo: no,
+      projectNo: document.getElementById('cm_projectNo').value.trim(),
+      projectId: document.getElementById('cm_projectId').value.trim(),
+      county: document.getElementById('cm_county').value.trim(),
+      location: document.getElementById('cm_location').value.trim(),
+      contractor: document.getElementById('cm_contractor').value.trim(),
+      designer: document.getElementById('cm_designer').value.trim(),
+      note: '', breakouts: []
+    };
+    await ftSaveBidContract(c);
+    contracts.unshift(c);
+  }
+  closeContractModal();
+  renderContractList();
+  showToast('Saved');
+}
+
+// ── Breakout Rendering ────────────────────────────────────────────────────────
+function renderBreakouts(searchQuery) {
+  const q = (searchQuery||'').trim().toLowerCase();
+  const list = document.getElementById('breakoutList');
+  const breakouts = currentContract?.breakouts || [];
+
+  if (!breakouts.length) {
+    list.innerHTML = `<div class="empty-state">
+      <div class="empty-icon">📂</div>
+      <div class="empty-title">No breakouts yet</div>
+      <div class="empty-sub">Add breakouts and items manually,<br>or import an Agreement Estimate PDF.</div>
+    </div>
+    <div class="add-breakout-wrap" style="padding:0 16px;">
+      <button class="btn btn-secondary btn-full" onclick="openAddBreakoutModal()">+ Add Breakout</button>
+    </div>`;
+    return;
+  }
+
+  let totalMatches = 0;
+  const cards = breakouts.map((b, bIdx) => {
+    const items = b.items || [];
+    const matchItems = q ? items.filter(i =>
+      i.bidItem.includes(q) || i.description.toLowerCase().includes(q)
+    ) : items;
+    const show = !q || matchItems.length > 0;
+    if (q) totalMatches += matchItems.length;
+    const displayItems = q ? matchItems : items;
+    const isOpen = q && matchItems.length > 0;
+
+    const itemRows = displayItems.map(item => `
+      <div class="item-row" onclick="openItemDetail('${esc(b.no)}',${bIdx},'${esc(item.id)}')">
+        <span class="item-bid">${esc(item.bidItem)}</span>
+        <span class="item-desc">${esc(item.description)}</span>
+        <span class="item-qty">${fmtQty(item.quantity)} ${esc(item.unitMeas)}</span>
+        <span class="item-price ftd-only">${item.unitPrice != null && item.unitPrice !== '' ? fmtMoney(item.unitPrice) : ''}</span>
+        <span class="item-cost ftd-only">${item.itemCost != null && item.itemCost !== '' ? fmtMoney(item.itemCost) : ''}</span>
+        <span class="ftd-only" style="text-align:center">${item.importFlag ? '<span class="item-flag" title="' + esc(item.importFlag) + '">⚠</span>' : item.note ? '<span class="item-note-dot" title="Has a note"></span>' : ''}</span>
+        ${item.note ? '<span class="item-note-dot ftd-hide"></span>' : ''}
+        ${item.importFlag ? '<span class="item-flag ftd-hide" title="' + esc(item.importFlag) + '">⚠</span>' : ''}
+        ${item.note ? '<span class="item-note-text ftd-only">📝 ' + esc(item.note) + '</span>' : ''}
+      </div>`).join('');
+    const bTotal = items.reduce((s, i) => s + (+i.itemCost || 0), 0);
+
+    return `<div class="breakout-card${isOpen?' open':''}" id="bcard-${bIdx}" ${!show?'style="display:none"':''}>
+      <div class="breakout-header" onclick="toggleBreakout(${bIdx})">
+        <span class="breakout-badge ${badgeClass(bIdx)}">Breakout ${esc(b.no)}</span>
+        <div class="breakout-header-info">
+          <div class="breakout-title">${esc(b.description)}</div>
+          ${(b.fromStation||b.toStation)?`<div class="breakout-stations">Sta. ${esc(b.fromStation||'?')} → ${esc(b.toStation||'?')}</div>`:''}
+        </div>
+        <div class="breakout-header-actions">
+          ${bTotal ? `<span class="breakout-total ftd-only">${fmtMoney(bTotal)}</span>` : ''}
+          <span class="breakout-item-count">${items.length}</span>
+          <button class="breakout-note-btn" onclick="event.stopPropagation();openBreakoutNoteSheet(${bIdx})" title="Breakout note">
+            ✏️${b.note?'<span class="note-dot"></span>':''}
+          </button>
+          <span class="breakout-chevron">▾</span>
+        </div>
+      </div>
+      <div class="breakout-body" id="bbody-${bIdx}" ${isOpen?'style="max-height:9999px"':''}>
+        ${displayItems.length ? '<div class="item-head ftd-only"><span>Bid item</span><span style="text-align:left">Description</span><span>Quantity</span><span>Unit price</span><span>Amount</span><span></span></div>' : ''}
+        ${itemRows}
+        <div class="add-item-row">
+          <button class="btn btn-secondary btn-small" onclick="openAddItemModal(${bIdx})">+ Add Item</button>
+          <button class="btn btn-secondary btn-small" style="margin-left:6px;" onclick="openEditBreakoutModal(${bIdx})">Edit</button>
+          <button class="btn btn-danger btn-small" style="margin-left:6px;" onclick="confirmDeleteBreakout(${bIdx})">Delete</button>
+        </div>
+      </div>
+    </div>`;
+  });
+
+  const countHtml = q && totalMatches > 0 ? `<p style="font-size:0.8em;color:var(--accent-blue);font-weight:700;padding:0 4px 8px;">${totalMatches} match${totalMatches!==1?'es':''}</p>` : '';
+
+  const grand = breakouts.reduce((s, b) => s + (b.items || []).reduce((a, i) => a + (+i.itemCost || 0), 0), 0);
+  const deskBar = `<div class="ftd-only" style="margin:0 0 10px;"><div style="display:flex;gap:8px;align-items:center;">
+      <button class="btn btn-secondary btn-small" onclick="expandAllBreakouts(true)">Expand all</button>
+      <button class="btn btn-secondary btn-small" onclick="expandAllBreakouts(false)">Collapse all</button>
+      ${grand ? `<span style="margin-left:auto;font-size:0.85em;font-weight:700;color:var(--text-secondary)">Contract items total: <span style="color:var(--text-primary)">${fmtMoney(grand)}</span></span>` : ''}
+    </div></div>`;
+  list.innerHTML = deskBar + countHtml + cards.join('') + `
+    <div class="add-breakout-wrap">
+      <button class="btn btn-secondary btn-full" onclick="openAddBreakoutModal()">+ Add Breakout</button>
+    </div>`;
+}
+
+// Desktop: drop an AEB PDF onto the contract list to import it
+document.addEventListener('dragover', e => { if (!document.getElementById('contractListView').classList.contains('hidden') && [...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); document.body.classList.add('ftd-dragging'); } });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('ftd-dragging'); });
+document.addEventListener('drop', e => {
+  document.body.classList.remove('ftd-dragging');
+  if (document.getElementById('contractListView').classList.contains('hidden')) return;
+  const f = [...(e.dataTransfer?.files || [])].find(x => /\.pdf$/i.test(x.name) || x.type === 'application/pdf');
+  e.preventDefault(); if (!f) { if (e.dataTransfer?.files?.length) showToast('Drop a PDF file'); return; }
+  handlePdfFile({ files: [f] });
+});
+function expandAllBreakouts(open) {
+  document.querySelectorAll('.breakout-card').forEach(card => {
+    if (card.style.display === 'none') return;
+    const body = card.querySelector('.breakout-body');
+    card.classList.toggle('open', open); body.style.maxHeight = open ? '9999px' : '0';
+  });
+}
+function toggleBreakout(idx) {
+  const card = document.getElementById('bcard-'+idx);
+  const body = document.getElementById('bbody-'+idx);
+  const isOpen = card.classList.toggle('open');
+  if (isOpen) body.style.maxHeight = '9999px';
+  else body.style.maxHeight = '0';
+}
+
+// ── Search ────────────────────────────────────────────────────────────────────
+function applySearch(val) {
+  const q = val.trim();
+  const clearBtn = document.getElementById('searchClear');
+  const countEl = document.getElementById('searchCount');
+  clearBtn.classList.toggle('hidden', !q);
+  if (!q) {
+    countEl.classList.add('hidden');
+    renderBreakouts();
+    return;
+  }
+  renderBreakouts(q);
+  // count display is inside renderBreakouts
+}
+function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('searchClear').classList.add('hidden');
+  document.getElementById('searchCount').classList.add('hidden');
+  renderBreakouts();
+}
+
+// ── Breakout Modal ────────────────────────────────────────────────────────────
+function openAddBreakoutModal() {
+  editingBreakoutIdx = null;
+  document.getElementById('breakoutModalTitle').textContent = 'Add Breakout';
+  ['no','type','desc','from','to'].forEach(f => document.getElementById('bm_'+f).value='');
+  document.getElementById('breakoutModal').classList.add('open');
+}
+function openEditBreakoutModal(idx) {
+  editingBreakoutIdx = idx;
+  const b = currentContract.breakouts[idx];
+  document.getElementById('breakoutModalTitle').textContent = 'Edit Breakout';
+  document.getElementById('bm_no').value = b.no||'';
+  document.getElementById('bm_type').value = b.constructionType||'';
+  document.getElementById('bm_desc').value = b.description||'';
+  document.getElementById('bm_from').value = b.fromStation||'';
+  document.getElementById('bm_to').value = b.toStation||'';
+  document.getElementById('breakoutModal').classList.add('open');
+}
+function closeBreakoutModal() { document.getElementById('breakoutModal').classList.remove('open'); }
+async function saveBreakoutModal() {
+  const no = document.getElementById('bm_no').value.trim();
+  const desc = document.getElementById('bm_desc').value.trim();
+  if (!no||!desc) { if(!no) document.getElementById('bm_no').focus(); else document.getElementById('bm_desc').focus(); return; }
+  if (editingBreakoutIdx !== null) {
+    const b = currentContract.breakouts[editingBreakoutIdx];
+    b.no = no; b.constructionType = document.getElementById('bm_type').value.trim();
+    b.description = desc; b.fromStation = document.getElementById('bm_from').value.trim();
+    b.toStation = document.getElementById('bm_to').value.trim();
+  } else {
+    currentContract.breakouts.push({
+      no, description: desc,
+      constructionType: document.getElementById('bm_type').value.trim(),
+      fromStation: document.getElementById('bm_from').value.trim(),
+      toStation: document.getElementById('bm_to').value.trim(),
+      note: '', items: []
+    });
+  }
+  await ftSaveBidContract(currentContract);
+  closeBreakoutModal();
+  renderBreakouts();
+}
+function confirmDeleteBreakout(idx) {
+  const b = currentContract.breakouts[idx];
+  openConfirm('Delete Breakout?', `Delete Breakout ${b.no} — "${b.description}"? All items will be removed.`, 'Delete', async () => {
+    currentContract.breakouts.splice(idx, 1);
+    await ftSaveBidContract(currentContract);
+    renderBreakouts();
+    showToast('Breakout deleted');
+  });
+}
+
+// ── Item Modal ────────────────────────────────────────────────────────────────
+function openAddItemModal(bIdx) {
+  editingItemBreakoutIdx = bIdx;
+  editingItemId = null;
+  document.getElementById('itemModalTitle').textContent = 'Add Item';
+  ['bidItem','unit','desc','qty','price','cost'].forEach(f => document.getElementById('im_'+f).value='');
+  document.getElementById('itemModal').classList.add('open');
+}
+function openEditItemModal() {
+  // called from item detail sheet
+  const b = currentContract.breakouts[editingItemBreakoutIdx];
+  const item = b.items.find(i=>i.id===editingItemId);
+  if(!item) return;
+  document.getElementById('itemModalTitle').textContent = 'Edit Item';
+  document.getElementById('im_bidItem').value = item.bidItem||'';
+  document.getElementById('im_unit').value = item.unitMeas||'';
+  document.getElementById('im_desc').value = item.description||'';
+  document.getElementById('im_qty').value = item.quantity??'';
+  document.getElementById('im_price').value = item.unitPrice??'';
+  document.getElementById('im_cost').value = item.itemCost??'';
+  closeItemDetail();
+  document.getElementById('itemModal').classList.add('open');
+}
+function closeItemModal() { document.getElementById('itemModal').classList.remove('open'); irEdit = null; }
+async function saveItemModal() {
+  if (irEdit) return saveImportItemEdit();
+  const bidItem = document.getElementById('im_bidItem').value.trim();
+  const desc = document.getElementById('im_desc').value.trim();
+  if (!bidItem||!desc) { if(!bidItem) document.getElementById('im_bidItem').focus(); else document.getElementById('im_desc').focus(); return; }
+  const b = currentContract.breakouts[editingItemBreakoutIdx];
+  if (editingItemId) {
+    const item = b.items.find(i=>i.id===editingItemId);
+    if (item) {
+      item.bidItem = bidItem; item.unitMeas = document.getElementById('im_unit').value.trim();
+      item.description = desc;
+      item.quantity = parseNum(document.getElementById('im_qty').value);
+      item.unitPrice = parseNum(document.getElementById('im_price').value);
+      item.itemCost = parseNum(document.getElementById('im_cost').value);
+      delete item.importFlag;
+    }
+  } else {
+    b.items.push({
+      id: uid(), manual: true, bidItem, unitMeas: document.getElementById('im_unit').value.trim(),
+      description: desc,
+      quantity: parseNum(document.getElementById('im_qty').value),
+      unitPrice: parseNum(document.getElementById('im_price').value),
+      itemCost: parseNum(document.getElementById('im_cost').value),
+      note: ''
+    });
+  }
+  await ftSaveBidContract(currentContract);
+  closeItemModal();
+  renderBreakouts(document.getElementById('searchInput').value);
+}
+
+// ── Item Detail Sheet ─────────────────────────────────────────────────────────
+function openItemDetail(breakoutNo, bIdx, itemId) {
+  const b = currentContract.breakouts[bIdx];
+  const item = b?.items.find(i=>i.id===itemId);
+  if (!item) return;
+  editingItemBreakoutIdx = bIdx;
+  editingItemId = itemId;
+  document.getElementById('ids_bidItem').textContent = item.bidItem;
+  document.getElementById('ids_desc').textContent = item.description;
+  document.getElementById('ids_qty').textContent = fmtQty(item.quantity) + '  ' + (item.unitMeas||'');
+  document.getElementById('ids_price').textContent = fmtMoney(item.unitPrice);
+  document.getElementById('ids_cost').textContent = fmtMoney(item.itemCost);
+  document.getElementById('ids_note').value = item.note||'';
+  document.getElementById('ids_flag').textContent = item.importFlag ? '⚠ ' + item.importFlag + ' — check against the PDF, then edit the item.' : '';
+  document.getElementById('itemDetailSheet').classList.add('open');
+}
+function closeItemDetail() { document.getElementById('itemDetailSheet').classList.remove('open'); }
+async function saveItemNote() {
+  const b = currentContract.breakouts[editingItemBreakoutIdx];
+  const item = b?.items.find(i=>i.id===editingItemId);
+  if (!item) return;
+  item.note = document.getElementById('ids_note').value.trim();
+  await ftSaveBidContract(currentContract);
+  closeItemDetail();
+  renderBreakouts(document.getElementById('searchInput').value);
+  showToast('Note saved');
+}
+function confirmDeleteItem() {
+  const b = currentContract.breakouts[editingItemBreakoutIdx];
+  const item = b?.items.find(i=>i.id===editingItemId);
+  openConfirm('Delete Item?', `Delete "${item?.description||'this item'}"?`, 'Delete', async () => {
+    b.items = b.items.filter(i=>i.id!==editingItemId);
+    await ftSaveBidContract(currentContract);
+    closeItemDetail();
+    renderBreakouts(document.getElementById('searchInput').value);
+    showToast('Item deleted');
+  });
+}
+
+// ── Breakout Note Sheet ───────────────────────────────────────────────────────
+function openBreakoutNoteSheet(idx) {
+  activeBreakoutNoteIdx = idx;
+  const b = currentContract.breakouts[idx];
+  document.getElementById('bns_title').textContent = `Breakout ${b.no} — Notes`;
+  document.getElementById('bns_note').value = b.note||'';
+  document.getElementById('breakoutNoteSheet').classList.add('open');
+}
+function closeBreakoutNoteSheet() { document.getElementById('breakoutNoteSheet').classList.remove('open'); }
+async function saveBreakoutNote() {
+  const b = currentContract.breakouts[activeBreakoutNoteIdx];
+  b.note = document.getElementById('bns_note').value.trim();
+  await ftSaveBidContract(currentContract);
+  closeBreakoutNoteSheet();
+  renderBreakouts(document.getElementById('searchInput').value);
+  showToast('Note saved');
+}
+async function clearBreakoutNote() {
+  const b = currentContract.breakouts[activeBreakoutNoteIdx];
+  b.note = '';
+  await ftSaveBidContract(currentContract);
+  closeBreakoutNoteSheet();
+  renderBreakouts(document.getElementById('searchInput').value);
+}
+
+// ── PDF Import ────────────────────────────────────────────────────────────────
+function triggerPdfImport() {
+  document.getElementById('pdfFileInput').value = '';
+  document.getElementById('pdfFileInput').click();
+}
+
+async function handlePdfFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const overlay = document.getElementById('loadingOverlay');
+  const loadText = document.getElementById('loadingText');
+  const setStatus = t => { loadText.textContent = t; };
+  overlay.classList.add('open');
+  setStatus('Loading PDF reader…');
+  try {
+    const lib = await loadPdfJs();
+    setStatus('Opening PDF…');
+    const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+    setStatus(`Reading ${pdf.numPages} pages…`);
+    const { items, pages } = await extractAllTextItems(pdf);
+    let all = items, usedOCR = false;
+    if (isTextGarbled(items)) {
+      // No usable text layer (text drawn as shapes, or a non-standard font encoding) — read the pages with OCR
+      all = await extractTextViaOCR(pdf, setStatus);
+      usedOCR = true;
+    } else {
+      // Mostly text, but OCR any page that has no text at all (e.g. a scanned page added in)
+      const empty = pages.filter(p => !items.some(i => i.page === p.page)).map(p => p.page);
+      if (empty.length) all = items.concat(await extractTextViaOCR(pdf, setStatus, empty));
+    }
+    const parsed = parseAgreementEstimate(all, { fileName: file.name, usedOCR });
+    overlay.classList.remove('open');
+    pendingImport = parsed;
+    showImportReview(parsed);
+  } catch(err) {
+    overlay.classList.remove('open');
+    showToast('Error: ' + err.message, 4000);
+    console.error(err);
+  }
+}
+
+// Text items in PDF points: { str, x0, x1, y (vertical centre, top = 0), h, page }
+async function extractAllTextItems(pdf) {
+  const items = [], pages = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p);
+    const vp = page.getViewport({ scale: 1 });
+    pages.push({ page: p, w: vp.width, h: vp.height });
+    const tc = await page.getTextContent();
+    for (const it of tc.items) {
+      const str = (it.str || '').trim();
+      if (!str) continue;
+      const h = Math.abs(it.height || it.transform[3]) || 8;
+      const x0 = it.transform[4];
+      items.push({ str, x0, x1: x0 + (it.width || str.length * h * 0.5), y: vp.height - it.transform[5] - h * 0.35, h, page: p });
+    }
+  }
+  return { items, pages };
+}
+
+// ── Layout helpers ──
+function groupLines(items) {
+  const byPage = new Map();
+  for (const it of items) { if (!byPage.has(it.page)) byPage.set(it.page, []); byPage.get(it.page).push(it); }
+  const lines = [];
+  for (const page of [...byPage.keys()].sort((a, b) => a - b)) {
+    const its = byPage.get(page).slice().sort((a, b) => a.y - b.y);
+    const pl = [];
+    for (const it of its) {
+      const last = pl[pl.length - 1];
+      if (last && Math.abs(it.y - last.y) <= 3.5) { last.items.push(it); last.y = (last.y * (last.items.length - 1) + it.y) / last.items.length; }
+      else pl.push({ page, y: it.y, items: [it] });
+    }
+    for (const l of pl) {
+      l.items.sort((a, b) => a.x0 - b.x0);
+      // phrases: neighbouring words joined (labels like "PROJECT EA :" become one piece)
+      l.phrases = [];
+      for (const it of l.items) {
+        const ph = l.phrases[l.phrases.length - 1];
+        if (ph && ((it.x0 - ph.x1 < Math.max(3, 0.6 * Math.max(ph.h, it.h)) && !/:\s*$/.test(ph.str)) || (it.str === ':' && it.x0 - ph.x1 < 20))) { ph.str += (it.x0 - ph.x1 < 0.8 ? '' : ' ') + it.str; ph.x1 = Math.max(ph.x1, it.x1); }
+        else l.phrases.push({ str: it.str, x0: it.x0, x1: it.x1, y: it.y, h: it.h, page });
+      }
+      l.text = l.phrases.map(p => p.str).join(' ').replace(/\s+/g, ' ').trim();
+      lines.push(l);
+    }
+  }
+  return lines;
+}
+const KNOWN_LABEL = /^(MAINTENANCE|OTHER|CAPACITY|BREAKOUT TYPE|AGREEMENT|BID VERSION|DESIGNER|FUNCTIONAL|CLASSIFICATION|PHASE|ACTIVITY|WORK TYPE|BEGIN STATIONING|END STATIONING|PROJECT [A-Z]+|CONTRACT\S*|CONTRACTOR)\b/i;
+const isLabel = s => /:\s*$/.test(s) || (KNOWN_LABEL.test(s) && s === s.toUpperCase());
+// Value written to the right of a label: everything up to the next label, on the label's row or wrapped just above/below it
+function labelValue(pagePhrases, labelPh, { window = 6, below = window } = {}) {
+  const row = pagePhrases.filter(p => Math.abs(p.y - labelPh.y) <= Math.max(window, 6) && p.x0 > labelPh.x1 + 1);
+  const nextLabel = row.filter(p => isLabel(p.str)).sort((a, b) => a.x0 - b.x0)[0];
+  const right = nextLabel ? nextLabel.x0 - 2 : Infinity;
+  const vals = pagePhrases.filter(p => p !== labelPh && !isLabel(p.str) && p.x0 > labelPh.x1 + 1 && p.x0 < right && p.y - labelPh.y >= -window && p.y - labelPh.y <= below)
+    .sort((a, b) => a.y - b.y || a.x0 - b.x0);
+  return vals.map(v => v.str).join(' ').replace(/\s+/g, ' ').trim();
+}
+function findLabel(pagePhrases, rx, nearY) {
+  const all = pagePhrases.filter(p => rx.test(p.str.replace(/\s+/g, ' ').trim()));
+  if (nearY == null) return all[0];
+  return all.filter(p => Math.abs(p.y - nearY) < 90).sort((a, b) => Math.abs(a.y - nearY) - Math.abs(b.y - nearY))[0];   // the one belonging to this breakout
+}
+
+// OCR clean-ups
+const OCR_DIGIT = s => s.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/[Ss]/g, '5').replace(/[Bb]/g, '8').replace(/[Gg]/g, '6').replace(/[Zz]/g, '2');
+function fixDescription(d) {
+  return d.replace(/^['"“‘\s]+/, '')
+    .replace(/\bINGH\b/g, 'INCH').replace(/(\d+)-NCH\b/g, '$1-INCH')
+    .replace(/\b[C0]F\b/g, 'OF')
+    .replace(/\s+/g, ' ').trim();
+}
+const fixStation = s => (s || '').replace(/\b(MP\s+[A-Z]{2}\s+\d+),(\d{3})\b/g, '$1.$2').replace(/\s+/g, ' ').trim();
+const UNIT_NORM = { 'SQVD': 'SQYD', 'UNFT': 'LINFT', 'UNPT': 'LINFT', 'LNFT': 'LINFT', 'LINET': 'LINFT', 'L5': 'LS', '15': 'LS', '1S': 'LS' };
+
+// Number candidates for a quantity / money cell, most likely first (OCR can drop or swap separators)
+function qtyCandidates(raw) {
+  const s = raw.replace(/:/g, ',').replace(/[^\d.,]/g, '');
+  const c = [];
+  const dots = (s.match(/\./g) || []).length, commas = (s.match(/,/g) || []).length;
+  if (dots === 1) c.push(parseFloat(s.replace(/,/g, '')));
+  if (dots >= 2) c.push(parseFloat(s.replace(/\.(?=.*\.)/g, '')));                 // 5.496.000 → 5496.000
+  if (dots === 0 && commas >= 1) {
+    const parts = s.split(','), dec = parts.pop();
+    if (dec.length === 3) c.push(parseFloat(parts.join('') + '.' + dec));            // 445,000 → 445.000 (decimal read as comma)
+    c.push(parseFloat(s.replace(/,/g, '')));
+  }
+  if (dots === 0 && commas === 0) { const n = parseInt(s, 10); if (s.length > 3) c.push(n / 1000); c.push(n); }
+  return [...new Set(c.filter(isFinite))];
+}
+function moneyCandidates(raw) {
+  const s = raw.replace(/:/g, ',').replace(/[^\d.,]/g, '');
+  const c = [];
+  const m = s.match(/^(.*)[.,](\d{2})$/);
+  if (m) c.push(parseFloat(m[1].replace(/[.,]/g, '') + '.' + m[2]));                 // last separator before 2 digits is the decimal
+  const plain = s.replace(/,/g, '');
+  if (/^\d+\.\d+$/.test(plain)) c.push(parseFloat(plain));
+  if (/^\d+$/.test(plain)) { c.push(parseInt(plain, 10) / 100); c.push(parseInt(plain, 10)); } // decimal point dropped
+  if (/^\d+\.\d{3,}$/.test(plain)) c.push(parseInt(plain.replace('.', ''), 10) / 100);
+  return [...new Set(c.filter(isFinite))];
+}
+// NDOT units of measure; an OCR misread is matched to the closest one
+const KNOWN_UNITS = ['LS','FA','EACH','LINFT','SQYD','SQFT','CUYD','CUFT','TON','POUND','DAY','HOUR','GAL','MGAL','ACRE','MILE','STA','LB','UNIT','SET','MONTH','WEEK','LANEMILE','KIP','CWT','MBM','LF','SY','SF','CY','EA'];
+function editDist(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[a.length][b.length]; }
+function fixUnit(u) {
+  if (!u || KNOWN_UNITS.includes(u)) return { unit: u };
+  const collapsed = u.replace(/(.)\1+/g, '$1');
+  if (KNOWN_UNITS.includes(collapsed)) return { unit: collapsed, fixedFrom: u };
+  const best = KNOWN_UNITS.filter(k => k.length >= 4 || u.length <= 3).map(k => [k, editDist(u, k)]).sort((a, b) => a[1] - b[1])[0];
+  if (best && best[1] <= (u.length >= 5 ? 2 : 1)) return { unit: best[0], fixedFrom: u };
+  return { unit: u, unknown: true };
+}
+const isNumTok = s => /^[\d][\d,.:]*$/.test(s) && /\d/.test(s);
+const lineMathOk = (q, u, a) => Math.abs(q * u - a) <= 0.015 + a * 1e-7;
+
+// Table columns from the "PAY ITEM NO | QUANTITY UNIT | DESCRIPTION | UNIT PRICE | AMOUNT" header row
+function tableColumns(line) {
+  const words = [];
+  for (const it of line.items) {
+    // split multi-word text items into words with approximate positions
+    const parts = it.str.split(/\s+/), cw = (it.x1 - it.x0) / Math.max(1, it.str.length);
+    let pos = 0;
+    for (const w of parts) { const i = it.str.indexOf(w, pos); words.push({ w: w.toUpperCase(), x0: it.x0 + i * cw, x1: it.x0 + (i + w.length) * cw }); pos = i + w.length; }
+  }
+  const find = (rx, after = -1) => words.find(w => rx.test(w.w) && w.x0 > after);
+  const qty = find(/^QUANTITY$/), desc = find(/^DESCRIPTION$/);
+  if (!qty || !desc) return null;
+  const unit = words.find(w => /^(UNIT|MEAS)$/.test(w.w) && w.x0 > qty.x0 && w.x0 < desc.x0), price = find(/^PRICE$/, desc.x0), amtW = words.filter(w => w.x0 > (price ? price.x1 : desc.x1)).pop();
+  return { qtyRight: qty.x1, unitLeft: unit ? unit.x0 : qty.x1 + 2, descLeft: desc.x0, priceRight: price ? price.x1 : null, amtRight: amtW ? amtW.x1 : null };
+}
+
+function parseBidItemRow(line, cols, payItemNo) {
+  const toks = [];
+  for (const it of line.items.slice(1)) {
+    // OCR sometimes glues quantity and unit: "1.000LS"
+    const g = it.str.match(/^([\d][\d,.:]*)([A-Za-z]{2,6})$/);
+    if (g) { const cut = it.x0 + (it.x1 - it.x0) * g[1].length / it.str.length; toks.push({ str: g[1], x0: it.x0, x1: cut }, { str: g[2], x0: cut + 1, x1: it.x1 }); }
+    else toks.push(it);
+  }
+  const qtyParts = [], descParts = [], up = [], amt = [];
+  let unit = '';
+  for (const t of toks) {
+    const s = t.str.trim(), num = isNumTok(s);
+    if (cols.priceRight && num && t.x1 > cols.priceRight - 75) {
+      const dUp = Math.abs(t.x1 - cols.priceRight), dAmt = cols.amtRight ? Math.abs(t.x1 - cols.amtRight) : Infinity;
+      (dUp <= dAmt ? up : amt).push(s);
+    } else if (num && t.x1 <= cols.unitLeft + 3) qtyParts.push(s);
+    else if (!num && !unit && !descParts.length && t.x0 >= cols.unitLeft - 12 && t.x0 < cols.descLeft - 6 && /^[A-Za-z0-9]{1,8}[.,;:]?$/.test(s)) {
+      const u = s.replace(/[.,;:]+$/, '').toUpperCase(); unit = UNIT_NORM[u] || u;
+    }
+    else if (t.x0 >= cols.unitLeft + 10) descParts.push(s);
+  }
+  const description = fixDescription(descParts.join(' '));
+  const qRaw = qtyParts.join(''), upRaw = up.join(''), amtRaw = amt.join('');
+  const qC = qRaw ? qtyCandidates(qRaw) : [], uC = upRaw ? moneyCandidates(upRaw) : [], aC = amtRaw ? moneyCandidates(amtRaw) : [];
+  if (!qC.length && (unit === 'LS' || unit === 'FA')) qC.push(1);
+  let quantity = qC[0] ?? null, unitPrice = uC[0] ?? null, itemCost = aC[0] ?? null, check = 'ok', flag = '';
+  if (quantity != null && unitPrice != null && itemCost != null) {
+    let best = null;
+    for (let i = 0; i < qC.length && !best; i++) for (let j = 0; j < uC.length && !best; j++) for (let k = 0; k < aC.length && !best; k++)
+      if (lineMathOk(qC[i], uC[j], aC[k])) best = [qC[i], uC[j], aC[k]];
+    if (best) {
+      if (best[0] !== quantity || best[1] !== unitPrice || best[2] !== itemCost) { check = 'fixed'; flag = `Corrected misread numbers (read as ${qRaw} × ${upRaw} = ${amtRaw})`; }
+      [quantity, unitPrice, itemCost] = best;
+    } else { check = 'mismatch'; flag = `Quantity × unit price (${fmtMoney(quantity * unitPrice)}) doesn't match the amount`; }
+  } else {
+    check = 'incomplete';
+    flag = 'Missing ' + [quantity == null && 'quantity', unitPrice == null && 'unit price', itemCost == null && 'amount'].filter(Boolean).join(', ');
+  }
+  if (!description) { check = 'incomplete'; flag = flag ? flag + '; no description' : 'No description'; }
+  if (!unit) { check = check === 'ok' || check === 'fixed' ? 'incomplete' : check; flag = flag ? flag + '; no unit' : 'No unit'; }
+  else {
+    const fu = fixUnit(unit); unit = fu.unit;
+    if (fu.fixedFrom) { if (check === 'ok') check = 'fixed'; flag = (flag ? flag + '; ' : '') + `Unit read as ${fu.fixedFrom}, corrected to ${fu.unit}`; }
+    else if (fu.unknown) { if (check === 'ok') check = 'fixed'; flag = (flag ? flag + '; ' : '') + `Unit "${unit}" isn't a usual NDOT unit — check it`; }
+  }
+  return { id: uid(), bidItem: payItemNo, quantity, unitMeas: unit, description, unitPrice, itemCost, note: '', check, importFlag: flag };
+}
+
+function parseAgreementEstimate(items, { fileName = '', usedOCR = false } = {}) {
+  const lines = groupLines(items);
+  const contract = { contractNo: '', projectNo: '', projectId: '', location: '', county: '', contractor: '', designer: '', breakouts: [], constructionTotal: null, usedOCR, warnings: [] };
+  const pagesNo = [...new Set(lines.map(l => l.page))];
+  const phrasesOf = pg => lines.filter(l => l.page === pg).flatMap(l => l.phrases);
+  const val = (phs, rx, opts = {}) => { const l = findLabel(phs, rx, opts.nearY); return l ? labelValue(phs, l, opts) : ''; };
+
+  // ── Contract header (first page that has it) ──
+  for (const pg of pagesNo) {
+    const phs = phrasesOf(pg);
+    const set = (k, rx, opts) => { if (!contract[k]) { const v = val(phs, rx, opts); if (v) contract[k] = v; } };
+    set('contractNo', /^CONTRACT\s*(#|N[O0]\.?)\s*:?$/i);
+    set('projectId', /^PROJECT\s*(EA|ID)\s*:?$/i);
+    set('projectNo', /^PROJECT\s*NUMBER\s*:?$/i);
+    set('location', /^PROJECT\s*NAME\s*:?$/i, { window: 3.5 });
+    set('location', /^LOCATION\s*:?$/i, { window: 3.5, below: 12 });
+    set('contractor', /^CONTRACTOR\s*:?$/i);
+    set('designer', /^DESIGNER\s*:?$/i, { window: 3.5 });
+    set('county', /^COUNTY\s*:?$/i, { window: 3.5 });
+    if (!contract.county) {   // "LOCATION DETAILS" table: first row under COUNTY NAME
+      const h = phs.find(p => /^COUNTY NAME\b/i.test(p.str));
+      if (h) { const v = phs.filter(p => p.y > h.y + 4 && p.y < h.y + 40 && Math.abs(p.x0 - h.x0) < 15).sort((a, b) => a.y - b.y)[0]; if (v) contract.county = v.str.replace(/\s+(US|IR|SR)\d.*$/, '').trim(); }
+    }
+    if (contract.contractNo && contract.projectId) break;
+  }
+  contract.contractNo = (contract.contractNo.match(/[A-Z]?\d{3,}[A-Z]?/i) || [''])[0];
+  if (!contract.contractNo) {
+    const m = fileName.replace(/^[0-9a-f]{8}-/i, '').match(/(?:^|\D)(\d{4,5})(?:\D|$)/);
+    if (m) { contract.contractNo = m[1]; contract.warnings.push(`Contract number taken from the file name (${m[1]}) — please check it.`); }
+    else contract.warnings.push('Contract number not found — add it after import.');
+  }
+  contract.projectId = (contract.projectId.match(/^\S+/) || [''])[0];
+  contract.county = contract.county.replace(/^[^A-Za-z0-9]+/, '');
+  contract.contractor = contract.contractor.replace(/\s*BID VERSION.*$/i, '').replace(/\b([A-Z])([a-z])([A-Z])\b/g, '$1&$3').trim();
+  contract.designer = contract.designer.replace(/\s*PHONE.*$/i, '').trim();
+
+  // ── Breakouts, items and totals, in reading order ──
+  let bk = null, cols = null, lastItemLine = null;
+  const startBreakout = (no, phs, nearY) => {
+    if (bk && bk.no === no) return;            // same breakout continued on a new page
+    bk = { no, description: '', constructionType: '', fromStation: '', toStation: '', note: '', items: [], subTotal: null, subTotalAt: null, contingency: null, total: null, done: false };
+    contract.breakouts.push(bk);
+    bk.description = val(phs, /^BREAKOUT\s*DESCRIPTION\s*:?$/i, { nearY })
+      .replace(/^(\d)(\d{4})(\s|$)/, '$1-$2$3').replace(/^(\d)\d(\d{4})(\s|$)/, '$1-$2$3');   // OCR lost the dash in "1-1088"
+    bk.constructionType = val(phs, /^(WORK\s*TYPE|CONSTRUCTION\s*TYPE\s*CODE)\s*:?$/i, { nearY });
+    bk.fromStation = fixStation(val(phs, /^(BEGIN\s*STATIONING|FROM\s*STATION)\s*:?$/i, { window: 3.5, nearY }));
+    bk.toStation = fixStation(val(phs, /^(END\s*STATIONING|TO\s*STATION)\s*:?$/i, { window: 3.5, nearY }));
+  };
+  for (const line of lines) {
+    const phs = phrasesOf(line.page);
+    const bkLabel = line.phrases.find(p => /^BREAKOUT\s*N[O0]\.?\s*:?$/i.test(p.str));
+    if (bkLabel) {
+      let no = labelValue(phs, bkLabel, { window: 3.5 }).split(' ')[0].toUpperCase();
+      no = /^\d+$/.test(no) ? no.padStart(2, '0') : no.replace(/^([A-Z])O$/, '$10');
+      if (/^(\d{1,3}|[A-Z]\d)$/.test(no)) { startBreakout(no, phs, bkLabel.y); continue; }
+    }
+    if (/^PAY\s*ITEM|QUANTITY.*DESCRIPTION/i.test(line.text)) { cols = tableColumns(line) || cols; continue; }
+    const money = line.items.map(i => i.str.replace(/^\$/, '')).filter(isNumTok).pop();
+    if (/TOTAL\s*CONSTRUCTION\s*ITEM\s*COSTS/i.test(line.text)) { if (money) contract.constructionTotal = moneyCandidates(money)[0]; continue; }
+    if (/CONTRACT\s*SUB\s*TOTAL/i.test(line.text)) { if (money) contract.contractSubTotal = moneyCandidates(money)[0]; continue; }
+    if (bk && !bk.done && /^CONTINGENCY\b/i.test(line.text) && !/^\d{7}/.test(line.text)) { if (money) bk.contingency = moneyCandidates(money)[0]; continue; }
+    if (bk && !bk.done && /^TOTAL\s*COST\s*:/i.test(line.text)) { if (money) bk.total = moneyCandidates(money)[0]; bk.done = true; continue; }
+    if (bk && !bk.done && /SUB\s*TOTAL/i.test(line.text)) { if (money && bk.subTotal == null) { bk.subTotal = moneyCandidates(money)[0]; bk.subTotalAt = bk.items.length; } continue; }
+    if (bk && !bk.done && /BREAKOUT\s*TOTAL/i.test(line.text) && !/BREAKOUT\s*NO/i.test(line.text)) { if (money) bk.total = moneyCandidates(money)[0]; bk.done = true; continue; }
+    if (!bk || bk.done || !cols) continue;
+    const first = OCR_DIGIT(line.items[0].str.trim());
+    if (/^\d{7}$/.test(first) && line.items[0].x1 < cols.qtyRight - 20) {
+      bk.items.push(parseBidItemRow(line, cols, first)); lastItemLine = line; continue;
+    }
+    // Wrapped description: text only in the description column just below an item
+    const prev = bk.items[bk.items.length - 1];
+    if (prev && lastItemLine && lastItemLine.page === line.page && line.y - lastItemLine.y < 14 && line.items.every(i => i.x0 >= cols.unitLeft + 30 && (!cols.priceRight || i.x1 < cols.priceRight - 75))) {
+      prev.description = fixDescription(prev.description + ' ' + line.items.map(i => i.str).join(' ')); lastItemLine = line;
+    }
+  }
+
+  // ── Checks ──
+  const sum = arr => Math.round(arr.reduce((s, i) => s + (i.itemCost || 0), 0) * 100) / 100;
+  for (const b of contract.breakouts) {
+    b.itemSum = sum(b.items);
+    if (b.total != null) b.totalOk = Math.abs(b.itemSum + (b.contingency || 0) - b.total) < 0.05;
+    if (b.subTotal != null) b.subTotalOk = Math.abs(sum(b.items.slice(0, b.subTotalAt)) - b.subTotal) < 0.05;
+  }
+  const constr = contract.breakouts.filter(b => /^\d+$/.test(b.no));
+  if (contract.contractSubTotal != null) contract.contractSubTotalOk = Math.abs(contract.breakouts.reduce((s, b) => s + (b.subTotal ?? 0), 0) - contract.contractSubTotal) < 0.05;
+  // older AEBs print this total in whole dollars (each breakout rounded), so allow $1 per breakout there
+  if (contract.constructionTotal != null) contract.constructionTotalOk = Math.abs(constr.reduce((s, b) => s + (b.total ?? b.itemSum), 0) - contract.constructionTotal) < (Number.isInteger(contract.constructionTotal) ? Math.max(1, constr.length) : 0.05);
+  return contract;
+}
+
+// ── Import review ──
+function showImportReview(parsed) {
+  const allItems = parsed.breakouts.flatMap(b => b.items);
+  document.getElementById('ir_breakoutCount').textContent = parsed.breakouts.length;
+  document.getElementById('ir_itemCount').textContent = allItems.length;
+  const rows = [['Contract No', parsed.contractNo], ['Project Name', parsed.location], ['Project No', parsed.projectNo], ['Project EA / ID', parsed.projectId],
+    ['County', parsed.county], ['Contractor', parsed.contractor], ['Designer', parsed.designer]];
+  document.getElementById('ir_info').innerHTML = rows.map(([l, v]) => `
+    <div class="import-review-row"><span class="import-review-label">${l}</span><span class="import-review-val">${esc(v || '—')}</span></div>`).join('');
+  renderImportChecks(parsed);
+  document.getElementById('importReviewSheet').classList.add('open');
+}
+function renderImportChecks(parsed) {
+  const all = parsed.breakouts.flatMap(b => b.items);
+  const bad = all.filter(i => i.check === 'mismatch' || i.check === 'incomplete'), fixed = all.filter(i => i.check === 'fixed');
+  const totals = parsed.breakouts.filter(b => b.total != null), totalsBad = totals.filter(b => !b.totalOk);
+  const line = (ok, txt) => `<div class="ir-check ${ok === true ? 'ok' : ok === false ? 'bad' : 'warn'}"><span>${ok === true ? '✓' : ok === false ? '✗' : '⚠'}</span><span>${txt}</span></div>`;
+  let h = '';
+  if (parsed.usedOCR) h += line(null, 'This PDF has no readable text, so it was read with OCR. Check the flagged items.');
+  parsed.warnings.forEach(w => { h += line(null, esc(w)); });
+  h += line(bad.length === 0, bad.length ? `${bad.length} item${bad.length !== 1 ? 's' : ''} need checking (math doesn't add up or a value is missing)` : `All ${all.length} items: quantity × unit price = amount`);
+  if (fixed.length) h += line(null, `${fixed.length} item${fixed.length !== 1 ? 's' : ''} had a misread number or unit corrected (marked in orange) — worth a quick look`);
+  if (totals.length) h += line(totalsBad.length === 0, totalsBad.length ? `${totalsBad.length} of ${totals.length} breakout totals don't match the items read` : `All ${totals.length} breakout totals match the items read`);
+  else h += line(null, 'No breakout totals found to check against');
+  if (parsed.contractSubTotal != null) h += line(!!parsed.contractSubTotalOk, `Contract subtotal ${fmtMoney(parsed.contractSubTotal)} ${parsed.contractSubTotalOk ? 'matches' : "doesn't match"} the breakout subtotals`);
+  if (parsed.constructionTotal != null) h += line(!!parsed.constructionTotalOk, `Total construction item costs ${fmtMoney(parsed.constructionTotal)} ${parsed.constructionTotalOk ? 'matches' : "doesn't match"} the breakouts`);
+  h += `<div class="ir-list">` + parsed.breakouts.map((b, bi) => {
+    const nBad = b.items.filter(i => i.check === 'mismatch' || i.check === 'incomplete').length;
+    const nFix = b.items.filter(i => i.check === 'fixed').length;
+    const cont = b.contingency ? ` + ${fmtMoney(b.contingency)} contingency` : '';
+    const tot = b.total != null ? `<span class="${b.totalOk ? 'ir-ok' : 'ir-bad'}">${fmtMoney(b.itemSum)}${cont}${b.totalOk ? ' ✓' : ` ≠ ${fmtMoney(b.total)}`}</span>` : `<span>${fmtMoney(b.itemSum)}${cont}</span>`;
+    return `<details class="ir-bk" ${nBad || nFix || (b.total != null && !b.totalOk) ? 'open' : ''}>
+      <summary><b>Breakout ${esc(b.no)}</b> <span class="ir-bkdesc">${esc(b.description || '')}</span><span class="ir-bkmeta">${b.items.length} items · ${tot}${nBad ? ` · <span class="ir-bad">${nBad} to check</span>` : ''}</span></summary>
+      ${b.items.map((it, ii) => `<div class="ir-item ${it.check}" onclick="editImportItem(${bi},${ii})">
+        <div class="ir-item-top"><span class="ir-no">${esc(it.bidItem)}</span><span class="ir-desc">${esc(it.description || '(no description)')}</span></div>
+        <div class="ir-item-nums">${fmtQty(it.quantity)} ${esc(it.unitMeas || '?')} × ${fmtMoney(it.unitPrice)} = ${fmtMoney(it.itemCost)}</div>
+        ${it.importFlag ? `<div class="ir-flag">${esc(it.importFlag)}</div>` : ''}
+      </div>`).join('')}
+    </details>`;
+  }).join('') + `</div><p style="font-size:0.8em;color:var(--text-muted);padding:6px 0 4px;">Tap an item to correct it. Contract details can be edited after import.</p>`;
+  document.getElementById('ir_checks').innerHTML = h;
+}
+let irEdit = null;
+function editImportItem(bi, ii) {
+  const it = pendingImport.breakouts[bi].items[ii]; irEdit = { bi, ii };
+  document.getElementById('itemModalTitle').textContent = 'Correct Imported Item';
+  document.getElementById('im_bidItem').value = it.bidItem || '';
+  document.getElementById('im_unit').value = it.unitMeas || '';
+  document.getElementById('im_desc').value = it.description || '';
+  document.getElementById('im_qty').value = it.quantity ?? '';
+  document.getElementById('im_price').value = it.unitPrice ?? '';
+  document.getElementById('im_cost').value = it.itemCost ?? '';
+  document.getElementById('itemModal').classList.add('open');
+}
+function saveImportItemEdit() {
+  const it = pendingImport.breakouts[irEdit.bi].items[irEdit.ii];
+  it.bidItem = document.getElementById('im_bidItem').value.trim();
+  it.unitMeas = document.getElementById('im_unit').value.trim().toUpperCase();
+  it.description = document.getElementById('im_desc').value.trim();
+  it.quantity = parseNum(document.getElementById('im_qty').value);
+  it.unitPrice = parseNum(document.getElementById('im_price').value);
+  it.itemCost = parseNum(document.getElementById('im_cost').value);
+  const ok = it.quantity != null && it.unitPrice != null && it.itemCost != null && lineMathOk(it.quantity, it.unitPrice, it.itemCost) && it.description && it.unitMeas;
+  it.check = ok ? 'ok' : (it.quantity != null && it.unitPrice != null && it.itemCost != null ? 'mismatch' : 'incomplete');
+  it.importFlag = ok ? '' : 'Still doesn’t add up — check against the PDF';
+  const b = pendingImport.breakouts[irEdit.bi];
+  b.itemSum = Math.round(b.items.reduce((s, i) => s + (i.itemCost || 0), 0) * 100) / 100;
+  if (b.total != null) b.totalOk = Math.abs(b.itemSum + (b.contingency || 0) - b.total) < 0.05;
+  irEdit = null; closeItemModal(); renderImportChecks(pendingImport);
+}
+
+function cancelImport() {
+  pendingImport = null;
+  document.getElementById('importReviewSheet').classList.remove('open');
+}
+
+function importedBreakouts(p) {
+  return p.breakouts.map(b => ({ no: b.no, description: b.description, constructionType: b.constructionType,
+    fromStation: b.fromStation, toStation: b.toStation, note: '', total: b.total, ...(b.contingency ? { contingency: b.contingency } : {}),
+    items: b.items.map(i => ({ id: i.id, bidItem: i.bidItem, unitMeas: i.unitMeas, description: i.description, quantity: i.quantity,
+      unitPrice: i.unitPrice, itemCost: i.itemCost, note: '', ...((i.check === 'mismatch' || i.check === 'incomplete') ? { importFlag: i.importFlag } : {}) })) }));
+}
+async function confirmImport() {
+  if (!pendingImport) return;
+  const no = (pendingImport.contractNo || '').trim();
+  const existing = no && contracts.find(c => (c.contractNo || '').trim() === no);
+  if (!existing) return finishImport('new');
+  const iCount = (existing.breakouts || []).reduce((s, b) => s + (b.items || []).length, 0);
+  const notes = (existing.breakouts || []).reduce((s, b) => s + (b.note ? 1 : 0) + (b.items || []).filter(i => i.note).length, 0) + (existing.note ? 1 : 0);
+  document.getElementById('reimportMsg').innerHTML = `Contract <b>${esc(no)}</b> is already here (${(existing.breakouts || []).length} breakouts, ${iCount} items${notes ? `, ${notes} note${notes !== 1 ? 's' : ''}` : ''}).<br><br>
+    <b>Update existing</b> replaces its breakouts and items with this PDF and carries over your notes (matched by breakout and pay item). Items you added by hand, or that have a note, are kept even if they're not in the PDF.`;
+  document.getElementById('reimportOverlay').classList.add('open');
+}
+async function finishImport(mode) {
+  document.getElementById('reimportOverlay').classList.remove('open');
+  if (!pendingImport) return;
+  const p = pendingImport, fresh = importedBreakouts(p);
+  let c, summary = '';
+  if (mode === 'replace') {
+    c = contracts.find(x => (x.contractNo || '').trim() === p.contractNo.trim());
+    const oldB = c.breakouts || [];
+    let kept = 0, carried = 0, changed = 0, removed = 0;
+    for (const nb of fresh) {
+      const ob = oldB.find(b => b.no === nb.no); if (!ob) continue;
+      if (ob.note) { nb.note = ob.note; carried++; }
+      const used = new Set();
+      for (const ni of nb.items) {
+        const oi = (ob.items || []).find(i => i.bidItem === ni.bidItem && !used.has(i));
+        if (!oi) continue; used.add(oi); ni.id = oi.id;
+        if (oi.note) { ni.note = oi.note; carried++; }
+        if (oi.quantity !== ni.quantity || oi.unitPrice !== ni.unitPrice) changed++;
+      }
+      // items added by hand (no match in the PDF) stay; imported ones that are gone are dropped
+      for (const oi of ob.items || []) if (!used.has(oi)) { if (oi.manual || oi.note) { nb.items.push(oi); kept++; } else removed++; }
+    }
+    Object.assign(c, { projectNo: p.projectNo || c.projectNo, projectId: p.projectId || c.projectId, county: p.county || c.county,
+      location: p.location || c.location, contractor: p.contractor || c.contractor, designer: p.designer || c.designer,
+      breakouts: fresh, updated: Date.now() });
+    summary = ` · ${changed} changed, ${removed} removed${carried ? `, ${carried} note${carried !== 1 ? 's' : ''} kept` : ''}${kept ? `, ${kept} not in the PDF kept` : ''}`;
+  } else {
+    c = { id: uid(), created: Date.now(), contractNo: p.contractNo, projectNo: p.projectNo, projectId: p.projectId, county: p.county,
+      location: p.location, contractor: p.contractor, designer: p.designer, note: '', breakouts: fresh };
+    if (mode === 'copy') c.contractNo = p.contractNo + ' (copy)';
+    contracts.unshift(c);
+  }
+  await ftSaveBidContract(c);
+  pendingImport = null;
+  document.getElementById('importReviewSheet').classList.remove('open');
+  renderContractList();
+  openContract(c.id);
+  const bCount = c.breakouts.length, iCount = c.breakouts.reduce((s, b) => s + (b.items || []).length, 0);
+  showToast(`${mode === 'replace' ? 'Updated' : 'Imported'} ${bCount} breakout${bCount !== 1 ? 's' : ''}, ${iCount} item${iCount !== 1 ? 's' : ''}${summary}`, 4000);
+  if (mode !== 'copy' && c.contractNo) setTimeout(() => checkProjectSync(c), 600);
+}
+
+// ── Project Manager Sync ──────────────────────────────────────────────────────
+
+// Fields that map from bid contract → project manager
+const PM_SYNC_FIELDS = [
+  { key: 'contractNo',  pmKey: 'contractNumber', label: 'Contract No' },
+  { key: 'projectNo',   pmKey: 'projectNumber',  label: 'Project Number' },
+  { key: 'projectId',   pmKey: 'projectId',      label: 'Project ID' },
+  { key: 'county',      pmKey: 'county',         label: 'County' },
+  { key: 'contractor',  pmKey: 'contractor',     label: 'Contractor' },
+  { key: 'designer',    pmKey: 'designer',       label: 'Designer' },
+  { key: 'location',    pmKey: 'location',       label: 'Location' },
+];
+
+let pmSyncTargetId = null; // id of existing PM project to update, or null for new
+
+async function checkProjectSync(bidContract) {
+  if (!bidContract.contractNo) return;
+  const allProjects = await ftGetAllProjects();
+  const match = allProjects.find(p =>
+    p.contractNumber && p.contractNumber.trim() === bidContract.contractNo.trim()
+  );
+  openPmSyncSheet(bidContract, match || null);
+}
+
+function openPmSyncSheet(bidContract, existingProject) {
+  pmSyncTargetId = existingProject ? existingProject.id : null;
+  const body = document.getElementById('pmSyncBody');
+  const actions = document.getElementById('pmSyncActions');
+  const title = document.getElementById('pmSyncTitle');
+
+  // Only show fields that have a value in the parsed contract
+  const fields = PM_SYNC_FIELDS.filter(f => bidContract[f.key]);
+
+  if (!existingProject) {
+    // ── CREATE path ──
+    title.textContent = 'Create Project?';
+    body.innerHTML = `
+      <div class="sync-notice">No Project Manager project found for Contract <strong>${esc(bidContract.contractNo)}</strong>. Would you like to create one with the detected info?</div>
+      ${fields.map(f => `
+        <div class="sync-field-row" onclick="this.querySelector('input').click()">
+          <input type="checkbox" id="pmsync_${f.key}" checked>
+          <div>
+            <div class="sync-field-label">${esc(f.label)}</div>
+            <div class="sync-field-value">${esc(bidContract[f.key])}</div>
+          </div>
+        </div>`).join('')}`;
+    actions.innerHTML = `
+      <button class="btn btn-secondary" style="flex:1;" onclick="closePmSyncSheet()">Skip</button>
+      <button class="btn btn-primary" style="flex:2;" onclick="applyPmSync(${JSON.stringify(bidContract).replace(/"/g,'&quot;')}, null)">Create Project</button>`;
+  } else {
+    // ── UPDATE path ──
+    title.textContent = 'Sync to Project?';
+    // Show only fields where the detected value differs from existing
+    const diffFields = fields.filter(f => {
+      const existing = (existingProject[f.pmKey] || '').trim();
+      const incoming = (bidContract[f.key] || '').trim();
+      return incoming && incoming !== existing;
+    });
+    const sameFields = fields.filter(f => {
+      const existing = (existingProject[f.pmKey] || '').trim();
+      const incoming = (bidContract[f.key] || '').trim();
+      return incoming && incoming === existing;
+    });
+
+    body.innerHTML = `
+      <div class="sync-notice">Project <strong>${esc(ftProjectTitle(existingProject))}</strong> found. Select fields to update:</div>
+      ${diffFields.length ? diffFields.map(f => `
+        <div class="sync-field-row" onclick="this.querySelector('input').click()">
+          <input type="checkbox" id="pmsync_${f.key}" checked>
+          <div style="flex:1;min-width:0;">
+            <div class="sync-field-label">${esc(f.label)}</div>
+            <div class="sync-field-value">${esc(bidContract[f.key])}</div>
+            ${existingProject[f.pmKey] ? `<div class="sync-existing">Current: ${esc(existingProject[f.pmKey])}</div>` : ''}
+          </div>
+        </div>`).join('') : ''}
+      ${sameFields.length ? `<p style="font-size:0.78em;color:var(--text-muted);padding:8px 0 0;">${sameFields.map(f=>esc(f.label)).join(', ')} already match.</p>` : ''}
+      ${!diffFields.length ? '<p style="font-size:0.85em;color:var(--accent-green);padding:4px 0;">All detected fields already match this project.</p>' : ''}`;
+
+    const encodedBid = JSON.stringify(bidContract).replace(/"/g,'&quot;');
+    const encodedProj = JSON.stringify(existingProject).replace(/"/g,'&quot;');
+    actions.innerHTML = `
+      <button class="btn btn-secondary" style="flex:1;" onclick="closePmSyncSheet()">Skip</button>
+      ${diffFields.length ? `<button class="btn btn-primary" style="flex:2;" onclick="applyPmSync(${encodedBid}, ${encodedProj})">Apply Selected</button>` : ''}`;
+  }
+
+  document.getElementById('pmSyncSheet').classList.add('open');
+}
+
+function closePmSyncSheet() {
+  document.getElementById('pmSyncSheet').classList.remove('open');
+}
+
+async function applyPmSync(bidContract, existingProject) {
+  // Collect checked fields
+  const selected = PM_SYNC_FIELDS.filter(f => {
+    const cb = document.getElementById('pmsync_' + f.key);
+    return cb && cb.checked && bidContract[f.key];
+  });
+  if (!selected.length) { closePmSyncSheet(); return; }
+
+  if (!existingProject) {
+    // Create new project
+    const id = 'proj_' + Date.now() + Math.random().toString(36).slice(2,6);
+    const proj = {
+      id,
+      projectNumber: bidContract.projectNo || '',
+      name: bidContract.location || ('Contract ' + (bidContract.contractNo || '')),
+      contractNumber: bidContract.contractNo || '',
+      fundingSource: '',
+      contractor: bidContract.contractor || '',
+      route: '',
+      location: bidContract.location || '',
+      projectId: bidContract.projectId || '',
+      county: bidContract.county || '',
+      designer: bidContract.designer || '',
+      description: '',
+      archived: false,
+      created: new Date().toISOString()
+    };
+    // Apply only checked fields
+    selected.forEach(f => { proj[f.pmKey] = bidContract[f.key]; });
+    await ftSaveProject(proj);
+    bidContract.pmProjectId = id; if (bidContract.id) await ftSaveBidContract(bidContract);
+    // Create stub materials entry so project appears in other tools
+    await ftSaveMaterials({ id, number: proj.contractNumber || proj.projectNumber || proj.name || id, description: '', archived: false, created: proj.created, materials: [] });
+    closePmSyncSheet();
+    showToast('Project created in Project Manager');
+  } else {
+    // Update existing project
+    const updated = { ...existingProject };
+    selected.forEach(f => { updated[f.pmKey] = bidContract[f.key]; });
+    await ftSaveProject(updated);
+    bidContract.pmProjectId = updated.id; if (bidContract.id) await ftSaveBidContract(bidContract);
+    closePmSyncSheet();
+    showToast('Project updated in Project Manager');
+  }
+}
+
+// Close modals on overlay click
+['contractModal','breakoutModal','itemModal','itemDetailSheet','breakoutNoteSheet','importReviewSheet','pmSyncSheet'].forEach(id => {
+  document.getElementById(id).addEventListener('click', function(e) {
+    if (e.target === this) this.classList.remove('open');
+  });
+});
+</script>
+</body>
+</html>
