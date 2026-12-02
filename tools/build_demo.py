@@ -57,9 +57,6 @@ def main():
         '<div class="ftd-only" id="officeLink"', '<div id="officeLink" hidden', p),
         '<h1>Field Tools</h1>', f'<h1>Field Tools {badge}</h1>', p),
         '<div class="update-row">', '<div class="update-row" style="display:none">', p))
-    patch('project_manager.html', lambda t, p: edit(t,
-        '<a href="beta/slope_stake_home.html" class="btn btn-secondary btn-xs" style="text-decoration:none;">Open in Beta</a>',
-        '<span class="data-item-meta">Beta only</span>', p))
 
     # Sanity: nothing in the copy may still point at the real databases
     for dp, _, files in os.walk(OUT):

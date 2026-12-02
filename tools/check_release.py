@@ -20,7 +20,7 @@ BETA_DIFFERS = {'index.html', 'project_manager.html', 'sw.js', 'manifest.json', 
 # Beta redesign in progress: these Beta files intentionally differ from main until the new look is promoted.
 # Fixes made in main meanwhile must be copied into them by hand.
 BETA_REDESIGN = {f for f in os.listdir('beta') if f.endswith('.html')} - BETA_DIFFERS
-BETA_ONLY = {'lib/ft-ui.css', 'lib/ft-ui.js', 'slope_stake.html', 'slope_stake_home.html', 'slope_stake_model.html', 'lib/betaseed.js', 'lib/sample_alignment.xml'}
+BETA_ONLY = {'lib/ft-ui.css', 'lib/ft-ui.js', 'lib/betaseed.js', 'lib/sample_alignment.xml'}
 problems = []
 redesign_skipped = []
 

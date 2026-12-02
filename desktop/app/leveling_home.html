@@ -142,7 +142,10 @@
 
         .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#111827;color:#fff;padding:10px 18px;border-radius:10px;font-size:0.85em;font-weight:600;opacity:0;transition:all 0.3s;z-index:2000;white-space:nowrap;pointer-events:none;max-width:90vw;text-align:center;}
         .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
-    </style>
+            /* iOS Safari: native date inputs ignore width:100% and overflow their container */
+        input[type="date"] { -webkit-appearance:none; appearance:none; min-width:0; max-width:100%; width:100%; min-height:44px; }
+        input[type="date"]::-webkit-date-and-time-value { text-align:left; }
+</style>
 <link rel="stylesheet" href="lib/desktop.css">
 <script src="lib/desktop.js"></script>
 </head>

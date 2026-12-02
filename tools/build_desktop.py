@@ -56,9 +56,6 @@ def main():
         "var mq = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : { matches: false };",
         "var mq = { matches: true }; // Office desktop version: always the desktop layout", p))
 
-    # Beta lives next to main (/beta/), two folders up from desktop/app/
-    patch('project_manager.html', lambda t, p: edit(t, 'href="beta/slope_stake_home.html"', 'href="../../beta/slope_stake_home.html"', p))
-
     # The app's home page (only seen when a page is opened outside the shell) links back to the shell
     patch('index.html', lambda t, p: edit(t, '<a href="desktop/index.html"', '<a href="../index.html"', p))
 

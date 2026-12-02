@@ -1,10 +1,7 @@
-const CACHE_NAME = 'survey-tool-beta-v28';
+const CACHE_NAME = 'survey-tool-beta-v29';
 const ASSETS = [
   './',
   './index.html',
-  './slope_stake.html',
-  './slope_stake_home.html',
-  './slope_stake_model.html',
   './grade.html',
   './leveling_home.html',
   './materials.html',

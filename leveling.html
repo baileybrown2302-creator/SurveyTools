@@ -177,6 +177,8 @@
     .rodman-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}.rodman-row .input{flex:1}
 .rodman-del{flex:none;width:36px;height:36px;border-radius:8px;border:1px solid var(--border-secondary,#ccc);background:transparent;color:var(--text-muted,#888);font-size:1.2em;cursor:pointer}
 .rodman-add{background:none;border:none;color:var(--accent-blue,#2563eb);font-weight:600;font-size:0.85em;padding:2px 0;cursor:pointer}
+        /* Phones always use the bottom action bar, so the Inline / Pin to Bottom choice only applies on wider screens */
+        @media (max-width:768px) { .pin-setting { display:none!important; } #desktopPinnedBar { visibility:hidden!important; pointer-events:none!important; } }
 </style>
 </head>
 <body data-fontsize="medium">
@@ -270,7 +272,7 @@
             <div><label class="label">Theme</label><button id="themeToggle" class="settings-toggle" style="display:block;width:100%;">🌙 Dark</button></div>
             <div><label class="label">Font Size</label><select id="fontSizeSelect" class="select-input" style="min-width:100px;"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></div>
             <div><label class="label">View Mode</label><select id="viewModeSelect" class="select-input" style="min-width:100px;"><option value="auto" selected>Auto</option><option value="table">Table</option><option value="cards">Cards</option></select></div>
-            <div><label class="label">Action Buttons</label><select id="actionPinSelect" class="select-input" style="min-width:120px;"><option value="inline" selected>Inline (default)</option><option value="pinned">Pin to Bottom</option></select></div>
+            <div class="pin-setting"><label class="label">Action Buttons</label><select id="actionPinSelect" class="select-input" style="min-width:120px;"><option value="inline" selected>Inline (default)</option><option value="pinned">Pin to Bottom</option></select></div>
         </div>
     </div>
 </div>

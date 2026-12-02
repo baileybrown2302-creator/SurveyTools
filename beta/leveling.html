@@ -241,7 +241,9 @@
         .rodman-row { display:flex; gap:6px; align-items:center; margin-bottom:6px; } .rodman-row .input { flex:1; }
         .rodman-del { flex:none; width:40px; height:40px; border-radius:9px; border:1px solid var(--ui-line-strong); background:transparent; color:var(--ui-muted); font-size:1.2em; cursor:pointer; }
         .rodman-add { background:none; border:none; color:var(--ui-accent-strong); font-weight:650; font-size:0.84em; padding:4px 0; cursor:pointer; }
-    </style>
+            /* Phones always use the bottom action bar, so the Inline / Pin to Bottom choice only applies on wider screens */
+        @media (max-width:768px) { .pin-setting { display:none!important; } #desktopPinnedBar { visibility:hidden!important; pointer-events:none!important; } }
+</style>
 <link rel="stylesheet" href="lib/ft-ui.css">
 </head>
 <body data-fontsize="medium">
@@ -350,7 +352,7 @@
             <div><label class="label">Theme</label><button id="themeToggle" class="settings-toggle" style="display:block;width:100%;">🌙 Dark</button></div>
             <div><label class="label">Font Size</label><select id="fontSizeSelect" class="select-input" style="min-width:100px;"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></div>
             <div><label class="label">View Mode</label><select id="viewModeSelect" class="select-input" style="min-width:100px;"><option value="auto" selected>Auto</option><option value="table">Table</option><option value="cards">Cards</option></select></div>
-            <div><label class="label">Action Buttons</label><select id="actionPinSelect" class="select-input" style="min-width:120px;"><option value="inline" selected>Inline (default)</option><option value="pinned">Pin to Bottom</option></select></div>
+            <div class="pin-setting"><label class="label">Action Buttons</label><select id="actionPinSelect" class="select-input" style="min-width:120px;"><option value="inline" selected>Inline (default)</option><option value="pinned">Pin to Bottom</option></select></div>
         </div>
     </div>
 </div>
