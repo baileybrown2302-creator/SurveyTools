@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="../lib/ft-ui.js"></script>
 <script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -100,6 +101,22 @@ body.dragging #dash::after { content: 'Drop a Field Tools file to import it'; po
   .nav a { white-space: nowrap; }
   #dash { padding: 18px 16px 40px; }
 }
+</style>
+<link rel="stylesheet" href="../lib/ft-ui.css">
+<style>
+/* Office shell: new look (lib/ft-ui.css) + an instrument-dark sidebar in both themes */
+html[data-ui] { --side-bg: #111417; --side-text: #c3cad2; --side-muted: #737d88; --side-active: #252b32; }
+html[data-ui] body { font-family: var(--ui-font); }
+html[data-ui] .side { border-right: 1px solid #1f252b; }
+html[data-ui] .brand span { color: var(--ui-accent); font-family: var(--ui-mono); letter-spacing: 0.1em; }
+html[data-ui] .nav h3 { letter-spacing: 0.1em; }
+html[data-ui] .nav a, html[data-ui] .side-foot a { color: var(--side-text); }
+html[data-ui] .nav a { border-radius: 8px; font-weight: 550; }
+html[data-ui] .nav a:hover, html[data-ui] .nav a.on { color: #fff; }
+html[data-ui] .nav a .i { display: inline-grid; place-items: center; color: var(--side-muted); }
+html[data-ui] .nav a.on { background: var(--side-active); color: #fff; box-shadow: inset 3px 0 0 var(--ui-accent); }
+html[data-ui] .nav a.on .i, html[data-ui] .nav a:hover .i { color: var(--ui-accent); }
+html[data-ui] .side-foot .ft-theme-btn { background: none !important; border: 1px solid rgba(255,255,255,0.14) !important; color: var(--side-text) !important; justify-content: flex-start; width: 100% !important; }
 </style>
 </head>
 <body>
@@ -265,7 +282,7 @@ function render() {
   $('sendSelBtn').disabled = !selected.size;
   $('sendSelBtn').innerHTML = '&#11014; Send ' + (selected.size ? selected.size + ' selected' : 'selected') + ' to crew';
   if (!rows.length) {
-    $('list').innerHTML = `<div class="empty"><b>No projects yet</b>Create one with <b>&#65291; New project</b>, or import a file from the crew.</div>`;
+    $('list').innerHTML = `<div class="empty"><b>No projects yet</b>Create one with <strong>+ New project</strong>, or import a file from the crew.</div>`;
     return;
   }
   if (!list.length) { $('list').innerHTML = `<div class="empty"><b>No matching projects</b>Try a different search${arch ? '' : ' or tick Show archived'}.</div>`; return; }

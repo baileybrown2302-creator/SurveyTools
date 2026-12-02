@@ -40,6 +40,8 @@ has tried it on a phone. Small fixes to existing features go to both.
   - `plansheets.js` (control-point / alignment reading from plan PDFs, with OCR)
   - `printpdf.js` (PDF / iPhone share sheet)
   - `desktop.css` + `desktop.js` (wide-screen layout)
+  - `ft-ui.css` + `ft-ui.js` (shared look on every page: Light/Dark/Auto themes stored in `ft_ui_theme`, tokens that the
+    pages' own `--bg-*`/`--accent-*` variables point at, line icons via `FTUI.icon()`; emoji in pages are swapped for icons)
   - bundled `pdfjs/`, `leaflet/`, jsPDF, html2canvas
 - `sw.js` / `beta/sw.js`: network-first service workers (3 s timeout, then cache).
 - `tools/build_demo.py`: regenerates `demo/app/` from main. `tools/check_release.py`: pre-commit checks.
@@ -58,7 +60,7 @@ has tried it on a phone. Small fixes to existing features go to both.
    - Beta pages that load `db.js` also load `<script src="lib/betaseed.js"></script>` right after it.
      To copy a page: `sed 's#<script src="db.js"></script>#&<script src="lib/betaseed.js"></script>#' x.html > beta/x.html`.
    - `index.html`, `project_manager.html`, `sw.js`, `manifest.json`, `README.md` have Beta-only lines. Patch them, don't copy.
-   - `beta/lib/betaseed.js`, `beta/lib/sample_alignment.xml`, `beta/lib/ft-ui.css`, `beta/lib/ft-ui.js` exist only in beta.
+   - `beta/lib/betaseed.js`, `beta/lib/sample_alignment.xml` exist only in beta.
 3. **Bump the cache version** in `sw.js` (`survey-tool-vN`) and/or `beta/sw.js` (`survey-tool-beta-vN`).
    Without this, installed phones keep the old files. New files the app needs offline go in the `ASSETS` list.
 4. **Changelog:** add a plain-language `<li>` to the newest entry in `index.html` (and `beta/index.html`).

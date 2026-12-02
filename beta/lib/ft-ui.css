@@ -1,10 +1,10 @@
-/* Field Tools UI — "field instrument" look (Beta redesign).
+/* Field Tools UI - "field instrument" look (Beta redesign).
    Load as the LAST stylesheet in <head>, after each page's own <style> and lib/desktop.css.
    1. --ui-* tokens for Light / Dark (lib/ft-ui.js sets data-ui-theme on <html>).
-   2. The pages' own tokens (--bg-primary, --accent-blue, …) are pointed at --ui-*, so every page follows.
-   3. A component layer for the classes the pages share (.top-nav, .btn, .input, .modal-sheet, cards, tables …). */
+   2. The pages' own tokens (--bg-primary, --accent-blue, ...) are pointed at --ui-*, so every page follows.
+   3. A component layer for the classes the pages share (.top-nav, .btn, .input, .modal-sheet, cards, tables ...). */
 
-/* ── 1. Tokens ─────────────────────────────────────────────────────────── */
+/* -- 1. Tokens ----------------------------------------------------------- */
 html[data-ui] {
   --ui-bg: #eef0f2;
   --ui-surface: #ffffff;
@@ -59,7 +59,7 @@ html[data-ui][data-ui-theme="dark"] {
   color-scheme: dark;
 }
 
-/* ── 2. Page tokens → ui tokens (beats each page's :root and [data-theme=high-contrast]) ── */
+/* -- 2. Page tokens -> ui tokens (beats each page's :root and [data-theme=high-contrast]) -- */
 html[data-ui], html[data-ui][data-theme="high-contrast"] {
   --bg-primary: var(--ui-bg); --bg-secondary: var(--ui-surface); --bg-tertiary: var(--ui-surface-2);
   --text-primary: var(--ui-ink); --text-secondary: var(--ui-ink-2); --text-tertiary: var(--ui-muted); --text-muted: var(--ui-muted);
@@ -84,7 +84,7 @@ html[data-ui], html[data-ui][data-theme="high-contrast"] {
   --plan-bg: var(--ui-surface-2);
 }
 
-/* ── 3. Base ──────────────────────────────────────────────────────────── */
+/* -- 3. Base ------------------------------------------------------------ */
 html[data-ui] body {
   font-family: var(--ui-font);
   background: var(--ui-bg);
@@ -113,7 +113,7 @@ html[data-ui] :is(.section-icon, .tool-icon) .ft-ic { width: 22px; height: 22px;
 html[data-ui] .empty-icon { font-size: 2em !important; color: var(--ui-faint); margin-bottom: 10px; }
 html[data-ui] .empty-icon .ft-ic { width: 40px; height: 40px; stroke-width: 1.4; }
 
-/* ── Top bar ── */
+/* -- Top bar -- */
 html[data-ui] :is(.top-nav, .tool-nav, .detail-nav) {
   background: color-mix(in srgb, var(--ui-surface) 92%, transparent);
   -webkit-backdrop-filter: saturate(1.4) blur(12px); backdrop-filter: saturate(1.4) blur(12px);
@@ -152,7 +152,7 @@ html[data-ui] .ft-theme-btn .ft-ic { width: 17px; height: 17px; }
   html[data-ui] :is(.top-nav, .tool-nav) .ft-theme-btn { width: 38px !important; padding: 0 !important; }
 }
 
-/* ── Buttons ── */
+/* -- Buttons -- */
 html[data-ui] :is(.btn, .button) {
   font-family: var(--ui-font); font-weight: 650; letter-spacing: 0.005em;
   border-radius: 10px; min-height: 44px; border: 1px solid transparent;
@@ -174,7 +174,7 @@ html[data-ui] :is(.btn-ghost) { background: transparent; color: var(--ui-accent-
 html[data-ui] :is(.btn-small, .btn-sm, .button-small) { min-height: 34px; border-radius: 8px; font-size: 0.8em; padding: 6px 11px; }
 html[data-ui] .nav-btn { border-radius: 9px; }
 
-/* ── Forms ── */
+/* -- Forms -- */
 html[data-ui] :is(.label, .field-label, label.lbl) {
   font-size: 0.72em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ui-muted);
 }
@@ -193,7 +193,7 @@ html[data-ui] input[type="date"]::-webkit-date-and-time-value { text-align: left
 html[data-ui] ::placeholder { color: var(--ui-faint); opacity: 1; }
 html[data-ui] input[type="checkbox"], html[data-ui] input[type="radio"] { accent-color: var(--ui-accent); }
 
-/* ── Cards / panels ── */
+/* -- Cards / panels -- */
 html[data-ui] :is(.card, .project-card, .section-card, .tool-card, .record-card, .contract-card, .test-card, .point-card, .calc-box, .result-panel, .management-section, .help-section, .project-info-container) {
   background: var(--ui-surface); border: 1px solid var(--ui-line); box-shadow: none; border-radius: var(--ui-radius);
 }
@@ -232,7 +232,7 @@ html[data-ui] :is(.data-table, .summary-table, .preview-table, .cp-table, .obs-t
 html[data-ui] :is(.data-table, .summary-table, .preview-table, .cp-table, .obs-table) td { border-color: var(--ui-line); }
 html[data-ui] td.num, html[data-ui] th.num { font-family: var(--ui-mono); }
 
-/* ── Sheets / dialogs ── */
+/* -- Sheets / dialogs -- */
 html[data-ui] :is(.modal, .modal-overlay, .overlay, .confirm-overlay, .select-modal) {
   background: var(--ui-overlay); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
 }
@@ -264,13 +264,13 @@ html[data-ui] .empty-sub { color: var(--ui-muted); line-height: 1.5; }
   html[data-ui] ::-webkit-scrollbar-track { background: transparent; }
 }
 
-/* ── Desktop (html.ftd from lib/desktop.js) ── */
+/* -- Desktop (html.ftd from lib/desktop.js) -- */
 html[data-ui].ftd :is(.modal-sheet, .sheet) { border: 1px solid var(--ui-line); border-radius: 16px !important; }
 @media (hover: hover) {
   html[data-ui].ftd :is(.section-card, .contract-card, .project-card, .point-card, .tool-card):hover { border-color: var(--ui-line-strong); background: var(--ui-surface); }
 }
 
-/* ── Shared building blocks for redesigned pages ── */
+/* -- Shared building blocks for redesigned pages -- */
 .ui-eyebrow { font-size: 0.68em; font-weight: 750; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ui-muted); }
 .ui-num { font-family: var(--ui-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .ui-tag {
@@ -285,7 +285,7 @@ html[data-ui].ftd :is(.modal-sheet, .sheet) { border: 1px solid var(--ui-line); 
 .ui-iconbtn .ft-ic { width: 20px; height: 20px; }
 .ui-iconbtn:active { background: var(--ui-surface-3); }
 
-/* ── Status colours used by individual pages (badges, chips, pass/fail) ── */
+/* -- Status colours used by individual pages (badges, chips, pass/fail) -- */
 html[data-ui] :is(.chip-green, .pill-green, .badge-pass, .pf-pass, .verdict-pass, .funding-federal, .result-pass, .check-pass, .status-ok) {
   background: var(--ui-ok-soft) !important; color: var(--ui-ok) !important; border-color: color-mix(in srgb, var(--ui-ok) 35%, transparent) !important;
 }
