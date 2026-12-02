@@ -1,0 +1,277 @@
+/* Field Tools UI — "field instrument" look (Beta redesign).
+   Load as the LAST stylesheet in <head>, after each page's own <style> and lib/desktop.css.
+   1. --ui-* tokens for Light / Dark (lib/ft-ui.js sets data-ui-theme on <html>).
+   2. The pages' own tokens (--bg-primary, --accent-blue, …) are pointed at --ui-*, so every page follows.
+   3. A component layer for the classes the pages share (.top-nav, .btn, .input, .modal-sheet, cards, tables …). */
+
+/* ── 1. Tokens ─────────────────────────────────────────────────────────── */
+html[data-ui] {
+  --ui-bg: #eef0f2;
+  --ui-surface: #ffffff;
+  --ui-surface-2: #f6f7f9;
+  --ui-surface-3: #e8ebee;
+  --ui-line: #d8dce2;
+  --ui-line-strong: #b4bcc6;
+  --ui-ink: #0b0e11;
+  --ui-ink-2: #2c343e;
+  --ui-muted: #586370;
+  --ui-faint: #8b94a0;
+  --ui-accent: #f26a1b;          /* safety orange: actions */
+  --ui-accent-strong: #b94c08;   /* accent as text / links on light surfaces */
+  --ui-on-accent: #111214;
+  --ui-accent-soft: rgba(242, 106, 27, 0.12);
+  --ui-ok: #157a3c;      --ui-ok-fill: #18a049;  --ui-ok-soft: rgba(24, 160, 73, 0.12);
+  --ui-warn: #8a5a00;    --ui-warn-fill: #f0b400; --ui-warn-soft: rgba(240, 180, 0, 0.18);
+  --ui-bad: #b91c1c;     --ui-bad-fill: #dc2b2b;  --ui-bad-soft: rgba(220, 43, 43, 0.11);
+  --ui-info: #1f5fbf;    --ui-info-soft: rgba(31, 95, 191, 0.10);
+  --ui-overlay: rgba(8, 11, 14, 0.5);
+  --ui-shadow: 0 1px 2px rgba(15, 20, 25, 0.06);
+  --ui-shadow-lg: 0 18px 48px rgba(10, 14, 18, 0.22), 0 2px 6px rgba(10, 14, 18, 0.08);
+  --ui-radius: 12px;
+  --ui-radius-sm: 9px;
+  --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --ui-mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --ui-top-pad: max(10px, env(safe-area-inset-top));
+  color-scheme: light;
+}
+html[data-ui][data-ui-theme="dark"] {
+  --ui-bg: #0c0f12;
+  --ui-surface: #14181c;
+  --ui-surface-2: #1a1f24;
+  --ui-surface-3: #222830;
+  --ui-line: #262d35;
+  --ui-line-strong: #38414c;
+  --ui-ink: #eaeef2;
+  --ui-ink-2: #b9c2cc;
+  --ui-muted: #8a95a1;
+  --ui-faint: #5f6974;
+  --ui-accent: #ff7a2b;
+  --ui-accent-strong: #ff8d47;
+  --ui-on-accent: #111214;
+  --ui-accent-soft: rgba(255, 122, 43, 0.14);
+  --ui-ok: #43d17f;      --ui-ok-fill: #2fb468;  --ui-ok-soft: rgba(67, 209, 127, 0.12);
+  --ui-warn: #f4c542;    --ui-warn-fill: #e9b520; --ui-warn-soft: rgba(244, 197, 66, 0.14);
+  --ui-bad: #ff6464;     --ui-bad-fill: #e5484d;  --ui-bad-soft: rgba(255, 100, 100, 0.13);
+  --ui-info: #6aaeff;    --ui-info-soft: rgba(106, 174, 255, 0.12);
+  --ui-overlay: rgba(0, 0, 0, 0.62);
+  --ui-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --ui-shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  color-scheme: dark;
+}
+
+/* ── 2. Page tokens → ui tokens (beats each page's :root and [data-theme=high-contrast]) ── */
+html[data-ui], html[data-ui][data-theme="high-contrast"] {
+  --bg-primary: var(--ui-bg); --bg-secondary: var(--ui-surface); --bg-tertiary: var(--ui-surface-2);
+  --text-primary: var(--ui-ink); --text-secondary: var(--ui-ink-2); --text-tertiary: var(--ui-muted); --text-muted: var(--ui-muted);
+  --border-primary: var(--ui-line); --border-secondary: var(--ui-line-strong);
+  --accent-blue: var(--ui-accent-strong); --accent-blue-hover: var(--ui-accent);
+  --accent-green: var(--ui-ok-fill); --accent-green-hover: var(--ui-ok);
+  --accent-red: var(--ui-bad-fill); --accent-red-hover: var(--ui-bad);
+  --accent-orange: var(--ui-warn-fill); --accent-orange-hover: var(--ui-warn);
+  --accent-purple: #7b6cf0; --accent-gray: var(--ui-muted); --accent-gray-hover: var(--ui-ink-2);
+  --accent: var(--ui-accent-strong); --primary: var(--ui-accent-strong);
+  --shadow: var(--ui-shadow); --shadow-lg: var(--ui-shadow-lg);
+  --input-bg: var(--ui-surface); --input-border: var(--ui-line-strong);
+  --modal-overlay: var(--ui-overlay);
+  --card-bg: var(--ui-surface); --card-border: var(--ui-line);
+  --misc-bg: var(--ui-surface); --misc-border: var(--ui-line); --misc-text: var(--ui-ink);
+  --summary-bg: var(--ui-surface); --summary-border: var(--ui-line); --summary-text: var(--ui-ink);
+  --stadia-warn-bg: var(--ui-warn-soft); --stadia-warn-border: var(--ui-warn-fill);
+  --stadia-danger-bg: var(--ui-bad-soft); --stadia-danger-border: var(--ui-bad-fill);
+  --void-text: var(--ui-faint);
+}
+
+/* ── 3. Base ──────────────────────────────────────────────────────────── */
+html[data-ui] body {
+  font-family: var(--ui-font);
+  background: var(--ui-bg);
+  color: var(--ui-ink);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.003em;
+}
+html[data-ui] ::selection { background: var(--ui-accent-soft); }
+html[data-ui] :focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+html[data-ui] a { color: var(--ui-accent-strong); }
+
+.ft-ic { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; display: inline-block; }
+.ft-emo { width: 1.1em; height: 1.1em; }
+.ft-mono, html[data-ui] input[type="number"], html[data-ui] [inputmode="decimal"] { font-family: var(--ui-mono); }
+
+/* Big icon slots that used to hold an emoji */
+html[data-ui] :is(.section-icon, .tool-icon, .empty-icon, .active-banner-icon, .card-icon, .pf-icon) {
+  display: inline-grid; place-items: center; color: var(--ui-ink-2); line-height: 1;
+}
+html[data-ui] :is(.section-icon, .tool-icon) {
+  width: 44px; height: 44px; border-radius: 11px; font-size: 1.25em !important;
+  background: var(--ui-surface-2); border: 1px solid var(--ui-line);
+}
+html[data-ui] :is(.section-icon, .tool-icon) .ft-ic { width: 22px; height: 22px; }
+html[data-ui] .empty-icon { font-size: 2em !important; color: var(--ui-faint); margin-bottom: 10px; }
+html[data-ui] .empty-icon .ft-ic { width: 40px; height: 40px; stroke-width: 1.4; }
+
+/* ── Top bar ── */
+html[data-ui] :is(.top-nav, .tool-nav, .detail-nav) {
+  background: color-mix(in srgb, var(--ui-surface) 92%, transparent);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px); backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--ui-line);
+  box-shadow: none;
+  padding-top: var(--ui-top-pad);
+  padding-bottom: 10px;
+  min-height: 52px;
+  gap: 10px;
+}
+html[data-ui] .nav-title, html[data-ui] .tool-nav-title {
+  font-size: 0.98em; font-weight: 700; letter-spacing: 0.005em; color: var(--ui-ink);
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html[data-ui] .nav-title .ft-ic, html[data-ui] .tool-nav-title .ft-ic { color: var(--ui-accent); }
+html[data-ui] :is(.nav-back, .back-btn) {
+  display: inline-flex; align-items: center; gap: 2px;
+  color: var(--ui-ink-2); font-weight: 600; font-size: 0.88em; text-decoration: none;
+  padding: 7px 11px 7px 8px; border-radius: 9px; border: 1px solid var(--ui-line);
+  background: var(--ui-surface-2); min-height: 36px; white-space: nowrap;
+}
+html[data-ui] :is(.nav-back, .back-btn):active { background: var(--ui-surface-3); }
+
+/* Theme button (rendered by ft-ui.js) */
+html[data-ui] .ft-theme-btn {
+  display: inline-flex !important; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 6px 10px !important; border-radius: 9px !important;
+  border: 1px solid var(--ui-line) !important; background: var(--ui-surface-2) !important;
+  color: var(--ui-ink-2) !important; font: 600 0.78em/1 var(--ui-font) !important; cursor: pointer;
+  width: auto !important;
+}
+html[data-ui] .ft-theme-btn .ft-ic { width: 17px; height: 17px; }
+@media (max-width: 380px) { html[data-ui] .top-nav .ft-theme-lbl { display: none; } }
+
+/* ── Buttons ── */
+html[data-ui] :is(.btn, .button) {
+  font-family: var(--ui-font); font-weight: 650; letter-spacing: 0.005em;
+  border-radius: 10px; min-height: 44px; border: 1px solid transparent;
+  box-shadow: none; gap: 7px; transition: background-color .12s, border-color .12s, transform .08s, opacity .12s;
+}
+html[data-ui] :is(.btn, .button):active:not(:disabled) { transform: scale(0.98); }
+html[data-ui] :is(.btn, .button):disabled, html[data-ui] :is(.btn, .button)[disabled] { opacity: 0.38; filter: saturate(0.2); }
+html[data-ui] :is(.btn-primary, .button-primary) { background: var(--ui-accent); color: var(--ui-on-accent); }
+html[data-ui] :is(.btn-primary, .button-primary):hover:not(:disabled) { background: color-mix(in srgb, var(--ui-accent) 88%, #000); }
+html[data-ui] :is(.btn-secondary, .button-secondary) { background: var(--ui-surface); color: var(--ui-ink); border-color: var(--ui-line-strong); }
+html[data-ui] :is(.btn-secondary, .button-secondary):hover:not(:disabled) { background: var(--ui-surface-2); }
+html[data-ui] :is(.btn-success, .button-success) { background: var(--ui-ok-fill); color: #fff; }
+html[data-ui] :is(.btn-success, .button-success):hover:not(:disabled) { background: color-mix(in srgb, var(--ui-ok-fill) 88%, #000); }
+html[data-ui] :is(.btn-danger, .button-danger) { background: var(--ui-surface); color: var(--ui-bad); border-color: color-mix(in srgb, var(--ui-bad) 45%, transparent); }
+html[data-ui] :is(.btn-danger, .button-danger):hover:not(:disabled) { background: var(--ui-bad-soft); }
+html[data-ui] :is(.btn-warning, .button-warning) { background: var(--ui-warn-soft); color: var(--ui-ink); border-color: color-mix(in srgb, var(--ui-warn-fill) 60%, transparent); }
+html[data-ui] .btn-purple { background: var(--ui-surface); color: var(--ui-ink); border-color: var(--ui-line-strong); }
+html[data-ui] :is(.btn-ghost) { background: transparent; color: var(--ui-accent-strong); border: 1px solid var(--ui-line-strong); }
+html[data-ui] :is(.btn-small, .btn-sm, .button-small) { min-height: 34px; border-radius: 8px; font-size: 0.8em; padding: 6px 11px; }
+html[data-ui] .nav-btn { border-radius: 9px; }
+
+/* ── Forms ── */
+html[data-ui] :is(.label, .field-label, label.lbl) {
+  font-size: 0.72em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ui-muted);
+}
+html[data-ui] :is(.input, .select-input, .textarea-input, .search-input, .form-input, .form-select, textarea, select, input[type="text"], input[type="number"], input[type="date"], input[type="search"], input[type="email"], input[type="tel"]):not(.ft-plain) {
+  background-color: var(--ui-surface); color: var(--ui-ink);
+  border: 1px solid var(--ui-line-strong); border-radius: var(--ui-radius-sm);
+  font-family: inherit;
+}
+html[data-ui] :is(.input, .select-input, .textarea-input, .search-input, textarea, select, input):focus {
+  border-color: var(--ui-accent) !important; box-shadow: 0 0 0 3px var(--ui-accent-soft) !important; outline: none;
+}
+html[data-ui] input[type="number"], html[data-ui] input[inputmode="decimal"] { font-variant-numeric: tabular-nums; }
+html[data-ui] ::placeholder { color: var(--ui-faint); opacity: 1; }
+html[data-ui] input[type="checkbox"], html[data-ui] input[type="radio"] { accent-color: var(--ui-accent); }
+
+/* ── Cards / panels ── */
+html[data-ui] :is(.card, .project-card, .section-card, .tool-card, .record-card, .contract-card, .test-card, .point-card, .calc-box, .result-panel, .management-section, .help-section, .project-info-container) {
+  background: var(--ui-surface); border: 1px solid var(--ui-line); box-shadow: none; border-radius: var(--ui-radius);
+}
+html[data-ui] :is(.card-title, .section-title, .result-title) { letter-spacing: 0.005em; }
+html[data-ui] :is(.section-title) { font-size: 0.74em !important; font-weight: 750; text-transform: uppercase; letter-spacing: 0.08em; color: var(--ui-muted); }
+
+/* Chips / badges */
+html[data-ui] :is(.chip, .meta-chip) {
+  font-family: var(--ui-mono); font-weight: 600; font-size: 0.7em; letter-spacing: 0; border-radius: 6px;
+  background: var(--ui-surface-2); border: 1px solid var(--ui-line); color: var(--ui-ink-2);
+}
+html[data-ui] :is(.status-badge, .loop-badge) { font-family: var(--ui-mono); letter-spacing: 0.04em; border-radius: 5px; }
+
+/* Tabs */
+html[data-ui] :is(.mode-tabs, .tabs) { gap: 4px; }
+html[data-ui] :is(.mode-tab, .tab, .filter-tab) { font-weight: 650; border-radius: 9px; }
+html[data-ui] :is(.mode-tab, .tab, .filter-tab).active { background: var(--ui-ink); color: var(--ui-surface); border-color: var(--ui-ink); }
+
+/* Result panels used by the calculators */
+html[data-ui] :is(.result-green, .result-blue, .result-orange, .result-red) {
+  background: var(--ui-surface) !important; border: 1px solid var(--ui-line) !important; border-left-width: 4px !important;
+  color: var(--ui-ink) !important; border-radius: var(--ui-radius) !important;
+}
+html[data-ui] .result-green { border-left-color: var(--ui-ok-fill) !important; }
+html[data-ui] .result-blue { border-left-color: var(--ui-accent) !important; }
+html[data-ui] .result-orange { border-left-color: var(--ui-warn-fill) !important; }
+html[data-ui] .result-red { border-left-color: var(--ui-bad-fill) !important; }
+html[data-ui] :is(.result-label) { color: var(--ui-muted) !important; font-size: 0.7em; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+html[data-ui] :is(.result-value) { font-family: var(--ui-mono); color: var(--ui-ink) !important; }
+
+/* Tables */
+html[data-ui] :is(.data-table, .summary-table, .preview-table, .cp-table, .obs-table, .criteria-table) th {
+  font-size: 0.68em; font-weight: 750; letter-spacing: 0.07em; text-transform: uppercase;
+  color: var(--ui-muted); background: var(--ui-surface-2);
+}
+html[data-ui] :is(.data-table, .summary-table, .preview-table, .cp-table, .obs-table) td { border-color: var(--ui-line); }
+html[data-ui] td.num, html[data-ui] th.num { font-family: var(--ui-mono); }
+
+/* ── Sheets / dialogs ── */
+html[data-ui] :is(.modal, .modal-overlay, .overlay, .confirm-overlay, .select-modal) {
+  background: var(--ui-overlay); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+}
+html[data-ui] :is(.modal-sheet, .sheet) {
+  background: var(--ui-surface); border: 1px solid var(--ui-line); border-bottom: none;
+  border-radius: 18px 18px 0 0; box-shadow: var(--ui-shadow-lg);
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+}
+html[data-ui] :is(.modal-content, .confirm-box) {
+  background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: 16px; box-shadow: var(--ui-shadow-lg);
+}
+html[data-ui] .modal-handle { width: 36px; height: 4px; border-radius: 2px; background: var(--ui-line-strong); }
+html[data-ui] :is(.modal-title, .confirm-title, .modal-content > h3) { font-size: 1.05em; font-weight: 750; letter-spacing: 0; }
+
+/* Toast */
+html[data-ui] :is(.toast, .ip-toast) {
+  background: var(--ui-ink) !important; color: var(--ui-surface) !important; border-radius: 10px;
+  font-weight: 600; box-shadow: var(--ui-shadow-lg);
+}
+
+/* Empty states */
+html[data-ui] .empty-title { color: var(--ui-ink-2); font-weight: 700; }
+html[data-ui] .empty-sub { color: var(--ui-muted); line-height: 1.5; }
+
+/* Scrollbars on desktop */
+@media (hover: hover) {
+  html[data-ui] ::-webkit-scrollbar { width: 10px; height: 10px; }
+  html[data-ui] ::-webkit-scrollbar-thumb { background: var(--ui-line-strong); border-radius: 6px; border: 2px solid var(--ui-bg); }
+  html[data-ui] ::-webkit-scrollbar-track { background: transparent; }
+}
+
+/* ── Desktop (html.ftd from lib/desktop.js) ── */
+html[data-ui].ftd :is(.modal-sheet, .sheet) { border: 1px solid var(--ui-line); border-radius: 16px !important; }
+@media (hover: hover) {
+  html[data-ui].ftd :is(.section-card, .contract-card, .project-card, .point-card, .tool-card):hover { border-color: var(--ui-line-strong); background: var(--ui-surface); }
+}
+
+/* ── Shared building blocks for redesigned pages ── */
+.ui-eyebrow { font-size: 0.68em; font-weight: 750; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ui-muted); }
+.ui-num { font-family: var(--ui-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.ui-tag {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 20px; padding: 0 6px;
+  border-radius: 5px; font: 700 0.64em/1 var(--ui-mono); letter-spacing: 0.04em; text-transform: uppercase;
+  border: 1px solid var(--ui-line-strong); color: var(--ui-ink-2); background: var(--ui-surface-2);
+}
+.ui-iconbtn {
+  display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none;
+  border-radius: 10px; border: 1px solid var(--ui-line); background: var(--ui-surface-2); color: var(--ui-ink-2); cursor: pointer;
+}
+.ui-iconbtn .ft-ic { width: 20px; height: 20px; }
+.ui-iconbtn:active { background: var(--ui-surface-3); }
