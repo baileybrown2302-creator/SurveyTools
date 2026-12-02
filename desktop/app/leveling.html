@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <script src="../desktop_frame.js"></script>
+<script src="lib/ft-ui.js"></script>
     <script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
@@ -16,154 +17,220 @@
     <title>Differential Leveling — Field Tools</title>
     <style>
         .mt-2 { margin-top:0.5rem; } .mt-3 { margin-top:0.75rem; } .hidden { display:none!important; }
-        :root {
-            --bg-primary: #f3f4f6; --bg-secondary: #ffffff; --bg-tertiary: #f9fafb;
-            --text-primary: #111827; --text-secondary: #374151; --text-tertiary: #6b7280; --text-muted: #9ca3af;
-            --border-primary: #e5e7eb; --border-secondary: #d1d5db;
-            --accent-blue: #3b82f6; --accent-blue-hover: #2563eb;
-            --accent-green: #22c55e; --accent-green-hover: #16a34a;
-            --accent-red: #ef4444; --accent-red-hover: #dc2626;
-            --accent-orange: #f97316; --accent-orange-hover: #ea580c;
-            --accent-gray: #6b7280; --accent-gray-hover: #4b5563;
-            --shadow: 0 1px 3px rgba(0,0,0,0.1); --shadow-lg: 0 10px 25px rgba(0,0,0,0.1);
-            --modal-overlay: rgba(0,0,0,0.65);
-            --card-bg: #ffffff; --card-border: #e5e7eb;
-            --misc-bg: #dbeafe; --misc-border: #93c5fd; --misc-text: #1d4ed8;
-            --stadia-warn-bg: #fef3c7; --stadia-warn-border: #f59e0b;
-            --stadia-danger-bg: #fee2e2; --stadia-danger-border: #ef4444;
-            --input-bg: #ffffff; --input-border: #d1d5db;
-            --summary-bg: #eef2ff; --summary-border: #c7d2fe; --summary-text: #3730a3;
-            --void-text: #9ca3af;
-        }
-        [data-theme="high-contrast"] {
-            --bg-primary: #000000; --bg-secondary: #0a0a0a; --bg-tertiary: #111111;
-            --text-primary: #ffffff; --text-secondary: #f0f0f0; --text-tertiary: #cccccc; --text-muted: #999999;
-            --border-primary: #333333; --border-secondary: #444444;
-            --accent-blue: #60a5fa; --accent-blue-hover: #93bbfd;
-            --accent-green: #4ade80; --accent-green-hover: #86efac;
-            --accent-red: #f87171; --accent-red-hover: #fca5a5;
-            --accent-orange: #fb923c; --accent-orange-hover: #fdba74;
-            --accent-gray: #9ca3af; --accent-gray-hover: #d1d5db;
-            --shadow: 0 1px 3px rgba(0,0,0,0.5); --shadow-lg: 0 10px 25px rgba(0,0,0,0.5);
-            --modal-overlay: rgba(0,0,0,0.85);
-            --card-bg: #111111; --card-border: #333333;
-            --misc-bg: #1e1b4b; --misc-border: #4338ca; --misc-text: #a5b4fc;
-            --stadia-warn-bg: #422006; --stadia-warn-border: #f59e0b;
-            --stadia-danger-bg: #450a0a; --stadia-danger-border: #f87171;
-            --input-bg: #1a1a1a; --input-border: #555555;
-            --summary-bg: #1e1b4b; --summary-border: #4338ca; --summary-text: #c7d2fe;
-            --void-text: #666666;
-        }
-        * { box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif; background-color: var(--bg-primary); color: var(--text-primary); margin: 0; padding: 0; transition: background-color 0.3s, color 0.3s; -webkit-tap-highlight-color: transparent; overflow-x: hidden; }
-        [data-fontsize="small"] { font-size: 13px; } [data-fontsize="medium"] { font-size: 15px; } [data-fontsize="large"] { font-size: 18px; }
-        .label { display:block; font-size:0.85em; font-weight:600; color:var(--text-secondary); margin-bottom:4px; }
-        .input, .select-input { display:block; width:100%; padding:10px 12px; border:1.5px solid var(--input-border); border-radius:8px; background:var(--input-bg); color:var(--text-primary); font-size:1em; outline:none; transition:border-color 0.2s; }
-        .input:focus, .select-input:focus { border-color:var(--accent-blue); box-shadow:0 0 0 3px rgba(59,130,246,0.15); }
-        /* iOS Safari: native date inputs ignore width:100% and overflow their container */
+        * { box-sizing:border-box; }
+        body { margin:0; padding:0; background:var(--ui-bg); color:var(--ui-ink); -webkit-tap-highlight-color:transparent; }
+        [data-fontsize="small"] { font-size:13px; } [data-fontsize="medium"] { font-size:15px; } [data-fontsize="large"] { font-size:18px; }
+        .label { display:block; margin-bottom:5px; }
+        .input, .select-input { display:block; width:100%; padding:10px 12px; font-size:1em; min-height:44px; outline:none; }
         input[type="date"].input { -webkit-appearance:none; appearance:none; min-width:0; max-width:100%; min-height:44px; }
         input[type="date"].input::-webkit-date-and-time-value { text-align:left; }
         #projectInfoFields > div { min-width:0; }
-        .button { display:inline-flex; align-items:center; justify-content:center; padding:10px 16px; border:none; border-radius:10px; font-size:0.9em; font-weight:600; cursor:pointer; transition:all 0.15s ease; color:white; min-height:44px; min-width:44px; -webkit-user-select:none; user-select:none; }
-        .button:active:not(:disabled) { transform:scale(0.97); } .button:disabled { opacity:0.4; cursor:not-allowed; }
-        .button-primary { background:var(--accent-blue); } .button-primary:hover:not(:disabled) { background:var(--accent-blue-hover); }
-        .button-secondary { background:var(--accent-gray); } .button-secondary:hover:not(:disabled) { background:var(--accent-gray-hover); }
-        .button-success { background:var(--accent-green); } .button-success:hover:not(:disabled) { background:var(--accent-green-hover); }
-        .button-danger { background:var(--accent-red); } .button-danger:hover:not(:disabled) { background:var(--accent-red-hover); }
-        .button-warning { background:var(--accent-orange); } .button-warning:hover:not(:disabled) { background:var(--accent-orange-hover); }
-        .button-small { padding:6px 10px; font-size:0.78em; min-height:36px; border-radius:8px; }
-        #modalCancelButton, #confirmModalCancel { background:var(--bg-tertiary)!important; color:var(--text-secondary)!important; border:1.5px solid var(--border-secondary)!important; }
-        #modalCancelButton:hover, #confirmModalCancel:hover { background:var(--border-primary)!important; }
-        .settings-toggle { padding:6px 12px; border-radius:8px; font-size:0.8em; font-weight:700; border:1.5px solid var(--border-secondary); background:var(--bg-tertiary); color:var(--text-secondary); min-height:36px; cursor:pointer; transition:all 0.2s; }
-        .settings-toggle.active { background:var(--accent-blue); color:white; border-color:var(--accent-blue); }
-        [data-theme="high-contrast"] .settings-toggle.active { background:#fbbf24; color:#000; border-color:#fbbf24; }
-        .display-section select { padding:6px 10px; border-radius:8px; font-size:0.85em; font-weight:600; border:1.5px solid var(--border-secondary); background:var(--bg-tertiary); color:var(--text-secondary); min-height:36px; cursor:pointer; }
-        /* Summary bar - sticky top */
-        .summary-bar { background:var(--summary-bg); border-bottom:1.5px solid var(--summary-border); padding:10px 16px; display:flex; justify-content:space-around; align-items:center; gap:4px; position:sticky; top:0; z-index:50; }
-        .summary-item { text-align:center; flex:1; min-width:0; }
-        .summary-label { font-size:clamp(0.45em,1.5vw,0.6em); font-weight:700; text-transform:uppercase; letter-spacing:0.3px; color:var(--summary-text); opacity:0.7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        .summary-value { font-size:clamp(0.7em,2.5vw,0.95em); font-weight:700; color:var(--summary-text); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        .stadia-check-btn { background:none; border:1.5px solid var(--summary-text); color:var(--summary-text); border-radius:6px; padding:1px 5px; font-size:0.65em; cursor:pointer; opacity:0.7; margin-left:3px; vertical-align:middle; font-weight:800; }
-        .stadia-check-btn:hover { opacity:1; }
+        .button { display:inline-flex; align-items:center; justify-content:center; padding:10px 16px; font-size:0.9em; cursor:pointer; min-height:44px; min-width:44px; -webkit-user-select:none; user-select:none; color:var(--ui-ink); background:var(--ui-surface); border:1px solid var(--ui-line-strong); }
+        .button:disabled { cursor:not-allowed; }
+        .button-small { padding:6px 11px; font-size:0.8em; min-height:36px; }
+        #modalCancelButton, #confirmModalCancel { background:var(--ui-surface)!important; color:var(--ui-ink)!important; border:1px solid var(--ui-line-strong)!important; }
+        .settings-toggle { padding:6px 12px; border-radius:9px; font-size:0.8em; font-weight:650; border:1px solid var(--ui-line-strong); background:var(--ui-surface); color:var(--ui-ink-2); min-height:40px; cursor:pointer; }
+        .display-section select { min-height:40px; }
+
+        /* ── Instrument header ── */
+        .lv-head { position:sticky; top:0; z-index:60; background:color-mix(in srgb, var(--ui-surface) 94%, transparent);
+            -webkit-backdrop-filter:saturate(1.4) blur(12px); backdrop-filter:saturate(1.4) blur(12px); border-bottom:1px solid var(--ui-line); }
+        .lv-bar { display:flex; align-items:center; gap:10px; padding:var(--ui-top-pad) 12px 8px; }
+        .lv-title { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.2; }
+        .lv-name { font-weight:750; font-size:0.98em; color:var(--ui-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .lv-readouts { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); border-top:1px solid var(--ui-line); }
+        .lv-readouts.has-target { grid-template-columns:repeat(4, minmax(0,1fr)); }
+        .summary-item { padding:7px 10px 8px; min-width:0; border-left:1px solid var(--ui-line); }
+        .summary-item:first-child { border-left:none; }
+        .summary-label { font-size:0.6em; font-weight:750; letter-spacing:0.08em; text-transform:uppercase; color:var(--ui-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:4px; }
+        .summary-value { font-family:var(--ui-mono); font-size:0.92em; font-weight:650; color:var(--ui-ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; letter-spacing:-0.02em; }
+        #stadiaCheckBtn { cursor:pointer; user-select:none; position:relative; }
+        #stadiaCheckBtn .summary-label::after { content:''; width:5px; height:5px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(-45deg); margin-left:1px; opacity:.7; }
+        #stadiaCheckBtn:active { background:var(--ui-surface-2); }
+        #stadiaCheckBtn.st-warn .summary-value { color:var(--ui-warn); } #stadiaCheckBtn.st-bad .summary-value { color:var(--ui-bad); }
+        #stadiaCheckBtn.st-warn { box-shadow:inset 0 -2px 0 var(--ui-warn-fill); } #stadiaCheckBtn.st-bad { box-shadow:inset 0 -2px 0 var(--ui-bad-fill); }
+        #fsTargetItem .summary-value { color:var(--ui-accent-strong); }
+        .lv-loopdist { display:none; }
+        @media (max-width:768px) { .lv-readouts.has-target .summary-item:nth-child(3) { display:none; } .lv-bar .ft-theme-lbl { display:none; } .lv-bar .ft-theme-btn { width:40px!important; height:40px; padding:0!important; } }
+
+        /* ── Layout ── */
+        .lv-layout { padding:12px 12px 120px; max-width:1480px; margin:0 auto; }
+        .lv-main { min-width:0; display:flex; flex-direction:column; gap:12px; }
+
         /* Project info */
-        .project-info-container { background:var(--bg-secondary); border:1px solid var(--border-primary); border-radius:12px; margin:12px 16px; padding:16px; }
-        .project-info-header { font-size:1.1em; font-weight:700; color:var(--text-primary); margin-bottom:0; }
-        .project-info-note { font-size:0.8em; color:var(--text-muted); font-style:italic; margin-top:8px; }
-        /* Desktop action buttons - can be sticky or inline */
-        .desktop-action-buttons { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin:16px; background:var(--bg-primary); padding:12px 16px; z-index:40; }
-        .desktop-action-buttons.sticky-actions { position:sticky; top:48px; margin:0; border-bottom:1px solid var(--border-primary); box-shadow:var(--shadow); }
-        /* Table */
-        .table-container { margin:12px 16px; }
-        .table-wrapper { border:1px solid var(--border-primary); border-radius:12px; background:var(--bg-secondary); box-shadow:var(--shadow); }
-        .table-wrapper table { width:100%; border-collapse:collapse; }
-        .table-header { padding:8px 10px; text-align:left; font-size:0.7em; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; background:var(--bg-tertiary); color:var(--text-tertiary); border-bottom:1.5px solid var(--border-primary); position:sticky; z-index:39; }
-        .table-cell { padding:8px 10px; font-size:0.85em; color:var(--text-secondary); border-bottom:1px solid var(--border-primary); white-space:nowrap; font-variant-numeric:tabular-nums; }
-        .table-cell.font-semibold { font-weight:700; color:var(--text-primary); }
+        .project-info-container { padding:0; overflow:hidden; }
+        #projectInfoToggle { display:flex; align-items:center; gap:10px; cursor:pointer; padding:12px 14px; min-height:52px; }
+        #projectInfoToggle .pi-ic { color:var(--ui-muted); display:inline-flex; }
+        .project-info-header { font-size:0.9em; font-weight:700; margin:0; color:var(--ui-ink); white-space:nowrap; }
+        .pi-summary { flex:1; min-width:0; font-size:0.78em; color:var(--ui-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-family:var(--ui-mono); }
+        #projectInfoArrow { width:18px; height:18px; color:var(--ui-muted); transition:transform 0.2s; flex:none; }
+        #projectInfoFields { padding:4px 14px 0; margin-top:0!important; }
+        .project-info-note { font-size:0.75em; color:var(--ui-muted); margin:10px 14px 14px; }
+
+        /* Current setup panel */
+        .lv-setup { background:var(--ui-surface); border:1px solid var(--ui-line); border-radius:var(--ui-radius); padding:14px 16px; position:relative; overflow:hidden; }
+        .lv-setup.open { border-color:color-mix(in srgb, var(--ui-accent) 55%, var(--ui-line)); }
+        .lv-setup.open::before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--ui-accent); }
+        .lv-setup.closed::before { content:''; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--ui-ok-fill); }
+        .sp-top { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+        .sp-state { display:inline-flex; align-items:center; gap:6px; }
+        .sp-dot { width:8px; height:8px; border-radius:50%; background:var(--ui-faint); }
+        .open .sp-dot { background:var(--ui-accent); box-shadow:0 0 0 4px var(--ui-accent-soft); }
+        .closed .sp-dot { background:var(--ui-ok-fill); box-shadow:0 0 0 4px var(--ui-ok-soft); }
+        .sp-main { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-top:8px; }
+        .sp-pt { font-weight:800; font-size:1.25em; color:var(--ui-ink); }
+        .sp-big { font-family:var(--ui-mono); font-size:1.55em; font-weight:650; letter-spacing:-0.03em; color:var(--ui-ink); }
+        .sp-big small { font-family:var(--ui-font); font-size:0.42em; font-weight:750; letter-spacing:0.08em; color:var(--ui-muted); margin-right:6px; vertical-align:0.35em; }
+        .sp-facts { display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:8px; font-size:0.8em; color:var(--ui-ink-2); }
+        .sp-facts b { font-family:var(--ui-mono); font-weight:650; color:var(--ui-ink); }
+        .sp-hint { margin-top:10px; font-size:0.8em; color:var(--ui-muted); display:flex; gap:6px; align-items:flex-start; line-height:1.4; }
+        .sp-hint .ft-ic { color:var(--ui-accent-strong); margin-top:1px; }
+        .lv-setup.empty { text-align:left; }
+
+        /* Desktop action toolbar */
+        .desktop-action-buttons { display:flex; gap:8px; flex-wrap:wrap; padding:0; background:none; z-index:40; }
+        .desktop-action-buttons .button { min-width:120px; }
+        .desktop-action-buttons.sticky-actions { position:sticky; top:var(--lv-head-h, 96px); padding:8px 0; background:var(--ui-bg); }
+        .act-btn .ft-ic { width:18px; height:18px; }
+        html[data-ui] .act-btn.button-primary, html[data-ui] .act-btn.button-secondary { background:var(--ui-surface); color:var(--ui-ink); border-color:var(--ui-line-strong); }
+        html[data-ui] .act-btn.is-next:not(:disabled) { background:var(--ui-accent); color:var(--ui-on-accent); border-color:var(--ui-accent); }
+        html[data-ui] .management-buttons .button:not(.button-danger):not(.button-warning) { background:var(--ui-surface); color:var(--ui-ink); border-color:var(--ui-line-strong); }
+
+        /* Table (wide screens) */
+        .table-container { margin:0; }
+        .table-wrapper { border:1px solid var(--ui-line); border-radius:var(--ui-radius); background:var(--ui-surface); overflow:clip; }
+        .table-wrapper table { width:100%; border-collapse:separate; border-spacing:0; }
+        .table-header { padding:9px 10px; text-align:left; font-size:0.62em; font-weight:750; text-transform:uppercase; letter-spacing:0.08em; background:var(--ui-surface-2); color:var(--ui-muted); border-bottom:1px solid var(--ui-line); position:sticky; top:0; z-index:10; white-space:nowrap; }
+        .table-cell { padding:8px 10px; font-size:0.86em; color:var(--ui-ink-2); border-bottom:1px solid var(--ui-line); white-space:nowrap; }
+        #levelingTableBody tr:last-child td { border-bottom:none; }
+        #levelingTableBody td:nth-child(n+2):nth-child(-n+9), thead th:nth-child(n+2):nth-child(-n+9) { text-align:right; }
+        #levelingTableBody td:nth-child(n+2):nth-child(-n+9) { font-family:var(--ui-mono); font-size:0.82em; letter-spacing:-0.02em; }
+        #levelingTableBody td:first-child { font-weight:700; color:var(--ui-ink); }
+        #levelingTableBody td:nth-child(5) { color:var(--ui-ink); font-weight:700; }
+        #levelingTableBody td:nth-child(3) { color:var(--ui-accent-strong); }
+        #levelingTableBody td:nth-child(10) { white-space:normal; color:var(--ui-muted); min-width:160px; }
+        #levelingTableBody td:last-child { text-align:right; width:1%; }
+        #levelingTableBody tr[data-type="SETUP_BS"] td { background:var(--ui-surface-2); }
+        #levelingTableBody tr[data-type="BM"] td:first-child, #levelingTableBody tr[data-type="CLOSING_FS"] td:first-child { box-shadow:inset 3px 0 0 var(--ui-ink-2); }
+        @media (hover:hover) { #levelingTableBody tr:hover td { background:var(--ui-accent-soft); } }
+        .table-cell.font-semibold { font-weight:700; color:var(--ui-ink); }
+        .edit-row-btn { min-height:30px!important; padding:4px 10px!important; font-size:0.75em!important; }
         .voided-row td { text-decoration:line-through; color:var(--void-text)!important; }
-        .void-remark { color:var(--accent-red); font-weight:700; margin-left:4px; }
-        .stadia-warn td { background-color:var(--stadia-warn-bg)!important; }
-        .stadia-danger td { background-color:var(--stadia-danger-bg)!important; }
-        /* Cards */
-        .card-container { display:none; padding:0 12px 120px 12px; }
-        .level-card { background:var(--card-bg); border:1.5px solid var(--card-border); border-radius:10px; margin-bottom:6px; overflow:hidden; box-shadow:var(--shadow); position:relative; touch-action:pan-y; }
-        .level-card.swiping { transition:none; }
-        .level-card .card-inner { transition:transform 0.25s ease; position:relative; z-index:2; background:var(--card-bg); }
+        .void-remark { color:var(--ui-bad); font-weight:700; margin-left:4px; text-decoration:none; }
+        .stadia-warn td { background-color:var(--ui-warn-soft)!important; }
+        .stadia-danger td { background-color:var(--ui-bad-soft)!important; }
+
+        /* Ledger (phones) */
+        .card-container { display:none; }
+        .lv-ledger { background:var(--ui-surface); border:1px solid var(--ui-line); border-radius:var(--ui-radius); overflow:hidden; }
+        .lv-setup-group + .lv-setup-group { border-top:6px solid var(--ui-bg); }
+        .level-card { position:relative; overflow:hidden; touch-action:pan-y; }
+        .level-card + .level-card { border-top:1px solid var(--ui-line); }
+        .level-card .card-inner { transition:transform 0.25s ease; position:relative; z-index:2; background:var(--ui-surface); }
         .level-card.swiping .card-inner { transition:none; }
-        .card-swipe-actions { position:absolute; top:0; left:0; right:0; bottom:0; display:flex; z-index:1; }
-        .swipe-action-left { flex:1; display:flex; align-items:center; justify-content:flex-start; padding-left:20px; background:var(--accent-blue); color:white; font-weight:700; font-size:0.85em; }
-        .swipe-action-right { flex:1; display:flex; align-items:center; justify-content:flex-end; padding-right:20px; background:var(--accent-orange); color:white; font-weight:700; font-size:0.85em; }
-        .level-card.voided-card { opacity:0.55; } .level-card.voided-card .card-point-name { text-decoration:line-through; }
-        .card-header { display:flex; align-items:center; justify-content:space-between; padding:8px 12px 4px 12px; }
-        .card-type-badge { font-size:0.6em; font-weight:800; text-transform:uppercase; letter-spacing:0.8px; padding:2px 6px; border-radius:5px; color:white; }
-        .badge-bm { background:#7c3aed; } .badge-bs { background:var(--accent-blue); } .badge-ip { background:#0891b2; }
-        .badge-fs { background:var(--accent-green); } .badge-close { background:var(--accent-red); } .badge-void { background:var(--text-muted); }
-        .card-point-name { font-weight:800; font-size:1em; color:var(--text-primary); }
-        .card-body { padding:2px 12px 8px 12px; }
-        .card-grid { display:grid; grid-template-columns:1fr 1fr; gap:2px 14px; }
-        .card-field-label { font-size:0.6em; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; color:var(--text-muted); }
-        .card-field-value { font-size:0.88em; font-weight:600; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
-        .card-elevation { font-size:1.05em; font-weight:800; color:var(--accent-blue); }
-        [data-theme="high-contrast"] .card-elevation { color:#fbbf24; }
-        .card-expand-toggle { display:block; width:100%; padding:5px; text-align:center; font-size:0.65em; font-weight:700; color:var(--text-muted); background:var(--bg-tertiary); border-top:1px solid var(--border-primary); cursor:pointer; text-transform:uppercase; letter-spacing:1px; }
-        .card-details { display:none; padding:6px 12px 8px; border-top:1px solid var(--border-primary); background:var(--bg-tertiary); }
+        .card-swipe-actions { position:absolute; inset:0; display:flex; z-index:1; }
+        .swipe-action-left { flex:1; display:flex; align-items:center; gap:6px; padding-left:18px; background:var(--ui-ink); color:var(--ui-surface); font-weight:700; font-size:0.82em; }
+        .swipe-action-right { flex:1; display:flex; align-items:center; justify-content:flex-end; gap:6px; padding-right:18px; background:var(--ui-bad-fill); color:#fff; font-weight:700; font-size:0.82em; }
+        .lg-row { display:grid; grid-template-columns:52px minmax(0,1fr) auto; align-items:center; gap:2px 10px; padding:10px 12px; cursor:pointer; min-height:56px; }
+        .lg-tag { grid-row:span 2; align-self:center; }
+        .lg-tag.t-bm { border-color:var(--ui-ink-2); color:var(--ui-ink); }
+        .lg-tag.t-bs { background:var(--ui-ink); border-color:var(--ui-ink); color:var(--ui-surface); }
+        .lg-tag.t-ip { border-style:dashed; }
+        .lg-tag.t-fs { border-color:var(--ui-accent); color:var(--ui-accent-strong); }
+        .lg-tag.t-close { background:var(--ui-accent); border-color:var(--ui-accent); color:var(--ui-on-accent); }
+        .lg-pt { font-weight:750; color:var(--ui-ink); font-size:0.98em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .lg-val { font-family:var(--ui-mono); font-size:1.05em; font-weight:650; color:var(--ui-ink); text-align:right; letter-spacing:-0.02em; }
+        .lg-val small, .lg-sub small { font-family:var(--ui-font); font-size:0.62em; font-weight:750; letter-spacing:0.07em; color:var(--ui-muted); margin-right:5px; vertical-align:0.15em; }
+        .lg-sub { font-size:0.78em; color:var(--ui-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .lg-sub b { font-family:var(--ui-mono); font-weight:600; color:var(--ui-ink-2); }
+        .lg-read { font-family:var(--ui-mono); font-size:0.82em; color:var(--ui-ink-2); text-align:right; }
+        .lg-flag { display:inline-block; width:7px; height:7px; border-radius:50%; margin-left:6px; vertical-align:1px; }
+        .card-stadia-warn .lg-flag { background:var(--ui-warn-fill); } .card-stadia-danger .lg-flag { background:var(--ui-bad-fill); }
+        .card-stadia-warn .card-inner { box-shadow:inset 3px 0 0 var(--ui-warn-fill); } .card-stadia-danger .card-inner { box-shadow:inset 3px 0 0 var(--ui-bad-fill); }
+        .level-card.voided-card .lg-pt, .level-card.voided-card .lg-val, .level-card.voided-card .lg-read { text-decoration:line-through; color:var(--ui-faint); }
+        .lg-void { font:700 0.62em var(--ui-mono); color:var(--ui-bad); border:1px solid currentColor; border-radius:4px; padding:1px 4px; margin-left:6px; vertical-align:2px; text-decoration:none; }
+        .card-details { display:none; padding:4px 12px 12px 74px; }
         .card-details.expanded { display:block; }
-        .card-remarks { font-size:0.75em; color:var(--text-tertiary); font-style:italic; padding:2px 12px 0; }
-        .card-stadia-warn { border-left:4px solid var(--stadia-warn-border)!important; }
-        .card-stadia-danger { border-left:4px solid var(--stadia-danger-border)!important; }
+        .lg-kv { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px 14px; padding:10px 12px; border-radius:9px; background:var(--ui-surface-2); border:1px solid var(--ui-line); }
+        .lg-kv div span { display:block; font-size:0.6em; font-weight:750; letter-spacing:0.08em; text-transform:uppercase; color:var(--ui-muted); }
+        .lg-kv div b { font-family:var(--ui-mono); font-size:0.86em; font-weight:600; color:var(--ui-ink); }
+        .card-remarks { font-size:0.78em; color:var(--ui-muted); margin-top:8px; line-height:1.4; }
+        .lg-actions { display:flex; gap:8px; margin-top:10px; }
+        .lg-actions .button { flex:1; min-height:38px; font-size:0.8em; gap:6px; }
+
         /* Mobile action bar */
-        .mobile-action-bar { display:none; position:fixed; bottom:0; left:0; right:0; background:var(--bg-secondary); border-top:1.5px solid var(--border-primary); padding:10px 12px; padding-bottom:max(10px,env(safe-area-inset-bottom)); z-index:100; box-shadow:0 -4px 20px rgba(0,0,0,0.1); }
-        .mobile-action-bar .action-buttons { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
-        .mobile-action-bar .button { font-size:0.75em; padding:12px 6px; border-radius:12px; display:flex; flex-direction:column; align-items:center; gap:2px; min-height:52px; }
-        .mobile-action-bar .btn-icon { font-size:1.3em; }
-        /* Misc/management */
-        .misclosure-display { background:var(--misc-bg); border:1.5px solid var(--misc-border); color:var(--misc-text); border-radius:12px; margin:12px 16px; padding:14px; font-weight:600; }
-        .accuracy-detail { margin-top:10px; font-size:0.85em; font-weight:500; }
-        .accuracy-pass { color:var(--accent-green); } .accuracy-fail { color:var(--accent-red); }
-        [data-theme="high-contrast"] .accuracy-pass { color:#4ade80; } [data-theme="high-contrast"] .accuracy-fail { color:#f87171; }
-        .management-section { margin:16px; padding:16px; background:var(--bg-secondary); border:1px solid var(--border-primary); border-radius:12px; }
-        .management-section h3 { font-size:0.85em; font-weight:700; color:var(--text-tertiary); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:12px; text-align:center; }
-        .management-buttons { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
-        .help-section { margin:16px; padding:16px; border:1px solid var(--border-primary); border-radius:12px; background:var(--bg-secondary); }
-        .help-section h3 { font-size:1em; font-weight:700; color:var(--text-secondary); cursor:pointer; margin-bottom:0; }
-        .help-content { font-size:0.85em; color:var(--text-tertiary); } .help-content strong { color:var(--text-secondary); font-weight:700; }
-        .help-content ul { margin-left:16px; } .help-content li { margin-bottom:4px; }
-        /* Modals */
-        .modal { position:fixed!important; top:0; left:0; width:100%; height:100%; background:var(--modal-overlay); display:flex; align-items:center; justify-content:center; z-index:1000; padding:16px; }
+        .mobile-action-bar { display:none; position:fixed; bottom:0; left:0; right:0; z-index:100; background:color-mix(in srgb, var(--ui-surface) 94%, transparent);
+            -webkit-backdrop-filter:saturate(1.4) blur(12px); backdrop-filter:saturate(1.4) blur(12px); border-top:1px solid var(--ui-line);
+            padding:8px 10px max(8px, env(safe-area-inset-bottom)); }
+        .mobile-action-bar .action-buttons { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; max-width:640px; margin:0 auto; }
+        .mobile-action-bar .button { font-size:0.74em; font-weight:700; padding:8px 4px; border-radius:12px; display:flex; flex-direction:column; align-items:center; gap:3px; min-height:56px; letter-spacing:0.02em; }
+        .mobile-action-bar .btn-icon { display:inline-flex; }
+        .mobile-action-bar .btn-icon .ft-ic { width:22px; height:22px; }
+
+        /* Misclosure */
+        .misclosure-display { background:var(--ui-surface); border:1px solid var(--ui-line); border-left:4px solid var(--ui-ok-fill); color:var(--ui-ink); border-radius:var(--ui-radius); padding:14px 16px; font-weight:600; }
+        .misclosure-display.mc-fail { border-left-color:var(--ui-bad-fill); }
+        .mc-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+        #misclosureValue { font-family:var(--ui-mono); font-weight:650; }
+        #accuracyDetailBtn { margin-left:auto!important; }
+        .accuracy-detail { margin-top:12px; font-size:0.85em; font-weight:500; }
+        .accuracy-detail table { width:100%; border-collapse:collapse; font-family:var(--ui-mono); font-size:0.92em; }
+        .accuracy-pass { color:var(--ui-ok); } .accuracy-fail { color:var(--ui-bad); }
+
+        /* Tools panel: sheet on phones, side column on wide screens */
+        .lv-side { display:flex; flex-direction:column; gap:10px; }
+        .lv-side-head { display:flex; align-items:center; justify-content:space-between; padding:2px 2px 4px; }
+        .management-section { margin:0; padding:14px; }
+        .management-section h3 { font-size:0.68em; font-weight:750; color:var(--ui-muted); text-transform:uppercase; letter-spacing:0.08em; margin:0; justify-content:space-between!important; }
+        .management-buttons { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+        .management-buttons .button { width:100%; justify-content:flex-start; gap:8px; min-height:42px; font-size:0.82em; }
+        .help-section { margin:0; padding:14px; }
+        .help-section h3 { font-size:0.68em; font-weight:750; color:var(--ui-muted); text-transform:uppercase; letter-spacing:0.08em; cursor:pointer; margin:0; }
+        .help-content { font-size:0.84em; color:var(--ui-ink-2); line-height:1.5; } .help-content strong { color:var(--ui-ink); font-weight:700; display:block; margin-top:10px; }
+        .help-content ul { margin:4px 0 0 16px; padding:0; } .help-content li { margin-bottom:3px; }
+        .lv-scrim { display:none; }
+
+        /* Modals: centred dialogs; bottom sheets on phones */
+        .modal { position:fixed!important; inset:0; display:flex; align-items:center; justify-content:center; z-index:1000; padding:16px; }
         .modal.hidden { display:none!important; }
-        .modal-content { background:var(--bg-secondary); padding:20px; border-radius:16px; box-shadow:var(--shadow-lg); width:100%; max-width:440px; max-height:90vh; overflow-y:auto; color:var(--text-primary); -webkit-overflow-scrolling:touch; }
-        .modal-content h3 { font-size:1.1em; font-weight:800; margin-bottom:16px; }
-        #modalFieldsContainer .input, #modalFieldsContainer .select-input { background:var(--input-bg)!important; border-color:var(--input-border)!important; }
-        .no-data-message { color:var(--text-muted); text-align:center; padding:32px 16px; font-size:0.95em; }
-        .ip-toast { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:var(--accent-green); color:white; padding:16px 24px; border-radius:14px; font-weight:800; font-size:1.1em; z-index:2000; opacity:0; transition:opacity 0.3s; pointer-events:none; box-shadow:0 8px 30px rgba(0,0,0,0.3); }
+        .modal-content { padding:20px; width:100%; max-width:440px; max-height:90vh; overflow-y:auto; color:var(--ui-ink); -webkit-overflow-scrolling:touch; }
+        .modal-content h3 { margin:0 0 16px; }
+        #modalFieldsContainer .input, #modalFieldsContainer .select-input { background:var(--ui-surface)!important; border-color:var(--ui-line-strong)!important; }
+        #modalFieldsContainer input[type="number"] { font-size:1.15em; font-family:var(--ui-mono); min-height:50px; }
+        .no-data-message { color:var(--ui-muted); text-align:center; padding:28px 16px; font-size:0.92em; }
+        .ip-toast { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); padding:14px 22px; font-weight:750; font-size:1.05em; z-index:2000; opacity:0; transition:opacity 0.3s; pointer-events:none; }
         .ip-toast.show { opacity:1; }
+
         @media (max-width:768px) {
             .desktop-table:not(.force-table) { display:none!important; } .card-container:not(.force-hide) { display:block!important; }
             .mobile-action-bar { display:block!important; } .desktop-action-buttons:not(.force-show) { display:none!important; }
             body { padding-bottom:80px; }
-            .project-info-container,.management-section,.misclosure-display { margin:8px 12px; }
-            .summary-bar { padding:8px 10px; }
+            .lv-layout { padding:10px 10px 110px; }
+            .modal { align-items:flex-end; padding:0; }
+            .modal-content { max-width:none!important; border-radius:18px 18px 0 0!important; border-bottom:none!important; max-height:92vh; padding:16px 16px max(16px, env(safe-area-inset-bottom)); }
+            .modal-content::before { content:''; display:block; width:36px; height:4px; border-radius:2px; background:var(--ui-line-strong); margin:0 auto 14px; }
+            #modalForm > div:last-child { position:sticky; bottom:calc(-1 * max(16px, env(safe-area-inset-bottom))); background:var(--ui-surface); padding:12px 0 4px; margin-top:12px!important; }
+            #modalForm > div:last-child .button { flex:1; }
+            .lv-side { position:fixed; left:0; right:0; bottom:0; z-index:900; max-height:86vh; overflow-y:auto; background:var(--ui-bg);
+                border-radius:18px 18px 0 0; border:1px solid var(--ui-line); padding:14px 12px max(16px, env(safe-area-inset-bottom));
+                transform:translateY(105%); transition:transform .25s ease; box-shadow:var(--ui-shadow-lg); }
+            body.lv-menu-open .lv-side { transform:none; }
+            .lv-scrim { display:block; position:fixed; inset:0; z-index:850; background:var(--ui-overlay); opacity:0; pointer-events:none; transition:opacity .2s; }
+            body.lv-menu-open .lv-scrim { opacity:1; pointer-events:auto; }
         }
-        @media (min-width:769px) { .card-container:not(.force-cards) { display:none!important; } .mobile-action-bar { display:none!important; } }
+        @media (min-width:769px) {
+            .card-container:not(.force-cards) { display:none!important; } .mobile-action-bar { display:none!important; }
+            .lv-side-head { display:none; }
+            .lv-readouts, .lv-readouts.has-target { display:grid; grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); }
+            .lv-loopdist { display:block; }
+            .summary-value { font-size:1.15em; }
+            .lv-bar, .lv-readouts { padding-left:max(12px, calc((100% - 1480px)/2 + 16px)); padding-right:max(12px, calc((100% - 1480px)/2 + 16px)); }
+            .lv-layout { padding:16px 16px 40px; display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; align-items:start; }
+            .lv-side { position:sticky; top:calc(var(--lv-head-h, 96px) + 16px); max-height:calc(100vh - var(--lv-head-h, 96px) - 32px); overflow-y:auto; }
+            #lvMenuBtn { display:none; }
+            #projectInfoFields { grid-template-columns:repeat(auto-fill, minmax(170px, 1fr))!important; }
+        }
+        @media (min-width:769px) and (max-width:1099px) { .lv-layout { grid-template-columns:minmax(0,1fr); } .lv-side { position:static; max-height:none; } }
         @media print {
             html,body { background:white!important; color:black!important; } .no-print { display:none!important; }
             table.print-table { width:100%; border-collapse:collapse; margin-top:15px; }
@@ -172,34 +239,41 @@
             .voided-row td { text-decoration:line-through!important; color:#6b7280!important; }
             .void-remark-print { font-style:italic; color:#6b7280!important; }
         }
-        [data-theme="high-contrast"] ::-webkit-scrollbar { width:8px; }
-        [data-theme="high-contrast"] ::-webkit-scrollbar-track { background:#111; }
-        [data-theme="high-contrast"] ::-webkit-scrollbar-thumb { background:#444; border-radius:4px; }
-    .rodman-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}.rodman-row .input{flex:1}
-.rodman-del{flex:none;width:36px;height:36px;border-radius:8px;border:1px solid var(--border-secondary,#ccc);background:transparent;color:var(--text-muted,#888);font-size:1.2em;cursor:pointer}
-.rodman-add{background:none;border:none;color:var(--accent-blue,#2563eb);font-weight:600;font-size:0.85em;padding:2px 0;cursor:pointer}
-        /* Phones always use the bottom action bar, so the Inline / Pin to Bottom choice only applies on wider screens */
+        .rodman-row { display:flex; gap:6px; align-items:center; margin-bottom:6px; } .rodman-row .input { flex:1; }
+        .rodman-del { flex:none; width:40px; height:40px; border-radius:9px; border:1px solid var(--ui-line-strong); background:transparent; color:var(--ui-muted); font-size:1.2em; cursor:pointer; }
+        .rodman-add { background:none; border:none; color:var(--ui-accent-strong); font-weight:650; font-size:0.84em; padding:4px 0; cursor:pointer; }
+            /* Phones always use the bottom action bar, so the Inline / Pin to Bottom choice only applies on wider screens */
         @media (max-width:768px) { .pin-setting { display:none!important; } #desktopPinnedBar { visibility:hidden!important; pointer-events:none!important; } }
 </style>
+<link rel="stylesheet" href="lib/ft-ui.css">
 </head>
 <body data-fontsize="medium">
 <div id="ipToast" class="ip-toast">IP Added!</div>
-<!-- Sticky Summary Bar -->
-<div class="summary-bar no-print" id="summaryBar">
-    <div class="summary-item" style="flex:0 0 auto;"><a href="index.html" style="background:none;border:none;color:var(--summary-text);font-size:0.75em;font-weight:700;cursor:pointer;padding:2px 4px;opacity:0.8;text-decoration:none;">‹ Menu</a></div>
-    <div class="summary-item"><div class="summary-label">Point</div><div class="summary-value" id="summaryCurrentPoint">—</div></div>
-    <div class="summary-item"><div class="summary-label" id="summaryHILabel">HI</div><div class="summary-value" id="summaryHI">—</div></div>
-    <div class="summary-item"><div class="summary-label">Setups</div><div class="summary-value" id="summarySetups">0</div></div>
-    <div class="summary-item" id="stadiaCheckBtn" style="cursor:pointer;user-select:none;" title="Tap for stadia check &amp; balance calculator"><div class="summary-label">Stadia 📏</div><div class="summary-value" id="summaryStadia">0.000</div></div>
-    <div class="summary-item" id="fsTargetItem" style="display:none;"><div class="summary-label">FS Target</div><div class="summary-value" id="summaryFSTarget">—</div></div>
-    <div class="summary-item"><div class="summary-label">Loop Dist</div><div class="summary-value" id="summaryLoopDist">0.0</div></div>
-</div>
+<!-- Instrument header -->
+<header class="lv-head no-print" id="summaryBar">
+    <div class="lv-bar">
+        <a href="leveling_home.html" class="nav-back">&#8249; Loops</a>
+        <div class="lv-title"><span class="ui-eyebrow" id="lvEyebrow">Level loop</span><span class="lv-name" id="lvTitle">&mdash;</span></div>
+        <button type="button" class="theme-btn" id="lvThemeBtn" data-ft-theme>Theme</button>
+        <button type="button" class="ui-iconbtn" id="lvMenuBtn" aria-label="Loop tools"></button>
+    </div>
+    <div class="lv-readouts" id="lvReadouts">
+        <div class="summary-item"><div class="summary-label">Point</div><div class="summary-value" id="summaryCurrentPoint">&mdash;</div></div>
+        <div class="summary-item"><div class="summary-label" id="summaryHILabel">HI</div><div class="summary-value" id="summaryHI">&mdash;</div></div>
+        <div class="summary-item"><div class="summary-label">Setups</div><div class="summary-value" id="summarySetups">0</div></div>
+        <div class="summary-item" id="stadiaCheckBtn" role="button" tabindex="0" title="Stadia check &amp; balance calculator"><div class="summary-label">&Sigma; Stadia</div><div class="summary-value" id="summaryStadia">0.000</div></div>
+        <div class="summary-item" id="fsTargetItem" style="display:none;"><div class="summary-label">FS Target</div><div class="summary-value" id="summaryFSTarget">&mdash;</div></div>
+        <div class="summary-item lv-loopdist"><div class="summary-label">Loop Dist</div><div class="summary-value" id="summaryLoopDist">0.0</div></div>
+    </div>
+</header>
 <div class="no-print">
+<div class="lv-layout">
+<main class="lv-main">
 <!-- Project Info -->
 <div id="projectInfo" class="project-info-container">
-    <div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;" id="projectInfoToggle">
-        <h2 class="project-info-header">Project Information</h2>
-        <svg id="projectInfoArrow" style="width:20px;height:20px;color:var(--text-muted);transition:transform 0.2s;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+    <div id="projectInfoToggle" role="button" tabindex="0" aria-expanded="true">
+        <span class="pi-ic" id="projectInfoIcon"></span><h2 class="project-info-header">Loop details</h2><span class="pi-summary" id="projectInfoSummary"></span>
+        <svg id="projectInfoArrow" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
     </div>
     <div id="projectInfoFields" class="mt-3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
         <div><label for="date" class="label">Date:</label><input type="date" id="date" class="input"></div>
@@ -215,12 +289,14 @@
     </div>
     <p class="project-info-note" id="projectInfoNote">Ensure values match the selected unit.</p>
 </div>
+<!-- Current setup -->
+<section class="lv-setup" id="lvSetupPanel" aria-live="polite"></section>
 <!-- Desktop Action Buttons -->
 <div class="desktop-action-buttons" id="desktopActionButtons">
-    <button id="addBMButton" class="button button-primary">Add Starting BM</button>
-    <button id="startSetupButton" class="button button-primary" disabled>Start New Setup</button>
-    <button id="addIPButton" class="button button-secondary" disabled>Add IP</button>
-    <button id="addFSButton" class="button button-secondary" disabled>Add FS / Close</button>
+    <button id="addBMButton" class="button button-primary act-btn"><span class="btn-icon">📍</span>Starting BM</button>
+    <button id="startSetupButton" class="button button-primary act-btn" disabled><span class="btn-icon">📡</span>New Setup</button>
+    <button id="addIPButton" class="button button-secondary act-btn" disabled><span class="btn-icon">📐</span>IP</button>
+    <button id="addFSButton" class="button button-secondary act-btn" disabled><span class="btn-icon">🎯</span>FS / Close</button>
 </div>
 <!-- Desktop Table -->
 <div class="table-container desktop-table" id="desktopTableContainer">
@@ -236,15 +312,19 @@
 <div id="noDataMessage" class="no-data-message">No leveling data yet. Start by adding a Benchmark.</div>
 <!-- Misclosure -->
 <div id="misclosureDisplay" class="misclosure-display hidden">
-    Misclosure: <span id="misclosureValue"></span>
-    <button id="accuracyDetailBtn" class="button button-small button-primary" style="margin-left:10px;font-size:0.7em;padding:4px 10px;min-height:28px;">Show Accuracy</button>
+    <div class="mc-head"><span class="ui-eyebrow">Misclosure</span><span id="misclosureValue"></span>
+    <button id="accuracyDetailBtn" class="button button-small button-secondary">Show Accuracy</button></div>
     <div id="accuracyDetail" class="accuracy-detail" style="display:none;"></div>
 </div>
+</main>
+<div class="lv-scrim" id="lvScrim"></div>
+<aside class="lv-side" id="lvSide" aria-label="Loop tools">
+<div class="lv-side-head"><span class="ui-eyebrow">Loop tools</span><button type="button" class="ui-iconbtn" id="lvMenuClose" aria-label="Close"></button></div>
 <!-- Data Management (dropdown) -->
 <div class="management-section" style="margin-bottom:8px;">
-    <h3 style="cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;" id="dataMgmtToggle">Data Management
-        <svg id="dataMgmtArrow" style="width:16px;height:16px;transition:transform 0.2s;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg></h3>
-    <div id="dataMgmtContent" style="display:none;margin-top:12px;"><div class="management-buttons">
+    <h3 style="cursor:pointer;display:flex;align-items:center;gap:6px;" id="dataMgmtToggle">Data
+        <svg id="dataMgmtArrow" style="width:16px;height:16px;transition:transform 0.2s;transform:rotate(180deg);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg></h3>
+    <div id="dataMgmtContent" style="display:block;margin-top:12px;"><div class="management-buttons">
         <button id="deleteLastIPButton" class="button button-warning button-small" disabled>Delete Last IP</button>
         <button id="cancelSetupButton" class="button button-warning button-small" disabled>Cancel Setup</button>
         <button id="deleteLastSetupButton" class="button button-danger button-small" disabled>Delete Last Setup</button>
@@ -253,9 +333,9 @@
 </div>
 <!-- Export/Import (dropdown) -->
 <div class="management-section" style="margin-bottom:8px;">
-    <h3 style="cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;" id="exportToggle">Export / Import / Print
-        <svg id="exportArrow" style="width:16px;height:16px;transition:transform 0.2s;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg></h3>
-    <div id="exportContent" style="display:none;margin-top:12px;"><div class="management-buttons">
+    <h3 style="cursor:pointer;display:flex;align-items:center;gap:6px;" id="exportToggle">Export &amp; print
+        <svg id="exportArrow" style="width:16px;height:16px;transition:transform 0.2s;transform:rotate(180deg);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg></h3>
+    <div id="exportContent" style="display:block;margin-top:12px;"><div class="management-buttons">
         <button id="exportLevelingDataCSVButton" class="button button-success button-small">Level Editor File</button>
         <button id="exportTableCSVButton" class="button button-success button-small">Export CSV</button>
         <button id="exportJSONButton" class="button button-primary button-small">Export JSON</button>
@@ -266,10 +346,10 @@
 </div>
 <!-- Display Settings (dropdown) -->
 <div class="management-section display-section" style="margin-bottom:8px;">
-    <h3 style="cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;" id="displaySettingsToggle">Display Settings
-        <svg id="displayArrow" style="width:16px;height:16px;transition:transform 0.2s;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg></h3>
-    <div id="displaySettingsContent" style="display:none;margin-top:12px;">
-        <div style="display:flex;flex-wrap:wrap;gap:16px;justify-content:center;align-items:end;">
+    <h3 style="cursor:pointer;display:flex;align-items:center;gap:6px;" id="displaySettingsToggle">Display
+        <svg id="displayArrow" style="width:16px;height:16px;transition:transform 0.2s;transform:rotate(180deg);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg></h3>
+    <div id="displaySettingsContent" style="display:block;margin-top:12px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end;">
             <div><label class="label">Theme</label><button id="themeToggle" class="settings-toggle" style="display:block;width:100%;">🌙 Dark</button></div>
             <div><label class="label">Font Size</label><select id="fontSizeSelect" class="select-input" style="min-width:100px;"><option value="small">Small</option><option value="medium" selected>Medium</option><option value="large">Large</option></select></div>
             <div><label class="label">View Mode</label><select id="viewModeSelect" class="select-input" style="min-width:100px;"><option value="auto" selected>Auto</option><option value="table">Table</option><option value="cards">Cards</option></select></div>
@@ -278,8 +358,8 @@
     </div>
 </div>
 <!-- Help -->
-<div class="help-section" style="margin-bottom:120px;">
-    <h3 id="toggleHelpButton" style="display:flex;align-items:center;justify-content:space-between;">Help & Instructions
+<div class="help-section">
+    <h3 id="toggleHelpButton" style="display:flex;align-items:center;justify-content:space-between;">Help &amp; instructions
         <svg id="helpArrow" style="width:20px;height:20px;transition:transform 0.2s;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg></h3>
     <div id="helpContent" class="help-content hidden" style="margin-top:12px;">
         <p>This calculator assists with differential leveling and level loop calculations.</p>
@@ -299,6 +379,8 @@
     </div>
 </div>
 
+</aside>
+</div>
 <!-- Changelog Modal -->
 <div id="changelogModal" class="modal hidden no-print">
     <div class="modal-content" style="max-width:480px;">
@@ -407,19 +489,19 @@
 <!-- Mobile Action Bar -->
 <div class="mobile-action-bar no-print" id="mobileActionBar">
     <div class="action-buttons">
-        <button id="addBMButtonMobile" class="button button-primary"><span class="btn-icon">📍</span>BM</button>
-        <button id="startSetupButtonMobile" class="button button-primary" disabled><span class="btn-icon">🔭</span>Setup</button>
-        <button id="addIPButtonMobile" class="button button-secondary" disabled><span class="btn-icon">📐</span>IP</button>
-        <button id="addFSButtonMobile" class="button button-secondary" disabled><span class="btn-icon">🎯</span>FS</button>
+        <button id="addBMButtonMobile" class="button button-primary act-btn"><span class="btn-icon">📍</span>BM</button>
+        <button id="startSetupButtonMobile" class="button button-primary act-btn" disabled><span class="btn-icon">📡</span>Setup</button>
+        <button id="addIPButtonMobile" class="button button-secondary act-btn" disabled><span class="btn-icon">📐</span>IP</button>
+        <button id="addFSButtonMobile" class="button button-secondary act-btn" disabled><span class="btn-icon">🎯</span>FS</button>
     </div>
 </div>
 <!-- Desktop Pinned Action Bar (hidden by default) -->
 <div class="mobile-action-bar no-print" id="desktopPinnedBar" style="display:none!important;">
     <div class="action-buttons">
-        <button id="addBMButtonPinned" class="button button-primary"><span class="btn-icon">📍</span>BM</button>
-        <button id="startSetupButtonPinned" class="button button-primary" disabled><span class="btn-icon">🔭</span>Setup</button>
-        <button id="addIPButtonPinned" class="button button-secondary" disabled><span class="btn-icon">📐</span>IP</button>
-        <button id="addFSButtonPinned" class="button button-secondary" disabled><span class="btn-icon">🎯</span>FS</button>
+        <button id="addBMButtonPinned" class="button button-primary act-btn"><span class="btn-icon">📍</span>BM</button>
+        <button id="startSetupButtonPinned" class="button button-primary act-btn" disabled><span class="btn-icon">📡</span>Setup</button>
+        <button id="addIPButtonPinned" class="button button-secondary act-btn" disabled><span class="btn-icon">📐</span>IP</button>
+        <button id="addFSButtonPinned" class="button button-secondary act-btn" disabled><span class="btn-icon">🎯</span>FS</button>
     </div>
 </div>
 <!-- Modals -->
@@ -922,7 +1004,7 @@ accuracyDetailBtn.addEventListener('click',()=>{
 function renderTable(){
     levelingTableBody.innerHTML='';updateUnitLabels();
     if(levelRows.length===0){noDataMessage.style.display='block';levelingTableBody.innerHTML='<tr><td colspan="11" style="text-align:center;padding:24px;color:var(--text-muted);">No leveling data yet.</td></tr>';}
-    else{noDataMessage.style.display='none';levelRows.forEach(row=>{const tr=document.createElement('tr');tr.setAttribute('data-id',row.id);if(row.isVoid)tr.classList.add('voided-row');
+    else{noDataMessage.style.display='none';levelRows.forEach(row=>{const tr=document.createElement('tr');tr.setAttribute('data-id',row.id);tr.setAttribute('data-type',row.type);if(row.isVoid)tr.classList.add('voided-row');
     let dr=row.remarks||'';if(row.isVoid){dr=dr.replace(/\s*<span class="void-remark">\[VOID\]<\/span>$/,'').replace(/\s*\[VOID\]$/,'');dr+=`<span class="void-remark">[VOID]</span>`;}
     if(row.isDiNiLineLeveling)dr+=' <span style="color:var(--accent-blue);font-weight:700;font-size:0.75em;">[DiNi LL]</span>';
     tr.innerHTML=`<td class="table-cell">${row.pointName||''}</td><td class="table-cell">${formatNumber(row.bs)}</td><td class="table-cell"></td><td class="table-cell">${formatNumber(row.fs??row.ifs)}</td><td class="table-cell font-semibold">${formatNumber(row.elevation)}</td><td class="table-cell">${formatDist(row.bsDist)}</td><td class="table-cell">${formatDist(row.fsDist??row.ifsDist)}</td><td class="table-cell"></td><td class="table-cell"></td><td class="table-cell" style="font-size:0.75em;">${dr}</td><td class="table-cell"><button class="button button-secondary button-small edit-row-btn" data-row-id="${row.id}">Edit</button></td>`;
@@ -930,35 +1012,47 @@ function renderTable(){
     updateStadiaColumns();document.querySelectorAll('.edit-row-btn').forEach(b=>b.addEventListener('click',handleEditRow));renderCards();updateButtonStates();updateSummaryBar();
 }
 
-// Render Cards (mobile)
+// Render ledger (phones): one row per shot, grouped by setup; tap a row for details, swipe to edit / void
 function renderCards(){
-    cardContainer.innerHTML='';if(levelRows.length===0){cardContainer.innerHTML='<div class="no-data-message">No data yet. Tap <b>BM</b> to start.</div>';return;}
-    let ctsc=0;
-    levelRows.forEach(row=>{
+    cardContainer.innerHTML='';if(levelRows.length===0){cardContainer.innerHTML='';return;}
+    const ic=n=>window.FTUI?FTUI.icon(n):'';
+    const ledger=document.createElement('div');ledger.className='lv-ledger';cardContainer.appendChild(ledger);
+    let group=null,ctsc=0;const u=projectDetails.units||'ft';
+    const newGroup=()=>{group=document.createElement('div');group.className='lv-setup-group';ledger.appendChild(group);};
+    newGroup();
+    levelRows.forEach((row,ri)=>{
+        if(row.type==='SETUP_BS'&&ri>0&&group.childElementCount)newGroup();
         const card=document.createElement('div');card.className='level-card';card.setAttribute('data-id',row.id);if(row.isVoid)card.classList.add('voided-card');
         const psv=calculatePointStadia(row);const sc=getStadiaClass(psv);if(sc==='warn')card.classList.add('card-stadia-warn');else if(sc==='danger')card.classList.add('card-stadia-danger');
         if(!row.isVoid&&psv!==null)ctsc+=psv;
-        let bc='badge-bs',bt=row.type;
-        if(row.type==='BM'){bc='badge-bm';bt='BM';}else if(row.type==='SETUP_BS'){bc='badge-bs';bt='BS';}else if(row.type==='IP'){bc='badge-ip';bt=row.isDiNiLineLeveling?'IP·LL':'IP';}else if(row.type==='TP_FS'){bc='badge-fs';bt='FS';}else if(row.type==='CLOSING_FS'){bc='badge-close';bt='CLOSE';}
-        if(row.isVoid)bc='badge-void';
-        let pv='',pl='';
-        if(row.type==='BM'){pl='Elevation';pv=formatNumber(row.elevation);}else if(row.type==='SETUP_BS'){pl='HI';pv=formatNumber(row.hi);}else{pl='Elevation';pv=formatNumber(row.elevation);}
-        let sh='';
-        if(row.bs!=null)sh+=`<div><div class="card-field-label">BS</div><div class="card-field-value">${formatNumber(row.bs)}</div></div>`;
-        if(row.fs!=null)sh+=`<div><div class="card-field-label">FS</div><div class="card-field-value">${formatNumber(row.fs)}</div></div>`;
-        if(row.ifs!=null)sh+=`<div><div class="card-field-label">IFS</div><div class="card-field-value">${formatNumber(row.ifs)}</div></div>`;
-        let dh='';
-        if(row.bsDist!=null)dh+=`<div class="card-grid" style="margin-bottom:4px;"><div><div class="card-field-label">BS Dist</div><div class="card-field-value">${formatDist(row.bsDist)}</div></div></div>`;
-        if(row.fsDist!=null)dh+=`<div class="card-grid" style="margin-bottom:4px;"><div><div class="card-field-label">FS Dist</div><div class="card-field-value">${formatDist(row.fsDist)}</div></div></div>`;
-        if(row.ifsDist!=null)dh+=`<div class="card-grid" style="margin-bottom:4px;"><div><div class="card-field-label">IFS Dist</div><div class="card-field-value">${formatDist(row.ifsDist)}</div></div></div>`;
-        if(row.type==='SETUP_BS'&&!row.isVoid)dh+=`<div class="card-grid" style="margin-bottom:4px;"><div><div class="card-field-label">HI</div><div class="card-field-value">${formatNumber(row.hi)}</div></div></div>`;
-        if(psv!==null)dh+=`<div class="card-grid" style="margin-bottom:4px;"><div><div class="card-field-label">Pt Stadia</div><div class="card-field-value">${formatPointStadia(psv)}</div></div><div><div class="card-field-label">Tot Stadia</div><div class="card-field-value">${formatPointStadia(ctsc)}</div></div></div>`;
-        let rt=(row.remarks||'').replace(/<span[^>]*>\[VOID\]<\/span>/g,'').replace(/\[VOID\]/g,'').trim();if(row.isVoid)rt+=' [VOID]';
-        card.innerHTML=`<div class="card-swipe-actions"><div class="swipe-action-left">✏️ Edit</div><div class="swipe-action-right">${row.isVoid?'✅ Unvoid':'🚫 Void'}</div></div><div class="card-inner"><div class="card-header"><span class="card-point-name">${row.pointName||'—'}</span><span class="card-type-badge ${bc}">${bt}</span></div><div class="card-body"><div class="card-grid"><div><div class="card-field-label">${pl}</div><div class="card-field-value card-elevation">${pv}</div></div>${sh}</div></div>${rt?`<div class="card-remarks">${rt}</div>`:''}${dh?`<div class="card-expand-toggle" data-card-id="${row.id}">▼ Details</div><div class="card-details" id="details-${row.id}">${dh}</div>`:''}</div>`;
-        cardContainer.appendChild(card);setupSwipeGesture(card,row);
+        let tg='t-bs',bt='BS';
+        if(row.type==='BM'){tg='t-bm';bt='BM';}else if(row.type==='IP'){tg='t-ip';bt=row.isDiNiLineLeveling?'IP·LL':'IP';}else if(row.type==='TP_FS'){tg='t-fs';bt='FS';}else if(row.type==='CLOSING_FS'){tg='t-close';bt='CLOSE';}
+        const vl=row.type==='SETUP_BS'?'HI':'EL',vv=row.type==='SETUP_BS'?formatNumber(row.hi):formatNumber(row.elevation);
+        let sub='';
+        if(row.type==='BM')sub='Benchmark';
+        else if(row.bs!=null)sub=`<small>BS</small><b>${formatNumber(row.bs)}</b>${row.bsDist!=null?` · ${formatDist(row.bsDist)} ${u}`:''}`;
+        else if(row.fs!=null)sub=`<small>FS</small><b>${formatNumber(row.fs)}</b>${row.fsDist!=null?` · ${formatDist(row.fsDist)} ${u}`:''}`;
+        else if(row.ifs!=null)sub=`<small>IFS</small><b>${formatNumber(row.ifs)}</b>${row.ifsDist!=null?` · ${formatDist(row.ifsDist)} ${u}`:''}`;
+        const kv=[];
+        if(row.bs!=null)kv.push(['BS',formatNumber(row.bs)]);if(row.fs!=null)kv.push(['FS',formatNumber(row.fs)]);if(row.ifs!=null)kv.push(['IFS',formatNumber(row.ifs)]);
+        if(row.bsDist!=null)kv.push(['BS dist',formatDist(row.bsDist)]);if(row.fsDist!=null)kv.push(['FS dist',formatDist(row.fsDist)]);if(row.ifsDist!=null)kv.push(['IFS dist',formatDist(row.ifsDist)]);
+        if(row.type==='SETUP_BS'&&!row.isVoid)kv.push(['HI',formatNumber(row.hi)]);
+        if(row.type!=='SETUP_BS'&&row.elevation!=null)kv.push(['Elevation',formatNumber(row.elevation)]);
+        if(psv!==null){kv.push(['Pt stadia',formatPointStadia(psv)]);kv.push(['Tot stadia',formatPointStadia(ctsc)]);}
+        let rt=(row.remarks||'').replace(/<span[^>]*>\[VOID\]<\/span>/g,'').replace(/\[VOID\]/g,'').trim();
+        const acts=`<div class="lg-actions"><button type="button" class="button lg-edit">${ic('edit')}Edit</button>${row.type!=='BM'?`<button type="button" class="button lg-void-btn">${ic(row.isVoid?'check':'ban')}${row.isVoid?'Unvoid':'Void'}</button>`:''}</div>`;
+        card.innerHTML=`<div class="card-swipe-actions"><div class="swipe-action-left">${ic('edit')}Edit</div><div class="swipe-action-right">${row.isVoid?'Unvoid':'Void'}${ic(row.isVoid?'check':'ban')}</div></div>`+
+            `<div class="card-inner"><div class="lg-row" data-card-id="${row.id}"><span class="ui-tag lg-tag ${tg}">${bt}</span>`+
+            `<span class="lg-pt">${escapeHTML(row.pointName||'—')}${row.isVoid?'<span class="lg-void">VOID</span>':''}<span class="lg-flag"></span></span>`+
+            `<span class="lg-val">${vv?`<small>${vl}</small>${vv}`:''}</span><span class="lg-sub">${sub}</span><span class="lg-read">${psv!==null?`<small style="font-family:var(--ui-font);font-size:0.75em;font-weight:750;letter-spacing:.06em;color:var(--ui-muted);margin-right:4px;">ST</small>${formatPointStadia(psv)}`:''}</span></div>`+
+            `<div class="card-details" id="details-${row.id}">${kv.length?`<div class="lg-kv">${kv.map(([k,v])=>`<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>`:''}${rt?`<div class="card-remarks">${rt}</div>`:''}${acts}</div></div>`;
+        group.appendChild(card);setupSwipeGesture(card,row);
+        card.querySelector('.lg-row').addEventListener('click',()=>{card.querySelector('.card-details').classList.toggle('expanded');});
+        card.querySelector('.lg-edit').addEventListener('click',e=>{e.stopPropagation();triggerEditForRow(row.id);});
+        const vb=card.querySelector('.lg-void-btn');if(vb)vb.addEventListener('click',e=>{e.stopPropagation();triggerVoidToggle(row);});
     });
-    cardContainer.querySelectorAll('.card-expand-toggle').forEach(t=>{t.addEventListener('click',(e)=>{e.stopPropagation();const d=document.getElementById(`details-${t.getAttribute('data-card-id')}`);if(d){d.classList.toggle('expanded');t.textContent=d.classList.contains('expanded')?'▲ Less':'▼ Details';}});});
-    if(levelRows.length>0){const lc=cardContainer.lastElementChild;if(lc)lc.scrollIntoView({behavior:'smooth',block:'nearest'});}
+    const all=cardContainer.querySelectorAll('.level-card');const lc=all[all.length-1];
+    if(lc&&!renderCards._first)lc.scrollIntoView({behavior:'smooth',block:'nearest'});renderCards._first=false;
 }
 
 // Swipe
@@ -1412,6 +1506,102 @@ importJSONInput.addEventListener('change',(event)=>{const file=event.target.file
 // Init is handled by the async loadSettings() IIFE above
 // Register Service Worker for PWA/offline support
 if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+</script>
+<script>
+// ── Redesign: header title, current-setup panel, loop details summary, tools sheet, next-action hint ──
+(function(){
+    const ic=n=>FTUI.icon(n);
+    document.getElementById('lvMenuBtn').innerHTML=ic('more');
+    document.getElementById('lvMenuClose').innerHTML=ic('x');
+    document.getElementById('projectInfoIcon').innerHTML=ic('note');
+    const openMenu=o=>{document.body.classList.toggle('lv-menu-open',o);};
+    document.getElementById('lvMenuBtn').addEventListener('click',()=>openMenu(true));
+    document.getElementById('lvMenuClose').addEventListener('click',()=>openMenu(false));
+    document.getElementById('lvScrim').addEventListener('click',()=>openMenu(false));
+    // Close the tools sheet when one of its actions opens something else
+    document.getElementById('lvSide').addEventListener('click',e=>{const b=e.target.closest('button,label.button');if(b&&!b.closest('h3')&&!b.closest('.display-section')&&b.id!=='lvMenuClose'&&!b.id.startsWith('toggle')&&b.id!=='changelogBtn')setTimeout(()=>openMenu(false),50);});
+    const head=document.getElementById('summaryBar');
+    const setHeadH=()=>document.documentElement.style.setProperty('--lv-head-h',head.offsetHeight+'px');
+    addEventListener('resize',setHeadH);setHeadH();
+
+    // Loop details: collapsed to a one-line summary once the loop has shots
+    let piInit=false;
+    window.lvSetDetailsOpen=function(open){
+        if(projectInfoCollapsed===!open)return;
+        projectInfoToggle.click();
+    };
+    projectInfoToggle.addEventListener('click',e=>{if(e.isTrusted)piInit=true;projectInfoToggle.setAttribute('aria-expanded',String(!projectInfoCollapsed));});
+    projectInfoToggle.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();projectInfoToggle.click();}});
+
+    function detailsSummary(){
+        const p=projectDetails||{};const parts=[];
+        if(p.date)parts.push(p.date);if(p.operator)parts.push(p.operator);if(p.instrument)parts.push(p.instrument);if(p.rodType)parts.push(p.rodType);parts.push(p.units||'ft');
+        return parts.join(' · ');
+    }
+
+    // Loop and project names for the header (from the loop list)
+    const lvNames={loop:'',project:''};
+    (async()=>{try{
+        const ctx=await ftGetSetting('levelingActiveLoop',null);if(!ctx||!ctx.loopId)return;
+        const lp=(await ftGetAllLevelProjects()).find(x=>x.id===ctx.projectId);
+        const l=lp&&(lp.loops||[]).find(x=>x.id===ctx.loopId);if(l)lvNames.loop=l.name||'';
+        const rp=(await ftGetAllProjects()).find(x=>x.id===ctx.projectId);
+        lvNames.project=rp?ftProjectTitle(rp):(lp&&lp.id!=='unassigned_loops'?(lp.number||''):'No project');
+        lvRefresh();
+    }catch(e){}})();
+    window.lvRefresh=function(){
+        const p=projectDetails||{};
+        document.getElementById('lvTitle').textContent=lvNames.loop||p.description||p.projectNumber||'Level loop';
+        document.getElementById('lvEyebrow').textContent=lvNames.project||(p.projectNumber&&p.description?p.projectNumber:'Level loop');
+        document.getElementById('projectInfoSummary').textContent=detailsSummary();
+        if(!piInit&&levelRows.length){piInit=true;lvSetDetailsOpen(false);}
+        // Stadia colour in the header
+        let ts=0;levelRows.forEach(r=>{const ps=calculatePointStadia(r);if(ps!==null&&!r.isVoid)ts+=ps;});
+        const sc=getStadiaClass(ts);stadiaCheckBtn.classList.toggle('st-warn',sc==='warn');stadiaCheckBtn.classList.toggle('st-bad',sc==='danger');
+        document.getElementById('lvReadouts').classList.toggle('has-target',document.getElementById('fsTargetItem').style.display!=='none');
+        // Next action
+        const vr=levelRows.filter(r=>!r.isVoid);const last=[...vr].reverse().find(r=>r.type==='BM'||r.type==='TP_FS'||r.type==='CLOSING_FS');
+        const closed=last&&last.type==='CLOSING_FS'&&!activeSetupData;
+        const next=!vr.length?'addBM':activeSetupData?'addFS':closed?'':'startSetup';
+        ['addBMButton','startSetupButton','addIPButton','addFSButton'].forEach(id=>['','Mobile','Pinned'].forEach(s=>{const b=document.getElementById(id+s);if(b)b.classList.toggle('is-next',id===next+'Button');}));
+        // Current setup panel
+        const el=document.getElementById('lvSetupPanel');const u=p.units||'ft';
+        if(!vr.length){
+            el.className='lv-setup empty';
+            el.innerHTML=`<div class="sp-top"><span class="sp-state"><span class="sp-dot"></span><span class="ui-eyebrow">Ready</span></span></div><div class="sp-main"><span class="sp-pt">Start with a benchmark</span></div><div class="sp-hint">${ic('info')}<span>Tap <b>BM</b> to enter the starting benchmark name and elevation, then start a setup.</span></div>`;
+        }else if(activeSetupData){
+            const a=activeSetupData;const ips=(a.ips||[]).length;const setupNo=vr.filter(r=>r.type==='SETUP_BS').length;
+            const tgt=document.getElementById('fsTargetItem').style.display!=='none'?document.getElementById('summaryFSTarget').textContent:'';
+            el.className='lv-setup open';
+            el.innerHTML=`<div class="sp-top"><span class="sp-state"><span class="sp-dot"></span><span class="ui-eyebrow">Setup ${setupNo} · open</span></span><span class="ui-eyebrow">BS on ${escapeHTML(a.prevPointName||'')}</span></div>`+
+                `<div class="sp-main"><span class="sp-big"><small>HI</small>${formatNumber(a.hi)}</span></div>`+
+                `<div class="sp-facts"><span>BS <b>${formatNumber(a.bsReading)}</b></span>${a.bsDist!=null&&a.bsDist!==''?`<span>BS dist <b>${formatDist(a.bsDist)}</b> ${u}</span>`:''}<span>IPs <b>${ips}</b></span>${tgt?`<span>FS target <b>${tgt}</b> ${u}</span>`:''}</div>`+
+                `<div class="sp-hint">${ic('target')}<span>Shoot IPs as needed, then <b>FS</b> to a turning point or close on a benchmark.</span></div>`;
+        }else if(closed){
+            let acc=null;try{acc=calculateAccuracy();}catch(e){}
+            const best=acc&&acc.specs?acc.specs.find(s=>s.pass):null;
+            el.className='lv-setup closed';
+            el.innerHTML=`<div class="sp-top"><span class="sp-state"><span class="sp-dot"></span><span class="ui-eyebrow">Loop closed</span></span><span class="ui-eyebrow">on ${escapeHTML(last.pointName||'')}</span></div>`+
+                `<div class="sp-main"><span class="sp-big"><small>EL</small>${formatNumber(last.elevation)}</span></div>`+
+                `<div class="sp-facts">${acc&&!acc.error?`<span>Misclosure <b>${acc.misclosureUnits.toFixed(acc.unit==='m'?3:4)}</b> ${acc.unit==='m'?'m':'ft'}</span><span>${best?`Within <b>${best.name}</b>`:(acc.usedDistKm>0?'<b style="color:var(--ui-bad)">Exceeds Third Order</b>':'No distances')}</span>`:''}</div>`;
+            misclosureDisplay.classList.toggle('mc-fail',!!(acc&&!acc.error&&acc.usedDistKm>0&&!best));
+        }else{
+            el.className='lv-setup';
+            el.innerHTML=`<div class="sp-top"><span class="sp-state"><span class="sp-dot"></span><span class="ui-eyebrow">On point</span></span><span class="ui-eyebrow">${vr.filter(r=>r.type==='TP_FS'||r.type==='CLOSING_FS').length} setups done</span></div>`+
+                `<div class="sp-main"><span class="sp-pt">${escapeHTML(last?last.pointName:'')}</span><span class="sp-big"><small>EL</small>${last?formatNumber(last.elevation):''}</span></div>`+
+                `<div class="sp-hint">${ic('tripod')}<span>Move the level and tap <b>Setup</b> for the next backsight.</span></div>`;
+        }
+        if(!closed)misclosureDisplay.classList.remove('mc-fail');
+        setHeadH();
+    };
+    const _usb=updateSummaryBar;
+    updateSummaryBar=function(){_usb.apply(this,arguments);try{lvRefresh();}catch(e){console.error(e);}};
+    const _upd=updateProjectDetails;
+    updateProjectDetails=function(){_upd.apply(this,arguments);try{lvRefresh();}catch(e){}};
+    ['input','change'].forEach(ev=>document.getElementById('projectInfo').addEventListener(ev,()=>setTimeout(()=>{try{lvRefresh();}catch(e){}},0)));
+    renderCards._first=true;
+    try{lvRefresh();}catch(e){}
+})();
 </script>
 </body>
 </html>

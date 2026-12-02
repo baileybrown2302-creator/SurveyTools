@@ -52,10 +52,10 @@ def main():
         if name.endswith('.html'):
             patch(name, lambda t, p: re.sub(r'<head>', '<head>\n<script src="../demo_sim.js"></script>', t, count=1))
 
-    badge = '<span style="font-size:0.45em;vertical-align:middle;background:#7c3aed;color:#fff;padding:3px 8px;border-radius:6px;font-weight:900;letter-spacing:0.5px;">DEMO</span>'
+    badge = '<span class="beta-tag" style="background:#7c3aed;color:#fff;">DEMO</span>'
     patch('index.html', lambda t, p: edit(edit(edit(t,
         '<div class="ftd-only" id="officeLink"', '<div id="officeLink" hidden', p),
-        '<h1>Field Tools</h1>', f'<h1>Field Tools {badge}</h1>', p),
+        '<span class="home-name">Field Tools</span>', f'<span class="home-name">Field Tools</span>{badge}', p),
         '<div class="update-row">', '<div class="update-row" style="display:none">', p))
 
     # Sanity: nothing in the copy may still point at the real databases

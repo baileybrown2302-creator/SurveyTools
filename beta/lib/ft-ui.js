@@ -1,4 +1,4 @@
-/* Field Tools UI — shared look for every page (Beta redesign).
+/* Field Tools UI - shared look for every page (Beta redesign).
    Load as the first script in <head>:  <script src="lib/ft-ui.js"></script>
    - Themes: Auto (follows the phone) / Light / Dark, stored in localStorage 'ft_ui_theme'.
      Dark also sets data-theme="high-contrast" so each page's own dark rules keep working.
@@ -41,6 +41,7 @@
     if (want !== (root.getAttribute('data-theme') === 'high-contrast')) apply();
   }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
   if (mq.addEventListener) mq.addEventListener('change', apply); else if (mq.addListener) mq.addListener(apply);
+  window.addEventListener('storage', function (e) { if (e.key === KEY) apply(); });
 
   function setTheme(p) {
     try { localStorage.setItem(KEY, p); } catch (e) {}
@@ -49,7 +50,7 @@
   }
   function cycleTheme() { var o = ['auto', 'light', 'dark']; setTheme(o[(o.indexOf(getPref()) + 1) % 3]); }
 
-  /* ── Icons (24×24, 1.75 stroke, currentColor) ── */
+  /* -- Icons (24x24, 1.75 stroke, currentColor) -- */
   var P = {
     back: '<path d="M15 18l-6-6 6-6"/>',
     chevron: '<path d="M9 6l6 6-6 6"/>',
@@ -120,26 +121,27 @@
     return '<svg class="ft-ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">' + b + '</svg>';
   }
 
-  // Emoji → icon. Plain symbols (→ ✓ ✕ ▾ ⚠ …) are kept: they read fine as type.
+  // Emoji -> icon. Plain symbols (arrows, check marks, crosses) are kept: they read fine as type.
   var EMO = {
     '\u{1F4C1}': 'folder', '\u{1F4C2}': 'folderOpen', '\u{1F5C2}': 'layers', '\u{1F9ED}': 'compass', '\u{1F4F8}': 'camera',
     '\u{1F4F7}': 'camera', '\u{1F4E1}': 'tripod', '\u{1F50D}': 'search', '\u{1F9EA}': 'flask', '\u{1F52D}': 'level',
     '\u{1F4CB}': 'clipboard', '\u{1F4CD}': 'pin', '\u{1F4CC}': 'pin', '\u{1F4D0}': 'angle', '\u{1F3AF}': 'target',
-    '\u{1F4CF}': 'ruler', '\u{1F319}': 'moon', '☀': 'sun', '\u{1F5D1}': 'trash', '✏': 'edit', '⬇': 'download',
-    '⬆': 'upload', '\u{1F512}': 'lock', '✅': 'check', '\u{1F4C4}': 'file', '\u{1F4E6}': 'box', '\u{1F52C}': 'microscope',
+    '\u{1F4CF}': 'ruler', '\u{1F319}': 'moon', '\u2600': 'sun', '\u{1F5D1}': 'trash', '\u270F': 'edit', '\u2B07': 'download',
+    '\u2B06': 'upload', '\u{1F512}': 'lock', '\u2705': 'check', '\u{1F4C4}': 'file', '\u{1F4E6}': 'box', '\u{1F52C}': 'microscope',
     '\u{1FAA8}': 'rock', '\u{1F4BE}': 'save', '\u{1F5A8}': 'print', '\u{1F4DD}': 'note', '\u{1F4C5}': 'calendar', '\u{1F4F6}': 'signal',
-    '\u{1F5FA}': 'map', '\u{1F504}': 'refresh', '\u{1F6E3}': 'road', '\u{1F5BC}': 'image', '⚙': 'gear', '\u{1F4E4}': 'share',
-    '⏭': 'skip', '\u{1F501}': 'loop', '\u{1F464}': 'user', '\u{1FAA7}': 'sign', '\u{1F9F9}': 'sweep', '⚡': 'bolt',
-    '\u{1F4CA}': 'chart', '\u{1F389}': 'party', '\u{1F6AB}': 'ban', '⏳': 'hourglass', '\u{1F4F1}': 'phone',
-    '\u{1F4E5}': 'inbox', '\u{1F6F0}': 'satellite', '⚠️': 'warning'
+    '\u{1F5FA}': 'map', '\u{1F504}': 'refresh', '\u{1F6E3}': 'road', '\u{1F5BC}': 'image', '\u2699': 'gear', '\u{1F4E4}': 'share',
+    '\u23ED': 'skip', '\u{1F501}': 'loop', '\u{1F464}': 'user', '\u{1FAA7}': 'sign', '\u{1F9F9}': 'sweep', '\u26A1': 'bolt',
+    '\u{1F4CA}': 'chart', '\u{1F389}': 'party', '\u{1F6AB}': 'ban', '\u23F3': 'hourglass', '\u{1F4F1}': 'phone',
+    '\u{1F4E5}': 'inbox', '\u{1F6F0}': 'satellite', '\u26A0\uFE0F': 'warning',
+    '\u{1F3E0}': 'home', '\u{1F4B2}': 'clipboard', '\u{1F525}': 'road', '\u{1F4C8}': 'chart'
   };
   // Emoji-presentation characters (plus FE0F variants of text symbols).
-  var RE = /(?:[\u{1F300}-\u{1FAFF}]|[☀-➿⬀-⯿⏩-⏺]️|[✅⬆⬇⏭⏳⚡])️?/gu;
+  var RE = /(?:[\u{1F300}-\u{1FAFF}]|[\u2600-\u27BF\u2B00-\u2BFF\u23E9-\u23FA]\uFE0F|[\u2705\u2B06\u2B07\u23ED\u23F3\u26A1])\uFE0F?/gu;
   var SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, NOSCRIPT: 1, svg: 1, SVG: 1, CODE: 1, PRE: 1 };
   var PLAIN = { OPTION: 1, OPTGROUP: 1, TITLE: 1, SELECT: 1 };
 
   function lookup(e) {
-    var k = e.replace(/️$/, '');
+    var k = e.replace(/\uFE0F$/, '');
     return EMO[e] || EMO[k] || null;
   }
   function fixText(node) {
@@ -162,7 +164,7 @@
     var span = document.createElement('span');
     span.className = 'ft-emo-wrap';
     span.innerHTML = html;
-    // A text node that was only an emoji (an icon slot) → just the icon.
+    // A text node that was only an emoji (an icon slot) -> just the icon.
     if (span.childNodes.length === 1) p.replaceChild(span.firstChild, node);
     else {
       var frag = document.createDocumentFragment();
@@ -180,7 +182,7 @@
     while (c) { var nx = c.nextSibling; walk(c); c = nx; }
   }
 
-  /* ── Theme buttons ── */
+  /* -- Theme buttons -- */
   var LBL = { auto: 'Auto', light: 'Light', dark: 'Dark' };
   function isThemeBtn(el) { return el && el.matches && el.matches('#themeBtn, .theme-btn, #themeToggle, [data-ft-theme]'); }
   function renderThemeButtons() {
@@ -210,7 +212,7 @@
       for (var i = 0; i < list.length; i++) {
         var r = list[i];
         if (r.type === 'characterData') { fixText(r.target); continue; }
-        // A page rewrote a theme button's text (its old toggle code) → render ours again.
+        // A page rewrote a theme button's text (its old toggle code) -> render ours again.
         if (isThemeBtn(r.target)) {
           if (!r.target.querySelector('.ft-theme-lbl')) { r.target.removeAttribute('data-ft-rendered'); renderThemeButtons(); }
           continue;

@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="en" data-ftd-width="1000">
+<html lang="en" data-ftd="wide">
 <head>
 <script src="../desktop_frame.js"></script>
+<script src="lib/ft-ui.js"></script>
 <script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
@@ -16,219 +17,160 @@
     <title>Field Tools</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        :root {
-            --bg-primary: #f3f4f6; --bg-secondary: #ffffff; --bg-tertiary: #f9fafb;
-            --text-primary: #111827; --text-secondary: #374151; --text-muted: #9ca3af;
-            --border-primary: #e5e7eb; --border-secondary: #d1d5db;
-            --accent-blue: #3b82f6; --shadow: 0 1px 3px rgba(0,0,0,0.1);
-            --shadow-lg: 0 10px 25px rgba(0,0,0,0.12);
-        }
-        [data-theme="high-contrast"] {
-            --bg-primary: #000000; --bg-secondary: #0a0a0a; --bg-tertiary: #111111;
-            --text-primary: #ffffff; --text-secondary: #f0f0f0; --text-muted: #999999;
-            --border-primary: #333333; --border-secondary: #444444;
-            --accent-blue: #60a5fa; --shadow: 0 1px 3px rgba(0,0,0,0.5);
-            --shadow-lg: 0 10px 25px rgba(0,0,0,0.5);
-        }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
-            background: var(--bg-primary); color: var(--text-primary);
-            min-height: 100vh; -webkit-tap-highlight-color: transparent;
-            overflow-x: hidden;
-        }
-        /* ── Theme button ── */
-        .theme-btn {
-            position: fixed; top: 14px; right: 14px; z-index: 100;
-            background: var(--bg-secondary); border: 1.5px solid var(--border-secondary);
-            border-radius: 8px; padding: 6px 10px; font-size: 0.75em; font-weight: 700;
-            color: var(--text-secondary); cursor: pointer;
-        }
+        body { min-height: 100vh; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+        .hidden { display: none !important; }
 
-        /* ── Home view ── */
-        #homeView {
-            display: flex; flex-direction: column; align-items: center;
-            padding: 48px 20px 40px; min-height: 100vh;
-        }
-        .app-icon {
-            width: 90px; height: 90px; border-radius: 20px;
-            box-shadow: var(--shadow-lg); margin-bottom: 12px;
-        }
-        h1 { font-size: 1.9em; font-weight: 800; color: var(--text-primary); margin-bottom: 28px; }
-        .sections { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
-        /* ── Footer / changelog ── */
-        .home-footer { width: 100%; max-width: 420px; margin-top: 36px; }
-        .backup-row { width:100%; max-width:420px; display:flex; align-items:center; gap:10px; margin-top:10px; padding:10px 12px; border-radius:12px; border:1.5px solid var(--border-primary); background:var(--bg-secondary); box-sizing:border-box; }
-        .backup-row.due { border-color:#f59e0b; background:rgba(245,158,11,0.10); }
-        .backup-text { flex:1; min-width:0; display:flex; flex-direction:column; font-size:0.82em; line-height:1.35; color:var(--text-secondary); }
-        .backup-text b { color:var(--text-primary); font-size:1.05em; }
-        .backup-btn { flex-shrink:0; border:1.5px solid var(--accent-blue); background:var(--accent-blue); color:#fff; font-weight:700; font-size:0.85em; padding:9px 12px; border-radius:10px; cursor:pointer; }
-        .backup-row:not(.due) .backup-btn { background:transparent; color:var(--accent-blue); }
-        .update-row { display:flex; gap:8px; justify-content:center; align-items:center; margin:0 0 12px; flex-wrap:wrap; }
-        .update-btn { background:var(--bg-secondary); border:1.5px solid var(--border-secondary); color:var(--text-secondary); border-radius:9px; padding:7px 12px; font-weight:700; font-size:0.78em; cursor:pointer; font-family:inherit; }
-        .update-ver { font-size:0.7em; color:var(--text-muted); }
-        .update-banner { position:fixed; left:50%; bottom:calc(16px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:#2563eb; color:#fff; border:none; border-radius:12px; padding:12px 18px; font-weight:800; font-size:0.9em; box-shadow:0 6px 20px rgba(0,0,0,0.3); z-index:999; cursor:pointer; font-family:inherit; }
-        .footer-meta { font-size: 0.72em; color: var(--text-muted); text-align: center; margin-bottom: 10px; }
-        .changelog-toggle {
-            display: flex; align-items: center; justify-content: center; gap: 6px;
-            font-size: 0.72em; font-weight: 700; color: var(--text-muted);
-            background: none; border: none; cursor: pointer; width: 100%;
-            padding: 4px 0; text-decoration: underline; text-underline-offset: 3px;
-        }
-        .changelog {
-            display: none; margin-top: 12px;
-            background: var(--bg-secondary); border: 1.5px solid var(--border-primary);
-            border-radius: 12px; overflow: hidden;
-        }
+        /* ── App bar ── */
+        .home-bar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 10px;
+            padding: var(--ui-top-pad) 16px 10px; background: color-mix(in srgb, var(--ui-bg) 88%, transparent);
+            -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid transparent; transition: border-color .2s; }
+        .home-bar.scrolled { border-bottom-color: var(--ui-line); }
+        .home-logo { width: 34px; height: 34px; border-radius: 9px; flex: none; }
+        .home-name { font-size: 1.12em; font-weight: 800; letter-spacing: -0.01em; color: var(--ui-ink); }
+        .beta-tag { font: 800 0.6em/1 var(--ui-mono); letter-spacing: 0.08em; padding: 4px 6px; border-radius: 5px;
+            background: var(--ui-accent); color: var(--ui-on-accent); margin-left: 2px; }
+        .home-bar .spacer { flex: 1; }
+
+        /* ── Layout ── */
+        #homeView { padding: 6px 16px 40px; max-width: 560px; margin: 0 auto; }
+        .home-groups { display: flex; flex-direction: column; gap: 22px; margin-top: 14px; }
+        .tgroup h2 { margin: 0 4px 8px; }
+        .tlist { background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: 14px; overflow: hidden; }
+        .trow { display: flex; align-items: center; gap: 14px; padding: 13px 14px; text-decoration: none; color: inherit;
+            position: relative; min-height: 64px; cursor: pointer; transition: background-color .12s; }
+        .trow + .trow::before { content: ''; position: absolute; top: 0; left: 64px; right: 0; border-top: 1px solid var(--ui-line); }
+        .trow:active { background: var(--ui-surface-2); }
+        @media (hover: hover) { .trow:hover { background: var(--ui-surface-2); } }
+        .trow-ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; flex: none;
+            background: var(--ui-surface-2); border: 1px solid var(--ui-line); color: var(--ui-ink-2); }
+        .trow-ic .ft-ic { width: 21px; height: 21px; }
+        .trow.featured .trow-ic { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
+        .trow-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .trow-name { font-weight: 700; font-size: 0.97em; color: var(--ui-ink); }
+        .trow-desc { font-size: 0.78em; color: var(--ui-muted); line-height: 1.35; }
+        .trow-go { color: var(--ui-faint); flex: none; }
+        .trow-tag { font: 700 0.6em/1 var(--ui-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ui-muted);
+            border: 1px solid var(--ui-line-strong); border-radius: 4px; padding: 3px 5px; margin-left: 6px; vertical-align: 2px; }
+
+        /* ── Backup status ── */
+        .backup-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px; border-radius: 14px;
+            border: 1px solid var(--ui-line); background: var(--ui-surface); }
+        .backup-row .b-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ui-ok-fill); flex: none; box-shadow: 0 0 0 4px var(--ui-ok-soft); }
+        .backup-row.due { border-color: color-mix(in srgb, var(--ui-warn-fill) 55%, transparent); background: var(--ui-warn-soft); }
+        .backup-row.due .b-dot { background: var(--ui-warn-fill); box-shadow: 0 0 0 4px var(--ui-warn-soft); }
+        .backup-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 0.8em; line-height: 1.4; color: var(--ui-ink-2); }
+        .backup-text b { color: var(--ui-ink); font-size: 1.08em; }
+        .backup-text a { color: inherit; }
+        .backup-btn { flex: none; border: 1px solid var(--ui-line-strong); background: var(--ui-surface); color: var(--ui-ink);
+            font: 650 0.84em var(--ui-font); padding: 10px 13px; border-radius: 10px; cursor: pointer; min-height: 42px;
+            display: inline-flex; align-items: center; gap: 6px; }
+        .backup-row.due .backup-btn { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
+
+        /* ── Footer ── */
+        .home-footer { margin-top: 30px; border-top: 1px solid var(--ui-line); padding-top: 16px; }
+        .footer-meta { font-size: 0.72em; color: var(--ui-muted); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 12px; }
+        .update-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+        .update-btn { background: var(--ui-surface); border: 1px solid var(--ui-line-strong); color: var(--ui-ink); border-radius: 9px;
+            padding: 8px 12px; font: 650 0.8em var(--ui-font); cursor: pointer; min-height: 38px; }
+        .update-ver { font: 600 0.72em var(--ui-mono); color: var(--ui-muted); }
+        .footer-link { font-size: 0.74em; color: var(--ui-muted) !important; }
+        .update-banner { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+            background: var(--ui-accent); color: var(--ui-on-accent); border: none; border-radius: 12px; padding: 12px 18px;
+            font: 750 0.9em var(--ui-font); box-shadow: var(--ui-shadow-lg); z-index: 999; cursor: pointer; }
+        .changelog-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 6px;
+            font: 650 0.85em var(--ui-font); color: var(--ui-ink); background: var(--ui-surface); border: 1px solid var(--ui-line);
+            border-radius: 12px; cursor: pointer; padding: 13px 14px; }
+        .changelog-toggle .ft-ic { color: var(--ui-muted); transition: transform .2s; }
+        .changelog-toggle.open .ft-ic { transform: rotate(180deg); }
+        .changelog { display: none; margin-top: 8px; background: var(--ui-surface); border: 1px solid var(--ui-line); border-radius: 12px; overflow: hidden; }
         .changelog.open { display: block; }
-        .cl-entry { padding: 12px 16px; border-bottom: 1px solid var(--border-primary); }
+        .cl-entry { padding: 14px 16px; border-bottom: 1px solid var(--ui-line); }
         .cl-entry:last-child { border-bottom: none; }
-        .cl-date { font-size: 0.65em; font-weight: 800; text-transform: uppercase;
-            letter-spacing: 0.6px; color: var(--text-muted); margin-bottom: 4px; }
-        .cl-title { font-size: 0.85em; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
+        .cl-date { font: 700 0.66em var(--ui-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ui-accent-strong); margin-bottom: 4px; }
+        .cl-title { font-size: 0.88em; font-weight: 750; color: var(--ui-ink); margin-bottom: 6px; }
         .cl-items { list-style: none; padding: 0; margin: 0; }
-        .cl-items li { font-size: 0.78em; color: var(--text-secondary); padding: 2px 0; }
-        .cl-items li::before { content: '· '; color: var(--text-muted); }
-        .section-card {
-            display: flex; align-items: center; gap: 16px;
-            padding: 20px 20px; background: var(--bg-secondary);
-            border: 1.5px solid var(--border-primary); border-radius: 16px;
-            cursor: pointer; box-shadow: var(--shadow);
-            transition: border-color 0.15s, transform 0.1s;
-        }
-        .section-card:active { transform: scale(0.98); }
-        .section-card:hover { border-color: var(--accent-blue); }
-        .section-card.disabled {
-            opacity: 0.45; cursor: default; border-style: dashed;
-            background: var(--bg-tertiary); pointer-events: none;
-        }
-        .section-icon { font-size: 2.2em; flex-shrink: 0; }
-        .section-info { flex: 1; }
-        .section-name { font-size: 1.05em; font-weight: 800; color: var(--text-primary); }
-        .section-count { font-size: 0.78em; color: var(--text-muted); margin-top: 2px; }
-        .section-arrow { color: var(--text-muted); font-size: 1.4em; flex-shrink: 0; }
+        .cl-items li { font-size: 0.8em; color: var(--ui-ink-2); padding: 3px 0 3px 14px; position: relative; line-height: 1.45; }
+        .cl-items li::before { content: ''; position: absolute; left: 2px; top: 0.75em; width: 5px; height: 1px; background: var(--ui-muted); }
 
-        /* ── Tool list view ── */
-        #toolView {
-            display: none; flex-direction: column; min-height: 100vh;
-        }
-        .tool-nav {
-            background: var(--bg-secondary); border-bottom: 1.5px solid var(--border-primary);
-            padding: 12px 16px; display: flex; align-items: center; gap: 12px;
-            position: sticky; top: 0; z-index: 50; box-shadow: var(--shadow);
-        }
-        .back-btn {
-            color: var(--accent-blue); font-weight: 700; font-size: 0.9em;
-            background: none; border: none; cursor: pointer; padding: 4px 0;
-        }
-        .tool-nav-title { font-weight: 800; font-size: 1em; color: var(--text-primary); }
-        .tool-list { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-        .tool-card {
-            display: flex; align-items: center; gap: 16px;
-            padding: 18px 20px; background: var(--bg-secondary);
-            border: 1.5px solid var(--border-primary); border-radius: 14px;
-            cursor: pointer; text-decoration: none; color: inherit;
-            box-shadow: var(--shadow); transition: border-color 0.15s, transform 0.1s;
-        }
-        .tool-card:active { transform: scale(0.98); }
-        .tool-card:hover { border-color: var(--accent-blue); }
-        .tool-icon { font-size: 2em; flex-shrink: 0; }
+        /* ── Older section drill-in (kept for links that open it) ── */
+        #toolView { display: none; flex-direction: column; min-height: 100vh; }
+        .tool-nav { display: flex; align-items: center; padding-left: 16px; padding-right: 16px; position: sticky; top: 0; z-index: 50; }
+        .tool-list { padding: 16px; display: flex; flex-direction: column; gap: 10px; max-width: 560px; width: 100%; margin: 0 auto; }
+        .tool-card { display: flex; align-items: center; gap: 14px; padding: 14px; text-decoration: none; color: inherit; }
         .tool-info { flex: 1; min-width: 0; }
-        .tool-name { font-size: 1em; font-weight: 700; color: var(--text-primary); }
-        .tool-desc { font-size: 0.78em; color: var(--text-muted); margin-top: 2px; }
-        .tool-arrow { color: var(--text-muted); font-size: 1.3em; flex-shrink: 0; }
+        .tool-name { font-weight: 700; color: var(--ui-ink); }
+        .tool-desc { font-size: 0.78em; color: var(--ui-muted); margin-top: 2px; }
+        .tool-arrow { color: var(--ui-faint); font-size: 1.3em; }
+
+        /* ── Desktop ── */
+        html.ftd #homeView { max-width: 1120px; padding-top: 18px; }
+        html.ftd .home-bar { padding-left: max(24px, calc((100% - 1088px) / 2)); padding-right: max(24px, calc((100% - 1088px) / 2)); }
+        html.ftd .home-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 18px; align-items: start; }
+        html.ftd .tgroup.wide { grid-column: span 3; }
+        html.ftd .home-groups { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+        html.ftd .tgroup:not(.wide) { grid-column: span 2; }
+        html.ftd .tgroup.wide .tlist { display: grid; grid-template-columns: 1fr 1fr; }
+        html.ftd .tgroup.wide .trow:nth-child(2)::before { display: none; }
+        html.ftd .tgroup.wide .trow:nth-child(2n) { border-left: 1px solid var(--ui-line); }
+        html.ftd .home-footer { display: grid; grid-template-columns: 340px 1fr; gap: 24px; align-items: start; }
+        html.ftd .changelog-toggle { display: none; }
+        html.ftd .changelog { display: block; margin-top: 0; max-height: 520px; overflow-y: auto; }
     </style>
 <link rel="stylesheet" href="lib/desktop.css">
 <script src="lib/desktop.js"></script>
+<link rel="stylesheet" href="lib/ft-ui.css">
 </head>
 <body>
-    <button class="theme-btn" id="themeBtn">🌙 Dark</button>
+    <header class="home-bar" id="homeBar">
+        <img src="./icon.png" class="home-logo" alt="">
+        <span class="home-name">Field Tools</span>
+        <span class="spacer"></span>
+        <button class="theme-btn" id="themeBtn">Theme</button>
+    </header>
 
-    <!-- Home: section picker -->
+    <!-- Home -->
     <div id="homeView">
-        <img src="./icon.png" class="app-icon" alt="Field Tools">
-        <h1>Field Tools</h1>
-        <div class="sections">
-            <a href="project_manager.html" class="section-card" style="border-color:var(--accent-blue);background:var(--bg-secondary);text-decoration:none;color:inherit;">
-                <span class="section-icon">📁</span>
-                <div class="section-info">
-                    <div class="section-name">Project Manager</div>
-                    <div class="section-count">View, export &amp; import all project data</div>
-                </div>
-                <span class="section-arrow">›</span>
-            </a>
-            <a href="materials.html" class="section-card" style="text-decoration:none;color:inherit;">
-                <span class="section-icon">🗂️</span>
-                <div class="section-info">
-                    <div class="section-name">Material Reference</div>
-                    <div class="section-count">HMA, concrete, granular &amp; Proctor data by contract</div>
-                </div>
-                <span class="section-arrow">›</span>
-            </a>
-        </div>
         <div class="backup-row hidden" id="backupRow">
+            <span class="b-dot"></span>
             <div class="backup-text"><b id="backupTitle">Back up your data</b><span id="backupSub"></span></div>
-            <button class="backup-btn" id="backupBtn" onclick="backupNow()">⬆ Back up now</button>
+            <button class="backup-btn" id="backupBtn" onclick="backupNow()">Back up now</button>
         </div>
-        <div style="width:100%;max-width:420px;height:1px;background:var(--border-primary);margin:16px 0 4px;"></div>
-        <div class="sections">
-            <a href="stationing.html" class="section-card" style="text-decoration:none;color:inherit;">
-                <span class="section-icon">🧭</span>
-                <div class="section-info">
-                    <div class="section-name">Station / Offset</div>
-                    <div class="section-count">Live station &amp; offset from GPS · navigate to a station</div>
-                </div>
-                <span class="section-arrow">›</span>
-            </a>
-            <a href="alignment_photo.html" class="section-card" style="text-decoration:none;color:inherit;">
-                <span class="section-icon">📸</span>
-                <div class="section-info">
-                    <div class="section-name">Station Photos</div>
-                    <div class="section-count">Photos stamped with station, offset &amp; description</div>
-                </div>
-                <span class="section-arrow">›</span>
-            </a>
-        </div>
-        <div style="width:100%;max-width:420px;height:1px;background:var(--border-primary);margin:16px 0 4px;"></div>
-        <div class="sections">
-            <div class="section-card" onclick="openSection('survey')">
-                <span class="section-icon">📡</span>
-                <div class="section-info">
-                    <div class="section-name">Survey Tools</div>
-                    <div class="section-count">Leveling · Control Points · CSV Converter</div>
-                </div>
-                <span class="section-arrow">›</span>
-            </div>
-            <div class="section-card" onclick="openSection('inspection')">
-                <span class="section-icon">🔍</span>
-                <div class="section-info">
-                    <div class="section-name">Inspection Tools</div>
-                    <div class="section-count">Area &amp; Volume · HMA Tool · Bid Items</div>
-                </div>
-                <span class="section-arrow">›</span>
-            </div>
-            <div class="section-card" onclick="openSection('testing')">
-                <span class="section-icon">🧪</span>
-                <div class="section-info">
-                    <div class="section-name">Testing Tools</div>
-                    <div class="section-count">Thinlift Compaction (T335) · Soil Compaction (T103G)</div>
-                </div>
-                <span class="section-arrow">›</span>
-            </div>
-        </div>
+        <div class="home-groups" id="homeGroups"></div>
 
         <!-- Footer + changelog -->
         <div class="home-footer">
-            <div class="footer-meta">Last updated Nov 16, 2026</div>
+            <div>
+            <div class="footer-meta"><span>Last updated Dec 2, 2026</span></div>
             <div class="update-row">
                 <button class="update-btn" id="updBtn" onclick="checkForUpdates()">⟳ Check for updates</button>
                 <span class="update-ver" id="updVer"></span>
-                <a href="#" class="update-ver" style="color:var(--text-muted);" onclick="event.preventDefault();forceRefresh()">force refresh</a>
+                </div>
+            <div class="footer-meta">
+                <a href="#" class="footer-link" onclick="event.preventDefault();forceRefresh()">Force refresh</a>
             </div>
-            <div class="ftd-only" id="officeLink" style="text-align:center;margin:0 0 12px;"><a href="../index.html" style="font-size:0.8em;font-weight:700;color:var(--accent-blue);">🖥 Office version: set up projects on a computer</a></div>
-            <button class="changelog-toggle" onclick="toggleChangelog()">
-                <span id="clToggleLabel">▸ View Changelog</span>
+            <div class="ftd-only" id="officeLink" style="margin:0 0 12px;"><a href="../index.html" class="footer-link" style="font-weight:700;color:var(--ui-accent-strong)!important;font-size:0.82em;">Office version: set up projects on a computer</a></div>
+            </div>
+            <div>
+            <button class="changelog-toggle" id="clToggle" onclick="toggleChangelog()">
+                <span id="clToggleLabel">What’s new</span><span id="clChevron"></span>
             </button>
             <div class="changelog" id="changelog">
+
+                <div class="cl-entry">
+                    <div class="cl-date">Dec 2, 2026</div>
+                    <div class="cl-title">New look</div>
+                    <ul class="cl-items">
+                        <li>Every tool has a new, easier-to-read look: one orange colour for buttons you tap, numbers in an even-width font, and simple line icons instead of emoji</li>
+                        <li>Theme button (top right) now switches Auto / Light / Dark. Auto follows your phone's light or dark setting</li>
+                        <li>Home shows every tool on one screen, grouped by Projects, In the field, Survey, Inspection and Testing</li>
+                        <li>Leveling: the top bar shows point, HI or elevation, setups and total stadia (turns yellow or red when stadia gets large; tap it for the stadia check)</li>
+                        <li>Leveling: a panel shows the setup you're on, its HI and FS target, and what to do next. The button for the next step is orange</li>
+                        <li>Leveling: shots are listed as a compact level book grouped by setup. Tap a shot for details and Edit / Void, or swipe as before</li>
+                        <li>Leveling: Loop details fold into one line once you've started. Export, print, display and help are under the ••• button (on a computer they sit in a column on the right)</li>
+                        <li>Leveling: the back button on a loop now goes to the loop list</li>
+                    </ul>
+                </div>
+
 
                 <div class="cl-entry">
                     <div class="cl-date">Dec 2, 2026</div>
@@ -456,7 +398,7 @@
                         <li>HMA Tool — tonnage, yield check &amp; RICE density</li>
                     </ul>
                 </div>
-
+            </div>
             </div>
         </div>
     </div>
@@ -504,7 +446,7 @@
                 : `Next reminder in ${FT_BACKUP_DAYS - days} day${FT_BACKUP_DAYS - days !== 1 ? 's' : ''} · <a href="project_manager.html#restore" style="color:inherit;">Restore</a>`;
             row.classList.toggle('due', due); row.classList.remove('hidden');
         }
-        async function backupNow() {
+    async function backupNow() {
             const b = document.getElementById('backupBtn'); b.disabled = true; const t = b.textContent; b.textContent = 'Preparing…';
             try {
                 const pkg = await ftBackupEverything();
@@ -516,55 +458,56 @@
         renderBackupRow();
         document.addEventListener('visibilitychange', () => { if (!document.hidden) renderBackupRow(); });
 
-        // ── Section definitions ──
-        const sections = {
-            survey: {
-                title: 'Survey Tools',
-                tools: [
-                    { icon: '🔭', name: 'Differential Leveling', desc: 'Level loops, stadia, misclosure & accuracy', href: 'leveling_home.html' },
-                    { icon: '🗺️', name: 'Control Points', desc: 'Location control sheet — monument status tracking', href: 'controlpoints.html' },
-                    { icon: '🔄', name: 'CSV Converter', desc: 'LOIS LPN CSV → GRID & GNSS output files', href: 'csvconverter.html' },
-                ]
-            },
-            inspection: {
-                title: 'Inspection Tools',
-                tools: [
-                    { icon: '📐', name: 'Area & Volume', desc: 'Rectangle, triangle, trapezoid, trapezium, circle & spandrel', href: 'area.html' },
-                    { icon: '🛣️', name: 'HMA Tool', desc: 'Tonnage, yield check & RICE density', href: 'hma.html' },
-                    { icon: '📋', name: 'Bid Items', desc: 'Agreement Estimate — searchable bid items by breakout', href: 'bidestimate.html' },
-                ]
-            },
-            testing: {
-                title: 'Testing Tools',
-                tools: [
-                    { icon: '🔬', name: 'Thinlift Compaction', desc: 'Nuclear density — T335 random-location test', href: 'thinlift.html' },
-                    { icon: '🪨', name: 'Soil Compaction', desc: 'T103G — Nuclear gauge compaction report — NDOT 040-007', href: 'soilcompaction.html' },
-                ]
-            }
-        };
+        // ── Tools on the home screen ──
+        const I = n => FTUI.icon(n);
+        const groups = [
+            { title: 'Projects & data', wide: true, tools: [
+                { icon: 'folder', name: 'Project Manager', desc: 'View, export & import all project data', href: 'project_manager.html', featured: true },
+                { icon: 'layers', name: 'Material Reference', desc: 'HMA, concrete, granular & Proctor data by contract', href: 'materials.html' },
+            ]},
+            { title: 'In the field', wide: true, tools: [
+                { icon: 'compass', name: 'Station / Offset', desc: 'Live station & offset from GPS \u00b7 navigate to a station', href: 'stationing.html' },
+                { icon: 'camera', name: 'Station Photos', desc: 'Photos stamped with station, offset & description', href: 'alignment_photo.html' },
+            ]},
+            { key: 'survey', title: 'Survey', tools: [
+                { icon: 'level', name: 'Differential Leveling', desc: 'Level loops, stadia, misclosure & accuracy', href: 'leveling_home.html' },
+                { icon: 'target', name: 'Control Points', desc: 'Location control sheet \u2014 monument status tracking', href: 'controlpoints.html' },
+                { icon: 'refresh', name: 'CSV Converter', desc: 'LOIS LPN CSV \u2192 GRID & GNSS output files', href: 'csvconverter.html' },
+            ]},
+            { key: 'inspection', title: 'Inspection', tools: [
+                { icon: 'ruler', name: 'Area & Volume', desc: 'Rectangle, triangle, trapezoid, circle & spandrel', href: 'area.html' },
+                { icon: 'road', name: 'HMA Tool', desc: 'Tonnage, yield check & RICE density', href: 'hma.html' },
+                { icon: 'clipboard', name: 'Bid Items', desc: 'Agreement Estimate \u2014 bid items by breakout', href: 'bidestimate.html' },
+            ]},
+            { key: 'testing', title: 'Testing', tools: [
+                { icon: 'microscope', name: 'Thinlift Compaction', desc: 'Nuclear density \u2014 T335 random-location test', href: 'thinlift.html' },
+                { icon: 'rock', name: 'Soil Compaction', desc: 'T103G nuclear gauge report \u2014 NDOT 040-007', href: 'soilcompaction.html' },
+            ]},
+        ];
+        const toolRow = (t, cls) => `<a href="${t.href}" class="${cls || 'trow'}${t.featured ? ' featured' : ''}">
+                <span class="trow-ic">${I(t.icon)}</span>
+                <span class="trow-txt"><span class="trow-name">${t.name}${t.tag ? `<span class="trow-tag">${t.tag}</span>` : ''}</span><span class="trow-desc">${t.desc}</span></span>
+                <span class="trow-go">${I('chevron')}</span></a>`;
+        document.getElementById('homeGroups').innerHTML = groups.map(g => `<section class="tgroup${g.wide ? ' wide' : ''}">
+                <h2 class="ui-eyebrow">${g.title}</h2><div class="tlist">${g.tools.map(t => toolRow(t)).join('')}</div></section>`).join('');
+        document.getElementById('clChevron').innerHTML = I('down');
+        window.addEventListener('scroll', () => document.getElementById('homeBar').classList.toggle('scrolled', scrollY > 4), { passive: true });
+        // Older links may still open a section on its own
+        const sections = Object.fromEntries(groups.filter(g => g.key).map(g => [g.key, { title: g.title + ' Tools', tools: g.tools }]));
 
         function openSection(key) {
             const sec = sections[key];
             if (!sec) return;
             document.getElementById('toolViewTitle').textContent = sec.title;
-            document.getElementById('toolList').innerHTML = sec.tools.map(t => `
-                <a href="${t.href}" class="tool-card">
-                    <span class="tool-icon">${t.icon}</span>
-                    <div class="tool-info">
-                        <div class="tool-name">${t.name}</div>
-                        <div class="tool-desc">${t.desc}</div>
-                    </div>
-                    <span class="tool-arrow">›</span>
-                </a>
-            `).join('');
-            document.getElementById('homeView').style.display = 'none';
+            document.getElementById('toolList').innerHTML = `<div class="tlist">${sec.tools.map(t => toolRow(t)).join('')}</div>`;
+            document.getElementById('homeView').style.display = 'none'; document.getElementById('homeBar').style.display = 'none';
             document.getElementById('toolView').style.display = 'flex';
             window.scrollTo(0, 0);
         }
 
         function goBack() {
             document.getElementById('toolView').style.display = 'none';
-            document.getElementById('homeView').style.display = 'flex';
+            document.getElementById('homeView').style.display = ''; document.getElementById('homeBar').style.display = '';
             window.scrollTo(0, 0);
         }
 
@@ -572,7 +515,7 @@
             const cl = document.getElementById('changelog');
             const label = document.getElementById('clToggleLabel');
             const open = cl.classList.toggle('open');
-            label.textContent = open ? '▾ Hide Changelog' : '▸ View Changelog';
+            document.getElementById('clToggle').classList.toggle('open', open);
         }
     </script>
 <script>
@@ -617,7 +560,7 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController) { hadController = true; showVersion(); return; }
         if (document.getElementById('updBanner')) return;
-        const b = document.createElement('button'); b.id = 'updBanner'; b.className = 'update-banner'; b.textContent = '⟳ Update ready — tap to reload';
+        const b = document.createElement('button'); b.id = 'updBanner'; b.className = 'update-banner'; b.textContent = 'Update ready \u2014 tap to reload';
         b.onclick = () => location.reload(); document.body.appendChild(b);
     });
 }
