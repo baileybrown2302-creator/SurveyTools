@@ -240,11 +240,6 @@
             <div id="detailLevelLoops"><div class="data-empty">Loading…</div></div>
         </div>
 
-        <div class="section-card">
-            <div class="section-card-title">Stake Sessions</div>
-            <div id="detailStakeSessions"><div class="data-empty">Loading…</div></div>
-        </div>
-
         <div class="section-card" id="detailBidCard" style="display:none">
             <div class="section-card-title">Bid Items (AEB)</div>
             <div id="detailBidContracts"></div>
@@ -516,7 +511,6 @@ async function renderProjectList() {
 
         let chips = '';
         if (loopCount > 0) chips += `<span class="chip chip-blue">${loopCount} level loop${loopCount!==1?'s':''}</span>`;
-        if (sessCount > 0) chips += `<span class="chip chip-green">${sessCount} stake session${sessCount!==1?'s':''}${stakeCount>0?' \u00b7 '+stakeCount+' stake'+(stakeCount!==1?'s':''):''}</span>`;
         if (matCount > 0) chips += `<span class="chip chip-orange">${matCount} material${matCount!==1?'s':''}</span>`;
         if (!chips) chips = `<span class="chip">No data yet</span>`;
         if (p.archived) chips += `<span class="chip" style="background:var(--bg-tertiary);color:var(--text-muted);">Archived</span>`;
@@ -594,25 +588,6 @@ async function openDetailView(projectId) {
                 </div>
                 <div class="data-item-actions">
                     <a href="leveling_home.html" class="btn btn-primary btn-xs">Open Loop</a>
-                </div>
-            </div>`;
-        }).join('');
-    }
-
-    const sessEl = document.getElementById('detailStakeSessions');
-    if (stakeSessions.length === 0) {
-        sessEl.innerHTML = '<div class="data-empty">No stake sessions for this project.</div>';
-    } else {
-        sessEl.innerHTML = stakeSessions.map(s => {
-            const stakeCount = (s.stakes || []).length;
-            const meta = [s.date, s.operator, stakeCount ? stakeCount+' stake'+(stakeCount!==1?'s':'') : ''].filter(Boolean).join(' \u00b7 ');
-            return `<div class="data-item">
-                <div class="data-item-info">
-                    <div class="data-item-name">${escHtml(s.description || 'Untitled Session')}</div>
-                    <div class="data-item-meta">${escHtml(meta)}</div>
-                </div>
-                <div class="data-item-actions">
-                    <a href="beta/slope_stake_home.html" class="btn btn-secondary btn-xs" style="text-decoration:none;">Open in Beta</a>
                 </div>
             </div>`;
         }).join('');

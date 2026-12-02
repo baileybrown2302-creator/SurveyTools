@@ -187,6 +187,9 @@ html[data-ui] :is(.input, .select-input, .textarea-input, .search-input, textare
   border-color: var(--ui-accent) !important; box-shadow: 0 0 0 3px var(--ui-accent-soft) !important; outline: none;
 }
 html[data-ui] input[type="number"], html[data-ui] input[inputmode="decimal"] { font-variant-numeric: tabular-nums; }
+/* iOS Safari: native date inputs ignore width:100% and overflow their container */
+html[data-ui] input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 44px; }
+html[data-ui] input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 html[data-ui] ::placeholder { color: var(--ui-faint); opacity: 1; }
 html[data-ui] input[type="checkbox"], html[data-ui] input[type="radio"] { accent-color: var(--ui-accent); }
 
