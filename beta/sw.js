@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-beta-v27';
+const CACHE_NAME = 'survey-tool-beta-v28';
 const ASSETS = [
   './',
   './index.html',
@@ -26,6 +26,8 @@ const ASSETS = [
   './alignment_photo.html',
   './lib/alignments.js',
   './lib/desktop.css',
+  './lib/ft-ui.css',
+  './lib/ft-ui.js',
   './lib/desktop.js',
   './lib/betaseed.js',
   './lib/sample_alignment.xml',
