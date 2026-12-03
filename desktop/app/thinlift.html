@@ -785,7 +785,7 @@ function setTab(tab) {
 
 // ═══════════ STATIONING MODE ═══════════
 let _staType = 'station';
-function setStaType(type) {
+function setStaType(type, quiet) {
     _staType = type;
     ['station','equation','milemarker'].forEach(t => {
         document.getElementById('sta-fields-' + t).classList.toggle('hidden', t !== type);
@@ -794,7 +794,7 @@ function setStaType(type) {
         btns[1].classList.toggle('active', type === 'equation');
         btns[2].classList.toggle('active', type === 'milemarker');
     });
-    onSectionChange();
+    if (!quiet) onSectionChange();
 }
 
 // ═══════════ CORRELATION MODE ═══════════
@@ -1134,7 +1134,8 @@ function populateSetupFields() {
     set('f_lotSublot', r.lotSublot || '');
 
     _staType = r.stationType || 'station';
-    setStaType(_staType);
+    _isCorrelation = r.isCorrelation || false;
+    setStaType(_staType, true);   // quiet: the form still holds the previous test until the fields below are set
 
     if (_staType === 'milemarker') {
         set('f_beginMM', r.beginMM);

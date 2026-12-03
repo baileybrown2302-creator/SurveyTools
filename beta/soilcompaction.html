@@ -255,6 +255,10 @@
 
         <!-- ── INFO TAB ── -->
         <div id="tab-info" class="tab-view active">
+            <div id="carryNote" class="card hidden" style="display:flex;align-items:center;gap:10px;justify-content:space-between;font-size:0.82em;color:var(--text-secondary);">
+                <span id="carryNoteText"></span>
+                <button class="btn btn-secondary btn-small" id="startBlankBtn" style="flex-shrink:0;">Start blank</button>
+            </div>
             <!-- Test Header — shared fields only -->
             <div class="card">
                 <div class="card-title">Test Header — NDOT 040-007</div>
@@ -276,7 +280,7 @@
                 <div class="field-row">
                     <div class="field-group" style="margin-bottom:0;">
                         <label class="label">Nuclear Set No.</label>
-                        <input class="input input-sm" id="f_nuclearSetNo" type="text" placeholder="e.g. 12345A" autocomplete="off">
+                        <input class="input input-sm" id="f_nuclearSetNo" type="text" placeholder="e.g. 12345A" autocomplete="off" list="gaugeList"><datalist id="gaugeList"></datalist>
                     </div>
                     <div class="field-group" style="margin-bottom:0;">
                         <label class="label">Correlation Date</label>
@@ -285,7 +289,7 @@
                 </div>
                 <div class="field-group">
                     <label class="label">Tested By</label>
-                    <input class="input input-sm" id="f_testedBy" type="text" placeholder="Name" autocomplete="off">
+                    <input class="input input-sm" id="f_testedBy" type="text" placeholder="Name" autocomplete="off" list="testerList"><datalist id="testerList"></datalist>
                 </div>
             </div>
 
@@ -302,6 +306,7 @@
                         <input class="input input-sm" id="f_dailyMoistureCount" type="number" placeholder="e.g. 72" inputmode="numeric">
                     </div>
                 </div>
+                <div id="stdCountNote" class="hidden" style="font-size:0.78em;font-weight:600;margin-top:8px;"></div>
             </div>
 
             <!-- Proctor Reference -->
@@ -614,6 +619,7 @@
             currentRecord.projectId = urlProjectId;
             const proj = await ftGet('projects', urlProjectId).catch(() => null);
             if (proj) currentRecord.contractNumber = ftContractOf(proj);
+            carryFromLast(currentRecord);
             showEditor();
             return;
         }
@@ -736,6 +742,9 @@
         setTab('info');
         populateFields();
         fillProjectPicker().then(loadProctorPicker);   // proctor list uses project titles
+        renderCarryNote();
+        renderStdCountNote();
+        fillNameLists();
     }
     function setTab(name) {
         ['info','readings','results'].forEach(t => {
@@ -850,7 +859,93 @@
         currentRecord = emptyRecord();
         const pf = document.getElementById('projectFilter').value;
         if (pf) setRecordProject(pf);
+        carryFromLast(currentRecord);
         showEditor();
+    }
+
+    // ─── Start from the last test ─────────────────────────────────────────
+    // Gauge, tester, Proctor and offsets usually stay the same; station and readings change.
+    const CARRY_FIELDS = ['projectId','contractNumber','nuclearSetNo','correlationDate','testedBy',
+        'linkedContractId','linkedMaterialId','linkedMaterialLabel','proctorTestNo','maxDryDensity','optimumMoisture',
+        'corrMaxDryDensity','corrOptimumMoisture','useCorr','minPctCompaction','moistureOffset','wetDensityOffset'];
+    const CARRY_RUN_FIELDS = ['materialType','equipment','embankmentDepth','probeDepth'];
+    let _carriedFrom = null;
+    function lastRecord(projectId) {
+        const byNewest = allRecords.slice().sort((a,b) => (b.modified||b.created||'').localeCompare(a.modified||a.created||''));
+        return projectId ? byNewest.find(r => r.projectId === projectId) : byNewest[0];
+    }
+    function carryFromLast(rec) {
+        _carriedFrom = null;
+        const last = lastRecord(rec.projectId);
+        if (!last) return;
+        ensureRuns(last);
+        CARRY_FIELDS.forEach(k => { if (last[k] !== undefined && last[k] !== null && last[k] !== '') rec[k] = last[k]; });
+        const lr = last.runs[last.runs.length - 1] || {};
+        CARRY_RUN_FIELDS.forEach(k => { if (lr[k] !== undefined && lr[k] !== null && lr[k] !== '') rec.runs[0][k] = lr[k]; });
+        fillStdCounts(rec);
+        _carriedFrom = last;
+    }
+    // Standard counts are taken once a day per gauge: reuse them from another test with the same gauge and date
+    function stdCountsFor(rec) {
+        const g = (rec.nuclearSetNo || '').trim();
+        if (!g || !rec.date) return null;
+        return allRecords.filter(r => r.id !== rec.id && (r.nuclearSetNo || '').trim() === g && r.date === rec.date
+                                      && (r.dailyDensityCount != null || r.dailyMoistureCount != null))
+                         .sort((a,b) => (b.modified||'').localeCompare(a.modified||''))[0] || null;
+    }
+    function fillStdCounts(rec) {
+        if (rec.dailyDensityCount != null || rec.dailyMoistureCount != null) return false;
+        const src = stdCountsFor(rec);
+        if (!src) return false;
+        rec.dailyDensityCount = src.dailyDensityCount; rec.dailyMoistureCount = src.dailyMoistureCount;
+        return true;
+    }
+    function renderStdCountNote() {
+        const el = document.getElementById('stdCountNote');
+        if (!el || !currentRecord) return;
+        const r = currentRecord, g = (r.nuclearSetNo || '').trim();
+        const blank = r.dailyDensityCount == null && r.dailyMoistureCount == null;
+        const src = stdCountsFor(r);
+        let msg = '', warn = false;
+        if (blank && r.date === new Date().toISOString().slice(0,10)) { msg = '\u26a0 Enter today\u2019s standard counts' + (g ? ' for gauge ' + g : ''); warn = true; }
+        else if (!blank && src && src.dailyDensityCount === r.dailyDensityCount && src.dailyMoistureCount === r.dailyMoistureCount)
+            msg = 'Same counts as your other test' + (g ? ' with gauge ' + g : '') + ' on this date';
+        el.textContent = msg;
+        el.style.color = warn ? 'var(--warn-text)' : 'var(--text-muted)';
+        el.classList.toggle('hidden', !msg);
+    }
+    function onGaugeOrDateChange() {
+        if (!currentRecord) return;
+        readFields();
+        if (fillStdCounts(currentRecord)) { setNum('f_dailyDensityCount', currentRecord.dailyDensityCount); setNum('f_dailyMoistureCount', currentRecord.dailyMoistureCount); }
+        renderStdCountNote();
+    }
+    function renderCarryNote() {
+        const el = document.getElementById('carryNote');
+        if (!el) return;
+        const last = _carriedFrom;
+        if (!last || !currentRecord || allRecords.some(r => r.id === currentRecord.id)) { el.classList.add('hidden'); return; }
+        const lr = (last.runs || [])[0] || {};
+        const what = [last.date, lr.materialType, lr.station ? 'Sta ' + lr.station : ''].filter(Boolean).join(' \u00b7 ');
+        document.getElementById('carryNoteText').textContent = `Filled in from your last test (${what}).`;
+        el.classList.remove('hidden');
+    }
+    function startBlank() {
+        const pf = document.getElementById('projectFilter').value;
+        currentRecord = emptyRecord();
+        if (pf) setRecordProject(pf);
+        _carriedFrom = null;
+        showEditor();
+    }
+    function fillNameLists() {
+        const uniq = k => [...new Set(allRecords.map(r => (r[k] || '').trim()).filter(Boolean))];
+        const gauges = uniq('nuclearSetNo');
+        allMaterials.forEach(c => (c.materials || []).forEach(m => (m.gran_correlations || []).forEach(x => {
+            const g = (x.gaugeNo || '').trim(); if (g && !gauges.includes(g)) gauges.push(g);
+        })));
+        const opts = a => a.map(v => `<option value="${escHtml(v)}">`).join('');
+        document.getElementById('gaugeList').innerHTML = opts(gauges);
+        document.getElementById('testerList').innerHTML = opts(uniq('testedBy'));
     }
     // Attach the test to a Project Manager project and fill its contract number
     let allProjects = [];
@@ -875,6 +970,7 @@
         if (!rec) return;
         ensureRuns(rec);
         currentRecord = rec;
+        _carriedFrom = null;
         showEditor();
     }
     function deleteRecord() {
@@ -1403,6 +1499,21 @@
 
         // List
         document.getElementById('newTestBtn').addEventListener('click', newRecord);
+        document.getElementById('startBlankBtn').addEventListener('click', startBlank);
+        ['f_nuclearSetNo','f_date'].forEach(id => document.getElementById(id).addEventListener('change', onGaugeOrDateChange));
+        ['f_dailyDensityCount','f_dailyMoistureCount'].forEach(id => document.getElementById(id).addEventListener('input', () => { readFields(); renderStdCountNote(); }));
+
+        // Readings: Enter / Next goes to the next box (iPhone number pads use the arrows above the keyboard)
+        const readingInputs = () => [...document.querySelectorAll('#tab-readings input')].filter(el => el.offsetParent !== null);
+        document.querySelectorAll('#tab-readings input').forEach(el => {
+            el.setAttribute('enterkeyhint', 'next');
+            el.addEventListener('keydown', e => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                const list = readingInputs(), i = list.indexOf(el);
+                if (i >= 0 && i < list.length - 1) list[i + 1].focus(); else el.blur();
+            });
+        });
         document.getElementById('f_project').addEventListener('change', e => { setRecordProject(e.target.value); scheduleAutoSave(); });
         document.getElementById('projectFilter').addEventListener('change', renderRecordList);
 

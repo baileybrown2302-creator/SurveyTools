@@ -291,6 +291,10 @@
 
     <!-- ─── TAB: SETUP ─── -->
     <div id="tab-setup" class="tab-view active">
+        <div id="carryNote" class="info-note hidden" style="margin:12px 16px 0;display:flex;align-items:center;gap:10px;justify-content:space-between;">
+            <span id="carryNoteText"></span>
+            <button class="btn btn-secondary" style="width:auto;padding:6px 12px;font-size:0.9em;flex-shrink:0;" onclick="startBlank()">Start blank</button>
+        </div>
 
         <!-- Test Header -->
         <div class="card">
@@ -330,11 +334,11 @@
             <div class="two-col">
                 <div class="field-group">
                     <label class="label">Gauge Set No.</label>
-                    <input class="input" type="text" id="f_gaugeSetNumber" placeholder="">
+                    <input class="input" type="text" id="f_gaugeSetNumber" placeholder="" list="gaugeList" autocomplete="off"><datalist id="gaugeList"></datalist>
                 </div>
                 <div class="field-group">
                     <label class="label">Tested By</label>
-                    <input class="input" type="text" id="f_testedBy" placeholder="">
+                    <input class="input" type="text" id="f_testedBy" placeholder="" list="testerList" autocomplete="off"><datalist id="testerList"></datalist>
                 </div>
             </div>
             <div class="field-group" style="margin-bottom:0;">
@@ -784,7 +788,7 @@ function setTab(tab) {
 
 // ═══════════ STATIONING MODE ═══════════
 let _staType = 'station';
-function setStaType(type) {
+function setStaType(type, quiet) {
     _staType = type;
     ['station','equation','milemarker'].forEach(t => {
         document.getElementById('sta-fields-' + t).classList.toggle('hidden', t !== type);
@@ -793,7 +797,7 @@ function setStaType(type) {
         btns[1].classList.toggle('active', type === 'equation');
         btns[2].classList.toggle('active', type === 'milemarker');
     });
-    onSectionChange();
+    if (!quiet) onSectionChange();
 }
 
 // ═══════════ CORRELATION MODE ═══════════
@@ -1133,7 +1137,8 @@ function populateSetupFields() {
     set('f_lotSublot', r.lotSublot || '');
 
     _staType = r.stationType || 'station';
-    setStaType(_staType);
+    _isCorrelation = r.isCorrelation || false;
+    setStaType(_staType, true);   // quiet: the form still holds the previous test until the fields below are set
 
     if (_staType === 'milemarker') {
         set('f_beginMM', r.beginMM);
@@ -1348,9 +1353,9 @@ function buildTestCardHTML(t, i) {
     const readingRows = t.readings.map((v, ri) => `
         <div class="readings-grid">
             <div class="rdg-num">${ri+1}</div>
-            <input class="reading-input" type="number" inputmode="decimal" step="0.1"
+            <input class="reading-input" type="number" inputmode="decimal" step="0.1" enterkeyhint="next"
                 id="rdg_${i}_${ri}" value="${v != null ? v : ''}" placeholder="0.0"
-                oninput="updateReading(${i},${ri})">
+                oninput="updateReading(${i},${ri})" onkeydown="readingKey(event,${i},${ri})">
         </div>`).join('');
 
     // Joint reading rows
@@ -1435,8 +1440,28 @@ function buildTestCardHTML(t, i) {
                     <div id="out-jbadge-${i}">${jBadge}</div>
                 </div>
             </div>
+            ${i < r.tests.length - 1
+                ? `<button class="btn btn-secondary" onclick="nextLocation(${i})">Next: Test ${i+2} ›</button>`
+                : `<button class="btn btn-secondary" onclick="setTab('results')">See Results ›</button>`}
         </div>
     </div>`;
+}
+
+// Close this location, open the next one and put the cursor in its first reading
+function nextLocation(i) {
+    const cur = document.getElementById('test-card-' + i), nxt = document.getElementById('test-card-' + (i + 1));
+    if (!nxt) { setTab('results'); return; }
+    if (cur) cur.classList.remove('open');
+    nxt.classList.add('open');
+    nxt.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const first = document.getElementById(`rdg_${i+1}_0`);
+    if (first) first.focus({ preventScroll: true });
+}
+function readingKey(e, i, ri) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const next = document.getElementById(`rdg_${i}_${ri+1}`);
+    if (next) next.focus(); else nextLocation(i);
 }
 
 function toggleTestCard(i) {
@@ -1821,6 +1846,7 @@ function openRecord(id) {
     const rec = allRecords.find(r => r.id === id);
     if (!rec) return;
     currentRecord = JSON.parse(JSON.stringify(rec));
+    _carriedFrom = null;
     showEditor();
 }
 
@@ -1834,7 +1860,52 @@ function newRecord() {
             currentRecord.contractNumber = ftContractOf(proj);
         }
     }
+    carryFromLast(currentRecord);
     showEditor();
+}
+
+// ═══════════ START FROM THE LAST TEST ═══════════
+// The paving, gauge and mix usually stay the same all day; only the section and readings change.
+const CARRY_FIELDS = ['projectId','contractNumber','materialType','liftLane','depth','gaugeSetNumber','testedBy',
+    'stationType','equationBack','equationAhead','width','correctionFactor',
+    'thresholdSingleMin','thresholdSingleMax','thresholdJoint','thresholdSectionMin','thresholdSectionMax',
+    'linkedContractId','linkedMixDesignId','linkedMixLabel'];
+let _carriedFrom = null;
+function lastRecord(projectId) {
+    const byNewest = allRecords.slice().sort((a,b) => (b.modified||b.created||'').localeCompare(a.modified||a.created||''));
+    return projectId ? byNewest.find(r => r.projectId === projectId) : byNewest[0];
+}
+function carryFromLast(rec) {
+    _carriedFrom = null;
+    const last = lastRecord(rec.projectId);
+    if (!last) return;
+    CARRY_FIELDS.forEach(k => { if (last[k] !== undefined && last[k] !== null && last[k] !== '') rec[k] = JSON.parse(JSON.stringify(last[k])); });
+    // RICE comes from the day's RICE test: only carry it within the same day
+    if (last.date === rec.date && last.ricePcf != null) rec.ricePcf = last.ricePcf;
+    _carriedFrom = last;
+}
+function renderCarryNote() {
+    const el = document.getElementById('carryNote');
+    if (!el) return;
+    const last = _carriedFrom;
+    if (!last || !currentRecord || allRecords.some(r => r.id === currentRecord.id)) { el.classList.add('hidden'); return; }
+    const what = [last.date, last.materialType || last.contractNumber, last.lotSublot ? 'Lot ' + last.lotSublot : ''].filter(Boolean).join(' · ');
+    const rice = last.date === currentRecord.date ? '' : ' Enter today\u2019s RICE.';
+    document.getElementById('carryNoteText').textContent = `Filled in from your last test (${what}).${rice}`;
+    el.classList.remove('hidden');
+}
+function startBlank() {
+    const keep = currentRecord ? { projectId: currentRecord.projectId, contractNumber: currentRecord.contractNumber } : {};
+    currentRecord = Object.assign(emptyRecord(), _selectedProjectId ? keep : {});
+    _carriedFrom = null;
+    showEditor();
+}
+function fillNameLists() {
+    const uniq = k => [...new Set(allRecords.map(r => (r[k] || '').trim()).filter(Boolean))];
+    const opts = a => a.map(v => `<option value="${escHtml(v)}">`).join('');
+    const g = document.getElementById('gaugeList'), t = document.getElementById('testerList');
+    if (g) g.innerHTML = opts(uniq('gaugeSetNumber'));
+    if (t) t.innerHTML = opts(uniq('testedBy'));
 }
 
 // Attach the test to a Project Manager project and fill its contract number
@@ -1865,6 +1936,8 @@ function showEditor() {
     renderTestCards();
     setTab('setup');
     updateSubtitle();
+    renderCarryNote();
+    fillNameLists();
     window.scrollTo(0,0);
 }
 
@@ -1937,6 +2010,7 @@ function exportRecord() {
         if (proj) {
             currentRecord.contractNumber = ftContractOf(proj);
         }
+        carryFromLast(currentRecord);
         showEditor();
     }
 })();
