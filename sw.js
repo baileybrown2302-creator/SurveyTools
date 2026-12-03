@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-v73';
+const CACHE_NAME = 'survey-tool-v74';
 const ASSETS = [
   './',
   './index.html',
@@ -42,12 +42,17 @@ const ASSETS = [
   './lib/pdfjs/pdf.min.js',
   './lib/pdfjs/pdf.worker.min.js'
 ];
+// The How-To Manual (PDF, ~3 MB) lives in its own cache that survives app updates, so a new version
+// doesn't download it again and a slow download can't hold up an update. Refreshed whenever it is opened online.
+const MANUAL_URL = new URL('./manual/Field_Tools_Manual.pdf', self.location).href;
+const MANUAL_CACHE = 'ft-manual';
 
 // Install: cache all assets
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => cache.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))  // skip the browser's HTTP cache so a new version never saves old files
+      .then(() => caches.open(MANUAL_CACHE).then(c => c.match(MANUAL_URL).then(hit => hit || c.add(MANUAL_URL))).catch(() => {}))
       .then(() => self.skipWaiting())
   );
 });
@@ -69,7 +74,7 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return; // map tiles etc. go straight to the network
   if (req.method !== 'GET') return;
   event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await caches.open(url.href.split(/[?#]/)[0] === MANUAL_URL ? MANUAL_CACHE : CACHE_NAME);
     const net = fetch(req, { cache: 'no-cache' }).then(res => { if (res.ok) cache.put(req, res.clone()); return res; });
     const cached = await cache.match(req, { ignoreSearch: true });
     if (!cached) return net.catch(() => caches.match(req, { ignoreSearch: true }));

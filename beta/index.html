@@ -65,6 +65,18 @@
             display: inline-flex; align-items: center; gap: 6px; }
         .backup-row.due .backup-btn { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
 
+        /* ── How-To Manual card ── */
+        .manual-card { display: flex; align-items: center; gap: 12px; margin-top: 22px; padding: 12px 14px; border: 1px solid var(--ui-line);
+            border-radius: 12px; background: var(--ui-surface); }
+        .manual-card .trow-ic { flex: none; }
+        .manual-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 0.8em; line-height: 1.35; color: var(--ui-muted); }
+        .manual-txt b { color: var(--ui-ink); font-size: 1.12em; }
+        .manual-btns { flex: none; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+        .manual-btns button { border: 1px solid var(--ui-line-strong); background: var(--ui-surface); color: var(--ui-ink); border-radius: 9px;
+            font: 650 0.8em var(--ui-font); padding: 8px 12px; min-height: 38px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+        .manual-btns button.primary { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
+        .manual-btns button svg { width: 15px; height: 15px; }
+
         /* ── Footer ── */
         .home-footer { margin-top: 30px; border-top: 1px solid var(--ui-line); padding-top: 16px; }
         .footer-meta { font-size: 0.72em; color: var(--ui-muted); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin-bottom: 12px; }
@@ -135,11 +147,19 @@
             <button class="backup-btn" id="backupBtn" onclick="backupNow()">Back up now</button>
         </div>
         <div class="home-groups" id="homeGroups"></div>
+        <div class="manual-card" id="manualCard">
+            <span class="trow-ic" id="manualIc"></span>
+            <div class="manual-txt"><b>How-To Manual</b><span>Step-by-step guide to every tool (PDF, 32 pages)</span></div>
+            <div class="manual-btns">
+                <button class="primary" onclick="openManual()">Open</button>
+                <button id="manualSaveBtn" onclick="saveManual()">Save</button>
+            </div>
+        </div>
 
         <!-- Footer + changelog -->
         <div class="home-footer">
             <div>
-            <div class="footer-meta"><span>Last updated Dec 2, 2026</span></div>
+            <div class="footer-meta"><span>Last updated Dec 3, 2026</span></div>
             <div class="update-row">
                 <button class="update-btn" id="updBtn" onclick="checkForUpdates()">⟳ Check for updates</button>
                 <span class="update-ver" id="updVer"></span>
@@ -159,6 +179,7 @@
                     <div class="cl-date">Dec 3, 2026</div>
                     <div class="cl-title">Testing tools (beta)</div>
                     <ul class="cl-items">
+                        <li>New How-To Manual on the home screen, below the tools: Open reads it, Save puts the PDF in Files (or shares it). Once the app has updated it works with no signal too</li>
                         <li>Soil Compaction and Thinlift Compaction: a new test starts filled in from your last test on that project (gauge, tested by, Proctor or mix design, offsets, material, width and so on). Station and readings start empty. Tap Start blank if you want an empty form</li>
                         <li>Thinlift: RICE is only carried over from a test on the same day. On a new day it is left empty for that day's RICE</li>
                         <li>Soil Compaction: standard counts are carried over from your other tests that day with the same gauge. If today's counts are missing you'll see a reminder</li>
@@ -522,6 +543,25 @@
         document.getElementById('homeGroups').innerHTML = groups.map(g => `<section class="tgroup${g.wide ? ' wide' : ''}">
                 <h2 class="ui-eyebrow">${g.title}</h2><div class="tlist">${g.tools.map(t => toolRow(t)).join('')}</div></section>`).join('');
         document.getElementById('clChevron').innerHTML = I('down');
+        document.getElementById('manualIc').innerHTML = I('file');
+        document.getElementById('manualSaveBtn').innerHTML = I('download') + 'Save';
+
+        // ── How-To Manual (one copy at the app root, shared by main, beta, demo and the Office version) ──
+        const MANUAL_URL = new URL('manual/Field_Tools_Manual.pdf', location.origin + location.pathname.replace(/\/(beta|demo\/app|desktop\/app)\/[^\/]*$/, '/')).href;
+        function openManual() {
+            // A new window opens over the home-screen app on iPhone (Done comes back) and in a new tab on a computer
+            if (!window.open(MANUAL_URL, '_blank')) location.href = MANUAL_URL;
+        }
+        async function saveManual() {
+            const b = document.getElementById('manualSaveBtn'), html = b.innerHTML; b.disabled = true; b.textContent = 'Preparing\u2026';
+            try {
+                const res = await fetch(MANUAL_URL);
+                if (!res.ok) throw new Error('could not download it (' + res.status + ')');
+                // Share sheet on phones (Save to Files, Books, Mail, AirDrop), a download on computers
+                await ftSaveTextFile(await res.blob(), 'Field_Tools_Manual.pdf', 'application/pdf');
+            } catch (e) { alert('Manual: ' + (e.message || e) + '. Connect to the internet once and try again.'); }
+            b.disabled = false; b.innerHTML = html;
+        }
         window.addEventListener('scroll', () => document.getElementById('homeBar').classList.toggle('scrolled', scrollY > 4), { passive: true });
         // Older links may still open a section on its own
         const sections = Object.fromEntries(groups.filter(g => g.key).map(g => [g.key, { title: g.title + ' Tools', tools: g.tools }]));
