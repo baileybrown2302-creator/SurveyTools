@@ -1,0 +1,55 @@
+<!DOCTYPE html><html><head>
+<!-- Chapter 9, PDF pages 28-29 (footer numbers 27-28). Rebuild with:
+     python3 tools/manual_pages.py manual/pages/ch9_testing.html 28 --><meta charset="utf-8"><link rel="stylesheet" href="manual.css"></head><body>
+
+<div class="page">
+<div class="chap">CHAPTER 9</div>
+<h1>Testing Tools</h1>
+<div class="lead">Nuclear-gauge compaction reports with the calculations and pass/fail done for you. Both save automatically, tie to a project and print to PDF.</div>
+<h2>Thinlift Compaction (T335)</h2>
+<div class="row"><div class="txt">
+<h3>Setup tab</h3>
+<ol>
+<li>Home → <span class="b">Thinlift Compaction</span> → <span class="b">New Test</span>. (The project box on the list filters saved tests.)</li>
+<li><b>Test header:</b> pick the <b>Project</b> — it fills the contract number and lets the GPS pin button use the project's alignments. Then date, material type, lift/lane/direction, depth, lot/sublot, gauge set no., tested by, remarks.</li>
+<li><b>Stationing:</b> <i>Station</i> (begin/end; end may be less than begin for down-station), <i>Equation</i> (adds equation back/ahead), or <i>Mile Marker</i>. Stations are checked and tidied when you leave the box (<code>STA 10+5</code> → <code>10+05</code>); the GPS pin button fills begin/end station from GPS. Then the paving <b>width</b>.</li>
+<li><b>Reference values:</b> the day's <b>RICE density</b> (pcf) and the gauge <b>correction factor</b>.</li>
+<li><b>Thresholds</b> (defaults): single location 90–97%, joint minimum 90%, test-section average 92–96%. Change them if your spec differs.</li>
+<li>Optional: <span class="b">Link Mix Design</span> from Material Reference to fill in the material type. Enter the RICE from the actual day's test.</li>
+</ol>
+</div><div class="fig"><img src="img/thinlift_setup.jpg">New Thinlift test — Setup</div></div>
+<h3>Tests tab</h3>
+<ol>
+<li>Choose <span class="b">Standard (5 locations)</span> or <span class="b">Correlation (7 locations)</span>.</li>
+<li>Pick a random block (1–35) or leave it on <i>Auto (random)</i>, then <span class="b">Generate Locations</span>. The section is split into 5 segments and each location's station and offset are calculated from the block table.</li>
+<li>Enter the <b>4 gauge readings</b> per location. Expand <b>Joint</b> to add joint readings (left/right).</li>
+</ol>
+<p>Sections under 1,000 sq yd are flagged as a <b>small test section</b>: 1 random location with a 90% minimum.</p>
+<p><b>The test list</b> shows each test's result: <span class="pass">✓ PASS 93.4%</span> (section average), <span class="fail">✗ FAIL avg 91.2% · 1 loc</span> (how many locations failed), or <b>3 of 5 entered</b> while readings are still missing.</p>
+<div class="foot"><span>Field Tools — How-To Manual</span><span>27</span></div>
+</div>
+
+<div class="page" style="padding-top:0.62in">
+<h3 style="margin-top:0">Results tab</h3>
+<p>Each location: average density × correction factor ÷ RICE = % compaction (a joint uses its lowest reading). Pass/fail is shown for single locations, joints and the test-section average. <span class="b">Save</span>, <span class="b">Export JSON</span> (saves a file — share sheet on a phone), <span class="b">Print / PDF</span> (on iPhone this makes a PDF and opens the share sheet — Print, Save to Files, Mail).</p>
+
+<h2 style="margin-top:12pt">Soil Compaction (T103G)</h2>
+<div class="row"><div class="txt">
+<p>Replaces NDOT form 040-007 (nuclear gauge compaction report). One report holds up to <b>3 tests</b> for the same day and gauge.</p>
+<ol>
+<li>Home → <span class="b">Soil Compaction</span> → <span class="b">New Test</span>.</li>
+<li><b>Info tab:</b> pick the <b>Project</b> (fills the contract number and enables the GPS pin button), then date, nuclear set no., correlation date, tested by, and the <b>daily standard counts</b> (density and moisture).</li>
+<li><b>Proctor Reference (T108):</b> <span class="b">Link Material</span> from Material Reference (granular) or type the max dry density and optimum moisture (plus corrected values if any). Enter gauge correlation offsets (moisture MCF, wet density) — the keyboard has a minus key for negative offsets.</li>
+<li><b>Test Run:</b> type the test code — a number at the end sets the minimum % compaction (e.g., <code>60-SB-90</code> → 90%). Add station (the GPS pin button fills station <i>and</i> distance to CL from GPS using the project's alignments), distance to CL, embankment depth, material, compaction equipment and probe depth.</li>
+</ol>
+</div><div class="fig"><img src="img/soil_info.jpg">New soil test — Info tab</div></div>
+<ol start="5" style="counter-reset:s 4">
+<li><b>Readings tab:</b> enter two density readings (count and wet density) and two moisture readings.</li>
+<li><b>More tests:</b> tap <span class="b">＋ Add Test 2</span> (then Test 3) above the Test Run box, and enter its test run and readings. <b>Test 1 / 2 / 3</b> switch between them; <span class="b">✕ Remove</span> deletes the one shown.</li>
+</ol>
+<div class="note"><b class="k">6% RULE</b>If the two counts differ by more than 6% (difference ÷ average), the app says so and opens two more reading rows — rotate the gauge 10–20° and take 2 additional readings.</div>
+<p><b>Results tab:</b> for each test, dry density for each reading pair, average dry density, % compaction, and <b>✓ ACCEPTED</b> or <b>✗ REJECTED</b> against the minimum. If you change the Proctor values after linking a material, a banner offers <span class="b">Add to Material Log</span> to record the new values on that material (or <span class="b">Dismiss</span>). <span class="b">Export JSON</span> saves a file (share sheet on a phone); Print works like Thinlift — a PDF with the share sheet on iPhone.</p>
+<p><b>The test list</b> shows each report's material, station and distance to CL, how many tests it holds, and its result.</p>
+<div class="foot"><span>Field Tools — How-To Manual</span><span>28</span></div>
+</div>
+</body></html>

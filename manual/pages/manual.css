@@ -1,0 +1,27 @@
+/* Look of the How-To Manual pages (Inter / Inter Display, Letter). Shared by every file in manual/pages/. */
+@page{size:Letter;margin:0}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,sans-serif;color:#141b26;font-size:10.6pt;line-height:1.5;font-feature-settings:"cv11"}
+.page{width:8.5in;height:11in;position:relative;padding:0.70in 0.69in 0 0.69in;page-break-after:always;overflow:hidden}
+.foot{position:absolute;left:0.69in;right:0.69in;top:10.66in;font-size:7.6pt;display:flex;justify-content:space-between;color:#141b26}
+.chap{color:#2563eb;font-weight:800;letter-spacing:.18em;font-size:9pt;margin:0 0 2pt}
+h1{font-family:"Inter Display",Inter;font-weight:800;color:#13294b;font-size:24.5pt;margin:0 0 4pt;letter-spacing:-.01em;line-height:1.1}
+.lead{color:#3b4656;font-size:11.4pt;margin:0 0 14pt;line-height:1.55}
+h2{font-family:"Inter Display",Inter;font-weight:700;color:#13294b;font-size:14pt;margin:14pt 0 10pt;padding-bottom:5pt;border-bottom:1px solid #dbe2ea}
+h3{font-weight:700;color:#13294b;font-size:11pt;margin:10pt 0 4pt}
+p{margin:0 0 7pt}
+.row{display:flex;gap:0.3in;align-items:flex-start}
+.txt{flex:1}
+.fig{width:2.05in;flex:none;text-align:center;font-size:8.6pt;color:#4b5563;margin-top:4pt}
+.fig img{width:100%;border:1px solid #cfd6df;border-radius:8pt;display:block;margin-bottom:5pt}
+ol{list-style:none;padding:0;margin:0 0 8pt;counter-reset:s}
+ol li{counter-increment:s;position:relative;padding-left:24pt;margin-bottom:6pt}
+ol li:before{content:counter(s);position:absolute;left:0;top:1pt;width:15pt;height:15pt;border-radius:50%;background:#2563eb;color:#fff;font-weight:700;font-size:8pt;display:flex;align-items:center;justify-content:center}
+ul{margin:0 0 8pt;padding-left:14pt}
+ul li{margin-bottom:3pt}
+.b{display:inline-block;background:#e9f0fb;border:1px solid #c9d8ee;border-radius:3pt;padding:0 4pt;font-weight:700;color:#13294b;line-height:1.3}
+code{font-family:"DejaVu Sans Mono",monospace;font-size:8.6pt;background:#f1f3f6;padding:0 2pt;border-radius:2pt}
+.note{background:#eef4fc;border-left:3.5pt solid #2563eb;border-radius:3pt;padding:7pt 12pt;font-size:9.6pt;margin:8pt 0 10pt}
+.note b.k{font-family:"DejaVu Sans Mono",monospace;font-size:8pt;letter-spacing:.08em;margin-right:6pt}
+.pass{color:#15803d;font-weight:800}.fail{color:#b91c1c;font-weight:800}
+.new{display:inline-block;font-size:6.8pt;font-weight:800;letter-spacing:.08em;color:#fff;background:#ea7a17;border-radius:3pt;padding:0 3pt;vertical-align:1pt;margin-right:3pt}
