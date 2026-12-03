@@ -119,6 +119,10 @@
         .pf-badge{display:inline-block;padding:4px 10px;border-radius:20px;font-size:0.78em;font-weight:800;letter-spacing:0.4px;}
         .pf-pass{background:var(--pass-bg);color:var(--pass-text);border:1.5px solid var(--pass-border);}
         .pf-fail{background:var(--fail-bg);color:var(--fail-text);border:1.5px solid var(--fail-border);}
+        .record-badge{display:inline-block;font-size:0.65em;font-weight:800;text-transform:uppercase;padding:2px 7px;border-radius:5px;margin-left:6px;vertical-align:middle;}
+        .badge-pass{background:var(--pass-bg);color:var(--pass-text);border:1px solid var(--pass-border);}
+        .badge-fail{background:var(--fail-bg);color:var(--fail-text);border:1px solid var(--fail-border);}
+        .badge-incomplete{background:var(--bg-tertiary);color:var(--text-muted);border:1px solid var(--border-secondary);}
         .pf-na{background:var(--bg-tertiary);color:var(--text-muted);border:1.5px solid var(--border-primary);}
         /* Error / info */
         .error-msg{background:var(--fail-bg);border:1.5px solid var(--fail-border);color:var(--fail-text);border-radius:9px;padding:10px 13px;font-size:0.85em;font-weight:600;margin-bottom:12px;}
@@ -1593,6 +1597,42 @@ function recalcJoint(i) {
     if (jBadgeEl) jBadgeEl.innerHTML  = jBadge;
 }
 
+// ═══════════ PASS / FAIL SUMMARY ═══════════
+// Works from the readings alone, so the test list can show a result without opening the test.
+function t335Pct(rdgs, cf, rice, useMin) {
+    const v = (rdgs || []).filter(x => x != null && !isNaN(x));
+    if (!v.length || !rice) return null;
+    const d = useMin ? Math.min(...v) : v.reduce((a,b) => a+b, 0) / v.length;
+    return d * cf / rice * 100;
+}
+function t335Summary(r) {
+    const cf = r.correctionFactor ?? 1.0, rice = r.ricePcf;
+    const tests = r.tests || [];
+    const pcts   = tests.map(t => t335Pct(t.readings, cf, rice, false));
+    const joints = tests.map(t => t335Pct(t.jointReadings, cf, rice, true));
+    const area = computeArea(r);
+    const isSmall = area != null && area < 1000;
+    const done = pcts.filter(p => p != null);
+    const jDone = joints.filter(p => p != null);
+    const meanPct  = done.length ? done.reduce((s,p) => s+p, 0) / done.length : null;
+    const minPct   = done.length ? Math.min(...done) : null;
+    const maxPct   = done.length ? Math.max(...done) : null;
+    const minJoint = jDone.length ? Math.min(...jDone) : null;
+    const sMin = isSmall ? 90 : (r.thresholdSingleMin ?? 90), sMax = isSmall ? Infinity : (r.thresholdSingleMax ?? 97);
+    const jMin = isSmall ? 90 : (r.thresholdJoint ?? 90);
+    const locPass = pcts.map(p => p == null ? null : (p >= sMin && p <= sMax));
+    const singlePass  = locPass.every(p => p !== false);
+    const jointPass   = joints.every(p => p == null || p >= jMin);
+    const sectionPass = isSmall ? true : (meanPct != null && meanPct >= (r.thresholdSectionMin ?? 92) && meanPct <= (r.thresholdSectionMax ?? 96));
+    const allDataEntered = tests.length > 0 && done.length === tests.length;
+    const overallPass = singlePass && jointPass && sectionPass;
+    return { isSmall, area, pcts, joints, locPass, meanPct, minPct, maxPct, minJoint,
+             singlePass, jointPass, sectionPass, overallPass, allDataEntered,
+             entered: done.length, total: tests.length,
+             failedLocations: locPass.filter(p => p === false).length,
+             status: !allDataEntered ? 'incomplete' : overallPass ? 'pass' : 'fail' };
+}
+
 // ═══════════ RESULTS ═══════════
 function refreshResults() {
     if (!currentRecord) return;
@@ -1600,32 +1640,10 @@ function refreshResults() {
     currentRecord.tests.forEach((_, i) => { recalcTest(i); recalcJoint(i); });
 
     const r = currentRecord;
-    const area = computeArea(r);
-    const isSmall = area != null && area < 1000;
+    const S = t335Summary(r);
+    const { area, isSmall, meanPct, minPct, maxPct, minJoint, singlePass, jointPass, sectionPass, overallPass, allDataEntered } = S;
     const areaStr = area != null ? area.toLocaleString(undefined,{maximumFractionDigits:0}) + ' sq yd' : '—';
-
     const completed = r.tests.filter(t => t.pctCompaction != null);
-    const meanPct   = completed.length ? completed.reduce((s,t) => s+t.pctCompaction, 0) / completed.length : null;
-    const minPct    = completed.length ? Math.min(...completed.map(t => t.pctCompaction)) : null;
-    const maxPct    = completed.length ? Math.max(...completed.map(t => t.pctCompaction)) : null;
-    const jDone     = r.tests.filter(t => t.jointMinPct != null);
-    const minJoint  = jDone.length ? Math.min(...jDone.map(t => t.jointMinPct)) : null;
-
-    let singlePass, jointPass, sectionPass;
-
-    if (isSmall) {
-        const t0 = r.tests[0];
-        singlePass  = t0.pctCompaction == null || t0.pctCompaction >= 90;
-        jointPass   = t0.jointMinPct   == null || t0.jointMinPct   >= 90;
-        sectionPass = true;
-    } else {
-        singlePass  = r.tests.every(t => t.pctCompaction == null || (t.pctCompaction >= r.thresholdSingleMin && t.pctCompaction <= r.thresholdSingleMax));
-        jointPass   = r.tests.every(t => t.jointMinPct   == null || t.jointMinPct   >= r.thresholdJoint);
-        sectionPass = meanPct != null && meanPct >= r.thresholdSectionMin && meanPct <= r.thresholdSectionMax;
-    }
-
-    const overallPass = singlePass && jointPass && sectionPass;
-    const allDataEntered = completed.length === r.tests.length;
 
     // ─── Criteria rows ───
     let criteriaRows;
@@ -1770,11 +1788,16 @@ function renderRecordList() {
         } else if (rec.beginStation != null && rec.endStation != null) {
             range = `${fmtSta(rec.beginStation)} – ${fmtSta(rec.endStation)}`;
         }
-        const small = (() => { const a = computeArea(rec); return a!=null && a<1000; })();
-        const tag = small ? ' · <em>Small</em>' : rec.isCorrelation ? ' · <em>Correlation</em>' : '';
+        const S = t335Summary(rec);
+        const tag = S.isSmall ? ' · <em>Small</em>' : rec.isCorrelation ? ' · <em>Correlation</em>' : '';
+        const lot = rec.lotSublot ? ' · Lot ' + rec.lotSublot : '';
+        let badge;
+        if (S.status === 'pass')      badge = `<span class="record-badge badge-pass">✓ PASS ${S.meanPct.toFixed(1)}%</span>`;
+        else if (S.status === 'fail') badge = `<span class="record-badge badge-fail">✗ FAIL${S.isSmall ? ' ' + S.meanPct.toFixed(1) + '%' : ' avg ' + S.meanPct.toFixed(1) + '%'}${S.failedLocations ? ' · ' + S.failedLocations + ' loc' : ''}</span>`;
+        else badge = `<span class="record-badge badge-incomplete">${S.entered} of ${S.total} entered</span>`;
         return `<div class="record-card" onclick="openRecord('${escHtml(rec.id)}')">
-            <div class="record-title">${escHtml(title)}</div>
-            <div class="record-meta">${escHtml(date)}${range ? ' · '+escHtml(range) : ''}${tag}</div>
+            <div class="record-title">${escHtml(title)}${badge}</div>
+            <div class="record-meta">${escHtml(date)}${range ? ' · '+escHtml(range) : ''}${escHtml(lot)}${tag}</div>
         </div>`;
     }).join('');
 }
@@ -1886,18 +1909,8 @@ function exportRecord() {
     const label = (currentRecord.contractNumber || 'compaction').replace(/[^a-z0-9]/gi, '_');
     const date  = (currentRecord.date || new Date().toISOString().slice(0,10)).replace(/-/g,'');
     const filename = `thinlift_T335_${label}_${date}.json`;
-    if (navigator.share) {
-        navigator.share({ title: 'T335 Export', text }).catch(() => fallbackDownload(text, filename));
-    } else {
-        fallbackDownload(text, filename);
-    }
-}
-
-function fallbackDownload(text, filename) {
-    const a = document.createElement('a');
-    a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(text);
-    a.download = filename;
-    a.click();
+    // Share sheet on phones (a download link does nothing in the installed iPhone app), download on computers
+    ftSaveTextFile(text, filename, 'application/json').catch(e => { console.error('[export]', e); alert('Export failed'); });
 }
 
 // ═══════════ INIT ═══════════

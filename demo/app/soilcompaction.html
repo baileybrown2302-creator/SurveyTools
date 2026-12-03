@@ -376,11 +376,11 @@
                 <div class="field-row">
                     <div class="field-group" style="margin-bottom:0;">
                         <label class="label">Moisture Offset (MCF)</label>
-                        <input class="input input-sm" id="f_moistureOffset" type="number" step="0.01" placeholder="e.g. 0.00" inputmode="decimal">
+                        <input class="input input-sm" id="f_moistureOffset" type="number" step="0.01" placeholder="e.g. -0.50">
                     </div>
                     <div class="field-group" style="margin-bottom:0;">
                         <label class="label">Wet Density Offset</label>
-                        <input class="input input-sm" id="f_wetDensityOffset" type="number" step="0.01" placeholder="e.g. 0.00" inputmode="decimal">
+                        <input class="input input-sm" id="f_wetDensityOffset" type="number" step="0.01" placeholder="e.g. -1.20">
                     </div>
                 </div>
 
@@ -756,9 +756,13 @@
         if (sorted.length === 0) { list.innerHTML = ''; empty.classList.remove('hidden'); return; }
         empty.classList.add('hidden');
         list.innerHTML = sorted.map(rec => {
-            const title = rec.materialType || rec.station || 'Soil Test';
+            const runs  = (rec.runs && rec.runs.length) ? rec.runs : [rec];   // older tests kept these on the record
+            const first = runs[0] || {};
+            const title = first.materialType || first.testCode || 'Soil Test';
             const date  = rec.date || (rec.created||'').slice(0,10);
-            const sta   = rec.station ? ' · ' + rec.station : '';
+            const stas  = [...new Set(runs.map(r => (r && r.station) || '').filter(Boolean))];
+            const sta   = (stas.length ? ' · Sta ' + stas.join(', ') : '') + (first.distToCL ? ' · ' + first.distToCL : '')
+                        + (runs.length > 1 ? ' · ' + runs.length + ' tests' : '');
             // Quick calc for badge
             const cr = quickCalcForBadge(rec);
             let badge = '';
@@ -1223,15 +1227,10 @@
         if (!currentRecord) return;
         readFields();
         const json  = JSON.stringify(currentRecord, null, 2);
-        const fname = `soiltest_${(currentRecord.station||currentRecord.date||'export').replace(/[^a-z0-9]/gi,'_')}_${new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)}.json`;
-        if (navigator.share && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
-            navigator.share({ title: fname, text: json }).catch(() => dlJson(json, fname));
-        } else { dlJson(json, fname); }
-    }
-    function dlJson(text, fname) {
-        const a = document.createElement('a');
-        a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(text);
-        a.download = fname; a.click();
+        const sta   = (currentRecord.runs && currentRecord.runs[0] && currentRecord.runs[0].station) || currentRecord.date || 'export';
+        const fname = `soiltest_${String(sta).replace(/[^a-z0-9]/gi,'_')}_${new Date().toISOString().replace(/[:.]/g,'-').slice(0,19)}.json`;
+        // Share sheet on phones (a download link does nothing in the installed iPhone app), download on computers
+        ftSaveTextFile(json, fname, 'application/json').catch(e => { console.error('[export]', e); showToast('Export failed'); });
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────
