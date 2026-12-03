@@ -82,8 +82,12 @@
         .tree-item-row span{font-size:0.78em;color:var(--text-primary);}
         .tree-item-meta{color:var(--text-muted)!important;font-size:0.72em!important;}
         .tree-empty{padding:8px 14px;font-size:0.8em;color:var(--text-muted);}
+        .tree-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:none;padding:4px 0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+        .tree-chev{display:inline-block;width:7px;height:7px;border-right:2px solid var(--text-muted);border-bottom:2px solid var(--text-muted);transform:rotate(45deg);margin:0 3px 3px 1px;flex-shrink:0;transition:transform 0.15s;}
+        .collapsed > .tree-cat-hdr .tree-chev,.collapsed > .tree-project-hdr .tree-chev{transform:rotate(-45deg);margin:0 3px 0 0;}
+        .tree-cat.collapsed > .tree-cat-items,.tree-project.collapsed > .tree-proj-children{display:none;}
         input[type="checkbox"].tree-cb{width:15px;height:15px;accent-color:var(--accent-blue);flex-shrink:0;cursor:pointer;}
-        .tree-actions{display:flex;gap:8px;margin-bottom:8px;}
+        .tree-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;}
         /* Done */
         .done-card{text-align:center;padding:32px 16px;background:var(--bg-secondary);border:1.5px solid var(--border-primary);border-radius:14px;margin-bottom:12px;}
         .done-icon{font-size:2.5em;margin-bottom:10px;}
@@ -124,6 +128,8 @@
         <div class="tree-actions">
             <button class="btn btn-secondary btn-xs" onclick="treeSelectAll('sendTreeWrap',true)">Select All</button>
             <button class="btn btn-secondary btn-xs" onclick="treeSelectAll('sendTreeWrap',false)">Deselect All</button>
+            <button class="btn btn-secondary btn-xs" onclick="treeExpandAll('sendTreeWrap',true)">Expand All</button>
+            <button class="btn btn-secondary btn-xs" onclick="treeExpandAll('sendTreeWrap',false)">Collapse All</button>
         </div>
         <div class="tree-wrap" id="sendTreeWrap"><div class="tree-empty">Loading projects…</div></div>
         <div class="msg-area" id="sendStep1Msg"></div>
@@ -235,6 +241,8 @@
         <div class="tree-actions">
             <button class="btn btn-secondary btn-xs" onclick="treeSelectAll('recvTreeWrap',true)">Select All</button>
             <button class="btn btn-secondary btn-xs" onclick="treeSelectAll('recvTreeWrap',false)">Deselect All</button>
+            <button class="btn btn-secondary btn-xs" onclick="treeExpandAll('recvTreeWrap',true)">Expand All</button>
+            <button class="btn btn-secondary btn-xs" onclick="treeExpandAll('recvTreeWrap',false)">Collapse All</button>
         </div>
         <div class="tree-wrap" id="recvTreeWrap"></div>
         <div class="msg-area" id="recvStep3Msg"></div>
@@ -296,6 +304,20 @@ function setMode(mode) {
 
 // ---- Selection Tree ----
 
+// Tap a project or category name to open / close it (the checkbox still selects)
+function treeToggle(btn) {
+    const box = btn.closest('.tree-cat') || btn.closest('.tree-project');
+    const open = box.classList.toggle('collapsed') === false;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function treeExpandAll(scopeId, open) {
+    document.getElementById(scopeId).querySelectorAll('.tree-cat').forEach(el => {
+        el.classList.toggle('collapsed', !open);
+        const b = el.querySelector('.tree-cat-hdr .tree-toggle');
+        if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+}
+
 function matLabel(m) {
     const name = m.hma_id || m.conc_id || m.gran_name || m.other_name || '';
     return m.category && name ? m.category + ': ' + name : m.category || name || 'Material';
@@ -303,10 +325,10 @@ function matLabel(m) {
 
 function buildCatHtml(projId, catId, label, items, labelFn, idFn, sfx) {
     if (!items || items.length === 0) return '';
-    let h = `<div class="tree-cat"><label class="tree-cat-hdr">
+    let h = `<div class="tree-cat collapsed"><div class="tree-cat-hdr">
         <input type="checkbox" class="tree-cb tree-cat-cb" checked data-pid="${projId}" data-cat="${catId}" onchange="updateCatCB_${sfx}(this)">
-        <span>${label} <span class="tree-count">(${items.length})</span></span>
-    </label><div class="tree-cat-items">`;
+        <button type="button" class="tree-toggle" aria-expanded="false" onclick="treeToggle(this)"><span class="tree-chev"></span><span>${label} <span class="tree-count">(${items.length})</span></span></button>
+    </div><div class="tree-cat-items">`;
     items.forEach((item, i) => {
         const id = idFn ? idFn(item, i) : item.id;
         const lbl = labelFn(item, i);
@@ -324,10 +346,10 @@ function buildProjectTreeHtml(proj, manifest, sfx) {
     const m = manifest;
     const mats = m.materials ? (m.materials.materials || []) : [];
     let html = `<div class="tree-project" data-pid="${projId}">
-        <label class="tree-project-hdr">
+        <div class="tree-project-hdr">
             <input type="checkbox" class="tree-cb tree-proj-cb" checked data-pid="${projId}" onchange="updateProjCB_${sfx}(this)">
-            <span>${escHtml(ftProjectTitle(proj))}</span>
-        </label>
+            <button type="button" class="tree-toggle" aria-expanded="true" onclick="treeToggle(this)"><span class="tree-chev"></span><span>${escHtml(ftProjectTitle(proj))}</span></button>
+        </div>
         <div class="tree-proj-children">`;
     html += buildCatHtml(projId, 'levelLoops', 'Leveling Loops', m.levelLoops, l => l.name || l.id, null, sfx);
     html += buildCatHtml(projId, 'controlPoints', 'Control Points', m.controlPoints, cp => cp.name || cp.id, null, sfx);
