@@ -42,8 +42,8 @@ def test_project_manager_export_tree_collapses(new_page):
     pg = new_page()
     open_beta_with_sample(pg)
     pg.goto(pg.base + 'beta/project_manager.html')
-    pg.wait_for_function("typeof buildSelectionTree === 'function'")
-    pg.evaluate("ftGetAllProjects().then(ps => buildSelectionTree(ps))")
+    pg.wait_for_function("typeof openBackupExport === 'function'")
+    pg.evaluate("openBackupExport()")
     proj = _sample_project(pg, 'selTreeWrap')
     assert proj.locator('.tree-cat').count() == proj.locator('.tree-cat.collapsed').count() > 3
     bid = proj.locator('.tree-cat:has(.tree-cat-cb[data-cat="bidContracts"])')
