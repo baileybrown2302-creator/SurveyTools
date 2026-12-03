@@ -20,3 +20,39 @@ def test_export_csv(new_page):
     assert by['CP 103']['Status'] == '' and by['CP 103']['Status Date'] == ''
     assert by['CP 102']['Status'] and by['CP 102']['Status Note'] == 'Cap bent, "needs" reset'
     assert by['CP 104']['Status']
+
+
+def _load_csv(pg, tmp_path, text):
+    f = tmp_path / 'points.csv'; f.write_text(text)
+    open_beta_with_sample(pg)
+    pg.goto(pg.base + 'beta/controlpoints.html'); pg.wait_for_timeout(1000)
+    pg.evaluate("openProject('beta_test')"); pg.wait_for_timeout(600)
+    pg.evaluate("openImportModal()")
+    pg.set_input_files('#fileInput', str(f)); pg.wait_for_timeout(600)
+
+
+def test_import_csv_without_header(new_page, tmp_path):
+    """TBC / collector export: no header, Name, N, E, Elev, Code."""
+    pg = new_page()
+    _load_csv(pg, tmp_path, 'CP500,14012345.678,523456.789,4567.12,CP REBAR\nCP501,14012400.1,523500.2,4570.5,CHK\n')
+    assert not pg.is_checked('#csvHasHeader')
+    pg.check('#csvImportElev')
+    pg.evaluate('parseCsv()'); pg.wait_for_timeout(300)
+    pts = pg.evaluate('_parsedPoints')
+    assert [p['name'] for p in pts] == ['CP500', 'CP501']
+    assert pts[0]['northing'] == 14012345.678 and pts[0]['easting'] == 523456.789
+    assert pts[0]['elevation'] == 4567.12 and pts[0]['note'] == 'CP REBAR'
+
+
+def test_import_csv_choose_columns(new_page, tmp_path):
+    """Header matched by name, then the user re-maps columns (E,N swapped file)."""
+    pg = new_page()
+    _load_csv(pg, tmp_path, 'Point,Description,Easting,Northing\nCP9,TOP PIN,523000.5,14010000.25\n')
+    assert pg.is_checked('#csvHasHeader')
+    m = pg.evaluate('_csvColMap')
+    assert (m['NAME'], m['NOTE'], m['EASTING'], m['NORTHING'], m['ELEVATION']) == (0, 1, 2, 3, -1)
+    # user swaps: says column 3 is Northing → Easting column is freed, then set to column 4
+    pg.select_option('#csvmap_NORTHING', '2'); pg.select_option('#csvmap_EASTING', '3')
+    pg.evaluate('parseCsv()'); pg.wait_for_timeout(300)
+    p = pg.evaluate('_parsedPoints')[0]
+    assert p['name'] == 'CP9' and p['northing'] == 523000.5 and p['easting'] == 14010000.25 and p['note'] == 'TOP PIN'

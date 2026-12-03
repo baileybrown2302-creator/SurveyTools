@@ -201,6 +201,15 @@
     .import-toggles label{display:flex;align-items:center;gap:6px;font-size:0.88em;font-weight:600;color:var(--text-secondary);cursor:pointer;}
     .import-toggles input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent-blue);}
     .lpn-checkbox-list{display:flex;flex-wrap:wrap;gap:8px;max-height:120px;overflow-y:auto;padding:4px 0;}
+    .csv-colmap-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:10px;}
+    .csv-colmap-grid label{display:flex;flex-direction:column;gap:3px;font-size:0.78em;font-weight:700;color:var(--text-secondary);}
+    .csv-colmap-grid select{padding:6px 8px;border:1.5px solid var(--input-border);border-radius:7px;background:var(--input-bg);color:var(--text-primary);font-size:1em;font-family:inherit;}
+    .csv-sample-wrap{overflow-x:auto;border:1px solid var(--border-primary);border-radius:8px;}
+    .csv-sample{border-collapse:collapse;font-size:0.75em;width:100%;}
+    .csv-sample th,.csv-sample td{padding:4px 6px;border-bottom:1px solid var(--border-primary);white-space:nowrap;text-align:left;}
+    .csv-sample th{background:var(--bg-tertiary);color:var(--text-secondary);font-weight:700;}
+    .csv-sample th .csv-f{display:block;color:var(--accent-blue);font-weight:700;}
+    .csv-sample td{font-variant-numeric:tabular-nums;}
     .lpn-checkbox-list label{display:flex;align-items:center;gap:5px;font-size:0.82em;background:var(--bg-tertiary);border:1px solid var(--border-secondary);border-radius:6px;padding:4px 8px;cursor:pointer;}
   </style>
 <link rel="stylesheet" href="lib/desktop.css">
@@ -458,7 +467,15 @@
     <div id="importStep2csv" class="hidden">
       <div class="pdf-info-bar">
         <strong id="csvFileName"></strong> — CSV loaded
-        <div style="font-size:0.82em;margin-top:4px;color:var(--text-muted);">Expected columns: Name, Northing, Easting, Elevation, Code</div>
+      </div>
+      <div class="field-group" style="margin-top:12px;">
+        <label class="label">Columns</label>
+        <div class="import-toggles" style="margin-top:4px;">
+          <label><input type="checkbox" id="csvHasHeader" onchange="csvHeaderToggled()"> First row is column names</label>
+        </div>
+        <div id="csvColInfo" style="font-size:0.78em;color:var(--text-muted);margin-bottom:8px;line-height:1.45;"></div>
+        <div class="csv-colmap-grid" id="csvColMapGrid"></div>
+        <div class="csv-sample-wrap"><table class="csv-sample" id="csvSample"></table></div>
       </div>
       <div class="field-group" style="margin-top:12px;">
         <label class="label">Import to Project</label>
@@ -1635,7 +1652,7 @@ function loadCsv(file) {
     const lines = _csvRaw.split(/\r?\n/).filter(l => l.trim());
     if (!lines.length) { showToast('CSV is empty'); return; }
     const firstRow = csvSplitLine(lines[0]);
-    const lois = isNaN(parseFloat(firstRow[0])) && isLoisCsv(firstRow);
+    const lois = csvLooksLikeHeader(firstRow) && isLoisCsv(firstRow);
     document.getElementById('importStep1').classList.add('hidden');
     if (lois) {
       _csvImportMode = 'lois';
@@ -1643,6 +1660,7 @@ function loadCsv(file) {
     } else {
       _csvImportMode = 'generic';
       document.getElementById('csvFileName').textContent = file.name;
+      csvInitMapping(lines);
       populateCsvProjectPicker();
       document.getElementById('importStep2csv').classList.remove('hidden');
     }
@@ -1749,10 +1767,108 @@ function applyLoisFilter() {
   showPreview(_parsedPoints);
 }
 
+// ─── Generic CSV column mapping ───────────────────────────────────────────────
+// Files from TBC or the data collector have no header row; their columns are
+// Point Name, Northing, Easting, Elevation, Code/Description.
+const CSV_FIELDS = [
+  ['NAME', 'Point Name'], ['NORTHING', 'Northing'], ['EASTING', 'Easting'], ['ELEVATION', 'Elevation'],
+  ['NOTE', 'Code / Description'], ['OLD STATION', 'Old Station'], ['EQUATION', 'Equation'],
+  ['DISTANCE', 'Offset / Distance'], ['NEW STATION', 'New Station'],
+];
+const CSV_DEFAULT_ORDER = ['NAME', 'NORTHING', 'EASTING', 'ELEVATION', 'NOTE'];
+const CSV_FIELD_ALIASES = {
+  NAME: ['pointname', 'ptname', 'name', 'point', 'pointid', 'ptid', 'pt', 'id'],
+  NORTHING: ['northing', 'gridnorthing', 'north', 'n', 'y'],
+  EASTING: ['easting', 'grideasting', 'east', 'e', 'x'],
+  ELEVATION: ['elevation', 'elev', 'el', 'z', 'height', 'ht'],
+  NOTE: ['code', 'description', 'desc', 'featurecode', 'feature', 'note', 'notes', 'monumenttype', 'remarks'],
+  'OLD STATION': ['oldstation', 'oldsta', 'station', 'sta'],
+  EQUATION: ['equation', 'eq'],
+  DISTANCE: ['distance', 'dist', 'offset'],
+  'NEW STATION': ['newstation', 'newsta'],
+};
+let _csvRows = [];       // every non-blank line, split into cells
+let _csvHasHeader = false;
+let _csvColMap = {};     // field -> column index (-1 = not used)
+
+function csvIsNumber(c) { const t = String(c || '').trim(); return t !== '' && isFinite(Number(t)); }
+// A header row has no numbers in it; a TBC / collector point row always does.
+function csvLooksLikeHeader(cells) { return !cells.some(csvIsNumber) && cells.some(c => /[a-z]/i.test(c)); }
+
+function csvDetectColumns(header) {
+  const norm = header.map(h => String(h || '').replace(/^\uFEFF/, '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const used = new Set(), map = {};
+  CSV_FIELDS.forEach(([f]) => { map[f] = -1; });
+  // pass 1: exact names; pass 2: a longer alias inside a header ("Grid Northing (ft)")
+  for (const pass of [1, 2]) {
+    for (const [f] of CSV_FIELDS) {
+      if (map[f] >= 0) continue;
+      for (const a of CSV_FIELD_ALIASES[f]) {
+        if (pass === 2 && a.length < 4) continue;
+        const i = norm.findIndex((k, idx) => !used.has(idx) && (pass === 1 ? k === a : k.includes(a)));
+        if (i >= 0) { map[f] = i; used.add(i); break; }
+      }
+    }
+  }
+  return map;
+}
+function csvPositionalMap() {
+  const map = {};
+  CSV_FIELDS.forEach(([f]) => { const i = CSV_DEFAULT_ORDER.indexOf(f); map[f] = i; });
+  return map;
+}
+function csvInitMapping(lines) {
+  _csvRows = lines.map(l => csvSplitLine(l.replace(/^\uFEFF/, '')).map(c => c.trim()));
+  _csvHasHeader = _csvRows.length > 0 && csvLooksLikeHeader(_csvRows[0]);
+  document.getElementById('csvHasHeader').checked = _csvHasHeader;
+  _csvColMap = _csvHasHeader ? csvDetectColumns(_csvRows[0]) : csvPositionalMap();
+  renderCsvMapping();
+}
+function csvHeaderToggled() {
+  _csvHasHeader = document.getElementById('csvHasHeader').checked;
+  _csvColMap = _csvHasHeader ? csvDetectColumns(_csvRows[0] || []) : csvPositionalMap();
+  renderCsvMapping();
+}
+function csvColumnChanged(field, val) {
+  const idx = parseInt(val, 10);
+  // one field per column: free the column from whatever had it
+  if (idx >= 0) Object.keys(_csvColMap).forEach(f => { if (f !== field && _csvColMap[f] === idx) _csvColMap[f] = -1; });
+  _csvColMap[field] = idx;
+  renderCsvMapping();
+}
+function renderCsvMapping() {
+  const header = _csvHasHeader ? (_csvRows[0] || []) : null;
+  const data = _csvHasHeader ? _csvRows.slice(1) : _csvRows;
+  const nCols = Math.max(1, ...(header ? [header.length] : []), ...data.slice(0, 20).map(r => r.length));
+  const colName = i => `Column ${i + 1}` + (header && header[i] ? ` \u2014 ${header[i]}` : '');
+  document.getElementById('csvColMapGrid').innerHTML = CSV_FIELDS.map(([f, label]) => `
+    <label>${escHtml(label)}
+      <select id="csvmap_${f.replace(/ /g, '_')}" onchange="csvColumnChanged('${f}', this.value)">
+        <option value="-1">\u2014 not used \u2014</option>
+        ${Array.from({ length: nCols }, (_, i) => `<option value="${i}"${_csvColMap[f] === i ? ' selected' : ''}>${escHtml(colName(i))}</option>`).join('')}
+      </select>
+    </label>`).join('');
+
+  const fieldFor = i => { const e = CSV_FIELDS.find(([f]) => _csvColMap[f] === i); return e ? e[1] : ''; };
+  const sample = data.slice(0, 3);
+  document.getElementById('csvSample').innerHTML =
+    '<tr>' + Array.from({ length: nCols }, (_, i) =>
+      `<th>${escHtml(header && header[i] ? header[i] : 'Col ' + (i + 1))}<span class="csv-f">${escHtml(fieldFor(i) || '\u00a0')}</span></th>`).join('') + '</tr>' +
+    sample.map(r => '<tr>' + Array.from({ length: nCols }, (_, i) => `<td>${escHtml(r[i] || '')}</td>`).join('') + '</tr>').join('');
+
+  const info = document.getElementById('csvColInfo');
+  const missing = ['NAME', 'NORTHING', 'EASTING'].filter(f => !(_csvColMap[f] >= 0)).map(f => CSV_FIELDS.find(x => x[0] === f)[1]);
+  const base = `${data.length} point row${data.length === 1 ? '' : 's'}. `;
+  if (missing.length) info.innerHTML = base + `<span style="color:#d97706;font-weight:700">\u26a0 Choose a column for: ${escHtml(missing.join(', '))}</span>`;
+  else if (_csvHasHeader) info.textContent = base + 'Columns were matched by their names. Check the sample below and change any that are wrong.';
+  else info.textContent = base + 'No column names found, so the TBC / data collector order is used: Point Name, Northing, Easting, Elevation, Code. Check the sample below and change any that are wrong.';
+}
+
 async function parseCsv() {
   if (!_csvRaw) return;
-  const lines = _csvRaw.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length < 2) { showToast('CSV is empty'); return; }
+  if (!(_csvColMap.NAME >= 0)) { showToast('Choose which column has the point name'); return; }
+  const rows = _csvHasHeader ? _csvRows.slice(1) : _csvRows;
+  if (!rows.length) { showToast('CSV is empty'); return; }
 
   const importN    = document.getElementById('csvImportN').checked;
   const importE    = document.getElementById('csvImportE').checked;
@@ -1760,42 +1876,12 @@ async function parseCsv() {
   const targetId   = document.getElementById('csvProjectPick').value || currentProjectId;
   _loisTargetProjectId = targetId;
 
-  // Detect header
-  const firstRow = csvSplitLine(lines[0]);
-  const headerMap = {};
-  const FIELD_ALIASES = {
-    NAME: ['name','point name','pt name','pt'],
-    NORTHING: ['northing','n','north','y'],
-    EASTING: ['easting','e','east','x'],
-    ELEVATION: ['elevation','elev','el','z','height'],
-    'OLD STATION': ['old station','old sta','station','sta'],
-    EQUATION: ['equation','eq'],
-    'DISTANCE': ['distance(\')', 'distance', "dist(')", 'dist', 'offset'],
-    'NEW STATION': ['new station','new sta'],
-    NOTE: ['note','notes','description','desc','monument type','code'],
-  };
-  const isHeader = isNaN(parseFloat(firstRow[0]));
-  const dataStart = isHeader ? 1 : 0;
-
-  if (isHeader) {
-    firstRow.forEach((cell, i) => {
-      const norm = cell.trim().toLowerCase();
-      for (const [field, aliases] of Object.entries(FIELD_ALIASES)) {
-        if (!(field in headerMap) && aliases.some(a => norm.includes(a))) { headerMap[field] = i; }
-      }
-    });
-  } else {
-    // Fixed column order: Name, Northing, Easting, Elevation, Code
-    ['NAME','NORTHING','EASTING','ELEVATION','NOTE'].forEach((f,i) => { headerMap[f] = i; });
-  }
-
   const today = isoDate();
   const points = [];
-  for (let r = dataStart; r < lines.length; r++) {
-    const cells = csvSplitLine(lines[r]);
+  for (const cells of rows) {
     const get = field => {
-      const idx = headerMap[field];
-      return (idx != null && cells[idx] != null) ? cells[idx].trim() : '';
+      const idx = _csvColMap[field];
+      return (idx != null && idx >= 0 && cells[idx] != null) ? cells[idx].trim() : '';
     };
     const name = get('NAME');
     if (!name) continue;
@@ -1805,7 +1891,7 @@ async function parseCsv() {
     const obsId = uid();
     const obs = {
       id: obsId, source: 'csv', date: today,
-      label: `CSV — ${_csvFilename}`,
+      label: `CSV \u2014 ${_csvFilename}`,
       northing: north, easting: east, elevation: elev,
       note: get('NOTE') || null,
     };
@@ -1828,6 +1914,7 @@ async function parseCsv() {
       preferElevation: elev  != null ? obsId : null,
     });
   }
+  if (!points.length) { showToast('No points found \u2014 check the Point Name column'); return; }
   _parsedPoints = points;
   showPreview(points);
 }
