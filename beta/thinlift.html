@@ -135,6 +135,8 @@
         /* List view */
         .record-card{background:var(--bg-secondary);border:1.5px solid var(--border-primary);border-radius:12px;margin-bottom:8px;padding:14px 16px;cursor:pointer;transition:border-color 0.15s;box-shadow:var(--shadow);}
         .record-card:hover{border-color:var(--accent-blue);}
+        .record-foot{display:flex;align-items:center;gap:8px;}.record-foot .record-meta{flex:1;min-width:0;}
+        .record-del{flex-shrink:0;padding:5px 10px;border-radius:8px;font-size:0.78em;font-weight:700;cursor:pointer;border:1.5px solid var(--accent-red);background:none;color:var(--accent-red);}
         .record-title{font-size:0.95em;font-weight:800;color:var(--text-primary);}
         .record-meta{font-size:0.75em;color:var(--text-muted);margin-top:3px;}
         /* Test cards */
@@ -1821,7 +1823,8 @@ function renderRecordList() {
         else badge = `<span class="record-badge badge-incomplete">${S.entered} of ${S.total} entered</span>`;
         return `<div class="record-card" onclick="openRecord('${escHtml(rec.id)}')">
             <div class="record-title">${escHtml(title)}${badge}</div>
-            <div class="record-meta">${escHtml(date)}${range ? ' · '+escHtml(range) : ''}${escHtml(lot)}${tag}</div>
+            <div class="record-foot"><div class="record-meta">${escHtml(date)}${range ? ' · '+escHtml(range) : ''}${escHtml(lot)}${tag}</div>
+            <button class="record-del" onclick="event.stopPropagation();deleteRecordById('${escHtml(rec.id)}')">Delete</button></div>
         </div>`;
     }).join('');
 }
@@ -1946,6 +1949,16 @@ function closeRecord() {
     document.getElementById('editorView').classList.add('hidden');
     document.getElementById('listView').classList.remove('hidden');
     loadRecordList();
+}
+
+// Delete a test straight from the list
+async function deleteRecordById(id) {
+    const rec = allRecords.find(r => r.id === id); if (!rec) return;
+    const what = (rec.materialType || rec.contractNumber || 'Untitled Test') + (rec.date ? ' (' + rec.date + ')' : '');
+    if (!confirm('Delete ' + what + '? This cannot be undone.')) return;
+    await ftDeleteCompactionTest(id);
+    allRecords = allRecords.filter(r => r.id !== id);
+    renderRecordList();
 }
 
 async function deleteRecord() {
