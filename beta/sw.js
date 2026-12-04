@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-beta-v34';
+const CACHE_NAME = 'survey-tool-beta-v35';
 const ASSETS = [
   './',
   './index.html',
@@ -19,6 +19,8 @@ const ASSETS = [
   './transfer.html',
   './lib/qrcode.min.js',
   './lib/peerjs.min.js',
+  './lib/fttransfer.js',
+  './lib/jsQR.js',
   './stationing.html',
   './alignment_photo.html',
   './lib/alignments.js',
