@@ -33,7 +33,31 @@ async function apTx(store, mode, fn) {
 }
 const apGetAll = s => apTx(s, 'readonly', os => os.getAll());
 const apGet = (s, k) => apTx(s, 'readonly', os => os.get(k));
-const apPut = (s, v, k) => apTx(s, 'readwrite', os => k !== undefined ? os.put(v, k) : os.put(v));
+const apPut = (s, v, k) => s === 'alignments' && k === undefined ? apPutAlign(v) : apTx(s, 'readwrite', os => k !== undefined ? os.put(v, k) : os.put(v));
+// Alignments carry updatedAt so an import can keep the newer copy (db.js ftImportSelected). Only a change to the
+// alignment itself stamps it: showing / hiding it on the map (visible) or the drawn line (poly) does not.
+function apStable(v) {
+  if (v instanceof Date) return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(x => x === undefined ? 'null' : apStable(x)).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).filter(k => v[k] !== undefined && typeof v[k] !== 'function').sort()
+    .map(k => JSON.stringify(k) + ':' + apStable(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+function alignContent(a) { const { updatedAt, visible, poly, ...r } = a || {}; return apStable(r); }
+async function apPutAlign(v) {
+  const db = await apDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('alignments', 'readwrite'), os = tx.objectStore('alignments');
+    const g = os.get(v.id);
+    g.onsuccess = () => {
+      const old = g.result;
+      const rec = { ...v, updatedAt: old && alignContent(old) === alignContent(v) ? old.updatedAt : Date.now() };
+      if (rec.updatedAt === undefined) delete rec.updatedAt;
+      os.put(rec);
+    };
+    tx.oncomplete = () => res(v.id); tx.onerror = () => rej(tx.error);
+  });
+}
 const apDel = (s, k) => apTx(s, 'readwrite', os => os.delete(k));
 
 // ═════════ LANDXML ═════════
@@ -461,5 +485,5 @@ async function deleteProjectData(projId) {
     await apDel('photos', p.id); await apDel('blobs', p.id + ':orig'); await apDel('blobs', p.id + ':stamp');
   }
 }
-window.FTAlign = { ELL, ZONES, fmtOff, internalSta, lccForward, lccInverse, meridionalArc, parseSta, parseStaSide, pointAt, resolveSta, staRegions, staSide, stationOffset, tmForward, tmInverse, zoneOf, projectWith, locate, UNIT_M, UNIT_NAME, scaleAlign, convertAlign, guessUnits, fixUnitLabel, setProjectUnits, apDB, apGetAll, apGet, apPut, apDel, parseLandXML, buildPolyline, displaySta, fmtSta, getForProject, importFiles, summarize, deleteProjectData };
+window.FTAlign = { ELL, ZONES, fmtOff, internalSta, lccForward, lccInverse, meridionalArc, parseSta, parseStaSide, pointAt, resolveSta, staRegions, staSide, stationOffset, tmForward, tmInverse, zoneOf, projectWith, locate, UNIT_M, UNIT_NAME, scaleAlign, convertAlign, guessUnits, fixUnitLabel, setProjectUnits, apDB, apGetAll, apGet, apPut, apDel, alignContent, parseLandXML, buildPolyline, displaySta, fmtSta, getForProject, importFiles, summarize, deleteProjectData };
 })();

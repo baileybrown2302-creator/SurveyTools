@@ -135,7 +135,7 @@ async function ftGetByIndex(store, index, value) {
   });
 }
 // Records in these stores get updatedAt (ms) each time they're saved, so an import can tell which copy
-// is newer (see ftImportSelected). Alignments live in their own database and stay add-only.
+// is newer (see ftImportSelected). Alignments live in their own database; lib/alignments.js stamps them.
 const FT_STAMPED = new Set(['projects', 'levelProjects', 'levelLoops', 'stakeSessions', 'stakesList', 'stakeRanges',
   'materials', 'compactionTests', 'soilTests', 'controlProjects', 'controlPoints', 'bidContracts']);
 async function ftPut(store, value, key) {
@@ -347,7 +347,7 @@ async function ftGetAlignmentsForProject(projectId) {
   try { return (await _ftAlignTx('readonly', os => os.getAll())).filter(a => a.projId === projectId); } catch (e) { return []; }
 }
 const ftGetAlignment = id => _ftAlignTx('readonly', os => os.get(id));
-const ftSaveAlignment = rec => _ftAlignTx('readwrite', os => os.put(rec));
+const ftSaveAlignment = rec => _ftAlignTx('readwrite', os => os.put(rec));   // as given (imports keep their stamp)
 // Per-project coordinate settings used by Station / Offset (zone, units, combined factor, check-in shift)
 async function ftGetStationingSettings(projectId) {
   const s = await ftGetSetting('ftStationing', null);
@@ -473,7 +473,7 @@ async function _ftMergeRecord(store, incoming, existing) {
 
 // Import a package. selProjects mirrors the selection format; pass null to import everything.
 // Merge rule: new records are added; a record that's already here is replaced only when the incoming copy
-// was saved more recently (updatedAt). Alignments are add-only.
+// was saved more recently (updatedAt). An alignment's show / hide on the map is not a change and is never copied.
 // Returns [{ projectId, added, updated, same, kept, skipped }]  (skipped = same + kept)
 async function ftImportSelected(pkg, selProjects) {
   const summary = [];
@@ -531,10 +531,18 @@ async function ftImportSelected(pkg, selProjects) {
     for (const t of pick(pd.soilTests, sel?.soilTests)) await merge('soilTests', t, await ftGetSoilTest(t.id));
     for (const bid of pick(pd.bidContracts, sel?.bidContracts)) await merge('bidContracts', bid, await ftGetBidContract(bid.id));
 
+    // Alignments: newer wins too, but the map's show / hide choice (visible) stays this device's own
     const alignsIn = pick(pd.alignments, sel?.alignments);
     for (const a of alignsIn) {
       const ex = await ftGetAlignment(a.id);
-      if (!ex) { await ftSaveAlignment({ ...a, projId }); n.added++; } else n.same++;
+      const { poly, ...inc } = { ...a, projId };
+      if (!ex) { await ftSaveAlignment(inc); n.added++; continue; }
+      const view = r => { const { visible, poly, ...rest } = r; return _ftSameJson(rest); };
+      if (view(ex) === view(inc)) n.same++;
+      else if ((inc.updatedAt || 0) > (ex.updatedAt || 0)) {
+        if (ex.visible !== undefined) inc.visible = ex.visible;
+        await ftSaveAlignment(inc); n.updated++;
+      } else n.kept++;
     }
     if (alignsIn.length && pd.stationingSettings) await ftSaveStationingSettingsIfMissing(projId, pd.stationingSettings);
 

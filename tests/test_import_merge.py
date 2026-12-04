@@ -116,3 +116,61 @@ def test_restore_toast_shows_the_counts(new_page):
     assert t.inner_text() == '1 added, 2 updated, 3 already up to date, 4 kept (the copy here was newer)'
     box = t.bounding_box()
     assert box['x'] >= 0 and box['x'] + box['width'] <= 430   # wraps on a phone instead of running off
+
+
+ALIGN_SETUP = """async () => {
+    await ftSaveProject({ id: 'mp', name: 'Merge Test', created: '2026-12-01' });
+    const els = [{ t: 'L', s: { x: 0, y: 0 }, e: { x: 0, y: 1000 } }];
+    await FTAlign.apPut('alignments', { id: 'al1', projId: 'mp', name: 'CL A', units: 'usft', staStart: 0, els, eqs: [], visible: true });
+    const sel = [{ projectId: 'mp', levelLoops: [], controlPoints: [], stakeSessions: [], materialIndices: [],
+        compactionTests: [], soilTests: [], bidContracts: [], alignments: ['al1'] }];
+    return { pkg: JSON.parse(JSON.stringify(await ftExportSelected(sel))), sel };
+}"""
+
+
+def test_alignment_stamped_only_when_it_changes(new_page):
+    pg = new_page()
+    pg.goto(pg.base + 'project_manager.html')
+    out = pg.evaluate("""async () => {
+        await (%s)();
+        const a0 = await ftGetAlignment('al1');
+        await new Promise(r => setTimeout(r, 5));
+        // Hiding it on the map (what Station / Offset does) is not a change
+        await FTAlign.apPut('alignments', { ...a0, visible: false });
+        const a1 = await ftGetAlignment('al1');
+        await new Promise(r => setTimeout(r, 5));
+        await FTAlign.apPut('alignments', { ...a1, staStart: 500 });
+        const a2 = await ftGetAlignment('al1');
+        return { t0: a0.updatedAt, t1: a1.updatedAt, v1: a1.visible, t2: a2.updatedAt };
+    }""" % ALIGN_SETUP)
+    assert out['t0'] > 1.7e12
+    assert out['t1'] == out['t0'] and out['v1'] is False
+    assert out['t2'] > out['t0']
+
+
+def test_alignment_newer_wins_and_keeps_show_hide(new_page):
+    pg = new_page()
+    pg.goto(pg.base + 'project_manager.html')
+    out = pg.evaluate("""async () => {
+        const { pkg, sel } = await (%s)();
+        const res = {};
+        // Same copy back: up to date
+        res.same = (await ftImportSelected(pkg, sel))[0];
+        // This phone hides it; the other phone (later) fixes the start station
+        const here = await ftGetAlignment('al1');
+        await FTAlign.apPut('alignments', { ...here, visible: false });
+        const a = pkg.projects[0].alignments[0];
+        a.staStart = 1200; a.updatedAt = Date.now() + 60000; a.visible = true;
+        res.newer = (await ftImportSelected(pkg, sel))[0];
+        res.afterNewer = await ftGetAlignment('al1');
+        // An older copy doesn't undo it
+        a.staStart = 0; a.updatedAt = 1;
+        res.older = (await ftImportSelected(pkg, sel))[0];
+        res.afterOlder = await ftGetAlignment('al1');
+        return res;
+    }""" % ALIGN_SETUP)
+    assert out['same']['same'] >= 2 and out['same']['updated'] == 0, out          # project + alignment
+    assert out['newer']['updated'] == 1, out
+    assert out['afterNewer']['staStart'] == 1200
+    assert out['afterNewer']['visible'] is False                                   # this phone's choice stays
+    assert out['older']['kept'] == 1 and out['afterOlder']['staStart'] == 1200, out
