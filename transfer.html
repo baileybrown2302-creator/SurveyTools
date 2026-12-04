@@ -14,6 +14,8 @@
     <title>Transfer — Field Tools</title>
     <script src="db.js"></script>
     <script src="lib/peerjs.min.js"></script>
+    <script src="lib/qrcode.min.js"></script>
+    <script src="lib/fttransfer.js"></script>
     <style>
         :root{--bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;--text-primary:#111827;--text-secondary:#374151;--text-muted:#9ca3af;--border-primary:#e5e7eb;--border-secondary:#d1d5db;--accent-blue:#3b82f6;--accent-blue-hover:#2563eb;--accent-green:#22c55e;--accent-red:#ef4444;--accent-red-hover:#dc2626;--accent-orange:#f97316;--shadow:0 1px 3px rgba(0,0,0,0.1);--shadow-lg:0 10px 25px rgba(0,0,0,0.12);--input-bg:#ffffff;--input-border:#d1d5db;}
         [data-theme="high-contrast"]{--bg-primary:#000000;--bg-secondary:#0a0a0a;--bg-tertiary:#111111;--text-primary:#ffffff;--text-secondary:#f0f0f0;--text-muted:#999999;--border-primary:#333333;--border-secondary:#444444;--accent-blue:#60a5fa;--accent-blue-hover:#93bbfd;--accent-green:#4ade80;--accent-red:#f87171;--accent-red-hover:#fca5a5;--accent-orange:#fb923c;--shadow:0 1px 3px rgba(0,0,0,0.5);--shadow-lg:0 10px 25px rgba(0,0,0,0.5);--input-bg:#1a1a1a;--input-border:#555555;}
@@ -97,6 +99,33 @@
         .hidden{display:none!important;}
         .msg-area{font-size:0.82em;color:var(--accent-red);min-height:18px;margin-top:6px;}
         .hint{font-size:0.75em;color:var(--text-muted);text-align:center;margin-top:4px;}
+        .send-summary{font-size:0.82em;color:var(--text-secondary);margin:-2px 2px 12px;}
+        .send-summary b{color:var(--text-primary);}
+        .path-list{margin:6px 0 2px;border:1.5px solid var(--border-primary);border-radius:10px;overflow:hidden;}
+        .path-row{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:0.8em;}
+        .path-row + .path-row{border-top:1px solid var(--border-primary);}
+        .path-row .path-name{font-weight:700;flex:1;}
+        .path-row .path-state{color:var(--text-muted);text-align:right;}
+        .path-dot{width:9px;height:9px;border-radius:50%;background:var(--accent-orange);flex-shrink:0;}
+        .path-row.ok .path-dot{background:var(--accent-green);} .path-row.ok .path-state{color:var(--accent-green);font-weight:700;}
+        .path-row.error .path-dot{background:var(--accent-red);} .path-row.error .path-state{color:var(--accent-red);}
+        .path-row.off .path-dot{background:var(--border-secondary);}
+        .btn-row{display:flex;gap:8px;flex-wrap:wrap;}
+        .btn-row .btn{flex:1;min-width:120px;}
+        .qr-stage{background:#fff;border-radius:16px;padding:8px;margin:0 auto 10px;width:min(92vw,440px);box-shadow:var(--shadow-lg);}
+        .qr-stage canvas{display:block;width:100%;height:auto;aspect-ratio:1/1;image-rendering:pixelated;}
+        .qr-meta{font-size:0.8em;color:var(--text-secondary);text-align:center;margin-bottom:10px;}
+        .seg{display:flex;border:1.5px solid var(--border-secondary);border-radius:10px;overflow:hidden;margin:0 auto 12px;max-width:440px;}
+        .seg button{flex:1;border:none;background:var(--bg-tertiary);color:var(--text-secondary);font-weight:700;font-size:0.78em;padding:9px 4px;cursor:pointer;}
+        .seg button + button{border-left:1.5px solid var(--border-secondary);}
+        .seg button.active{background:var(--accent-blue);color:#fff;}
+        .scan-stage{position:relative;background:#000;border-radius:16px;overflow:hidden;width:min(92vw,440px);aspect-ratio:3/4;margin:0 auto 10px;}
+        .scan-stage video{width:100%;height:100%;object-fit:cover;display:block;}
+        .scan-frame{position:absolute;inset:12%;border:3px solid rgba(255,255,255,0.85);border-radius:18px;box-shadow:0 0 0 2000px rgba(0,0,0,0.25);pointer-events:none;}
+        .scan-stage.got .scan-frame{border-color:var(--accent-green);}
+        .text-box{width:100%;min-height:110px;font-family:'SF Mono','Consolas',monospace;font-size:0.72em;padding:10px;border:1.5px solid var(--input-border);border-radius:10px;background:var(--input-bg);color:var(--text-primary);resize:vertical;margin:8px 0;}
+        .net-list{margin-top:10px;}
+        .net-summary{font-size:0.85em;font-weight:700;margin-top:10px;line-height:1.45;}
     </style>
 <link rel="stylesheet" href="lib/desktop.css">
 <script src="lib/desktop.js"></script>
@@ -135,35 +164,63 @@
         <button class="btn btn-primary" style="width:100%;" id="startSendBtn" onclick="startSend()">Next &#8594;</button>
     </div>
 
-    <!-- Step 2: Connection options -->
+    <!-- Step 2: How to send -->
     <div id="sendStep2" class="step">
+        <div class="send-summary" id="sendSummary"></div>
 
-        <!-- Online: short code -->
+        <!-- No network: animated QR -->
         <div class="method-card">
-            <div class="method-label">&#128246; Quick Connect — needs internet</div>
-            <div class="step-sub" style="margin-bottom:4px;">Enter this code on the receiver's device.</div>
-            <div class="code-pin loading" id="sendCodeDisplay" title="Tap to copy">&#8230;</div>
-            <div class="status-row">
-                <span class="status-pill status-waiting" id="sendOnlinePill">Connecting to server&#8230;</span>
-            </div>
-            <div class="msg-area" id="sendStep2OnlineMsg"></div>
-            <div class="hint">Tap the code to copy it</div>
+            <div class="method-label">&#128241; Phone to Phone &mdash; no internet needed</div>
+            <div class="step-sub" style="margin-bottom:10px;">Shows a moving QR code. On the other device, open Transfer &rarr; Receive &rarr; <b>Scan QR</b> and point its camera at this screen. Works with WiFi and data turned off.</div>
+            <button class="btn btn-primary" style="width:100%;" id="showQRBtn" onclick="startQRSend()">Show QR Code</button>
+            <div class="hint" id="qrEstimate"></div>
         </div>
 
-        <div class="method-divider">or</div>
-
-        <!-- Offline: share/download file -->
+        <!-- Online: code (relay + direct link) -->
         <div class="method-card">
-            <div class="method-label">&#128196; Share File — no internet needed</div>
-            <div class="step-sub" style="margin-bottom:10px;">Send via AirDrop, Nearby Share, email, or any app. The receiver imports it on the Receive tab.</div>
-            <div style="display:flex;gap:8px;">
-                <button class="btn btn-primary" style="flex:1;" onclick="shareDataFile()">&#8679; Share / AirDrop</button>
-                <button class="btn btn-secondary" style="flex:1;" onclick="downloadDataFile()">&#8595; Download</button>
+            <div class="method-label">&#128246; Send Code &mdash; needs internet</div>
+            <div class="step-sub" style="margin-bottom:6px;" id="codeIntro">Get a 6-character code for the receiver to type in. They can use it any time in the next 3 hours, from anywhere.</div>
+            <button class="btn btn-secondary" style="width:100%;" id="getCodeBtn" onclick="startCodeSend()">Get a Code</button>
+            <div id="codeBox" class="hidden">
+                <div class="code-pin loading" id="sendCodeDisplay" title="Tap to copy">&#8230;</div>
+                <div class="path-list">
+                    <div class="path-row" id="pathRelay"><span class="path-dot"></span><span class="path-name">Saved copy</span><span class="path-state">&#8230;</span></div>
+                    <div class="path-row" id="pathPeer"><span class="path-dot"></span><span class="path-name">Direct link</span><span class="path-state">&#8230;</span></div>
+                </div>
+                <div class="msg-area" id="sendStep2OnlineMsg"></div>
+                <div class="hint" id="codeHint">Tap the code to copy it</div>
             </div>
+        </div>
+
+        <!-- Offline: file or text -->
+        <div class="method-card">
+            <div class="method-label">&#128196; File or Text &mdash; any app</div>
+            <div class="step-sub" style="margin-bottom:10px;">Send a file by AirDrop, Nearby Share, email or Teams, or copy it as text and paste it into a message. The receiver imports it on the Receive tab.</div>
+            <div class="btn-row">
+                <button class="btn btn-primary" onclick="shareDataFile()">&#8679; Share / AirDrop</button>
+                <button class="btn btn-secondary" onclick="downloadDataFile()">&#8595; Download</button>
+                <button class="btn btn-secondary" onclick="copyAsText()">&#128203; Copy as Text</button>
+            </div>
+            <textarea class="text-box hidden" id="sendTextBox" readonly></textarea>
             <div class="msg-area" id="sendStep2OfflineMsg"></div>
         </div>
 
         <button class="btn btn-secondary btn-sm" onclick="resetSend()" style="margin-top:4px;">&#8592; Back</button>
+    </div>
+
+    <!-- QR movie -->
+    <div id="sendStepQR" class="step">
+        <div class="qr-stage"><canvas id="qrCanvas" width="720" height="720"></canvas></div>
+        <div class="qr-meta" id="qrMeta"></div>
+        <div class="seg" id="qrSizeSeg">
+            <button type="button" data-size="easy" onclick="setQRSize('easy')">Easier to scan</button>
+            <button type="button" data-size="normal" onclick="setQRSize('normal')" class="active">Normal</button>
+            <button type="button" data-size="fast" onclick="setQRSize('fast')">Faster</button>
+        </div>
+        <div class="step-card">
+            <div class="step-sub" style="margin:0;">On the other device: <b>Transfer &rarr; Receive &rarr; Scan QR</b>. Hold it 6&ndash;12 inches from this screen and keep this code showing until the other device says it&rsquo;s done. Turn the brightness up in sun. If it struggles, choose <b>Easier to scan</b>.</div>
+        </div>
+        <button class="btn btn-secondary" style="width:100%;" onclick="stopQRSend()">&#8592; Stop</button>
     </div>
 
     <!-- Step 3: Sending progress (online) -->
@@ -194,10 +251,18 @@
     <!-- Step 1: Choose method -->
     <div id="recvStep1" class="step show">
 
+        <!-- No network: scan QR -->
+        <div class="method-card">
+            <div class="method-label">&#128241; Phone to Phone &mdash; no internet needed</div>
+            <div class="step-sub" style="margin-bottom:10px;">The sender taps <b>Show QR Code</b>. Point this camera at their screen.</div>
+            <button class="btn btn-primary" style="width:100%;" onclick="startScan()">&#128247; Scan QR</button>
+            <div class="msg-area" id="scanStartMsg"></div>
+        </div>
+
         <!-- Online: enter code -->
         <div class="method-card">
-            <div class="method-label">&#128246; Enter Code — needs internet</div>
-            <div class="step-sub" style="margin-bottom:10px;">Type the 6-character code shown on the sender's screen.</div>
+            <div class="method-label">&#128246; Enter Code &mdash; needs internet</div>
+            <div class="step-sub" style="margin-bottom:10px;">Type the 6-character code from the sender.</div>
             <input type="text" class="code-input" id="recvCodeInput"
                    maxlength="6" placeholder="A3K7XP"
                    autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
@@ -207,16 +272,31 @@
             <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="startReceive()">Connect &#8594;</button>
         </div>
 
-        <div class="method-divider">or</div>
-
-        <!-- Offline: import file -->
+        <!-- Offline: import file or pasted text -->
         <div class="method-card">
-            <div class="method-label">&#128196; Import File — no internet needed</div>
-            <div class="step-sub" style="margin-bottom:10px;">Open a file shared by the sender via AirDrop, Nearby Share, email, or download.</div>
-            <input type="file" id="recvFileInput" accept=".json" hidden onchange="handleRecvFile(this)">
-            <button class="btn btn-secondary" style="width:100%;" onclick="document.getElementById('recvFileInput').click()">&#128193; Choose File&#8230;</button>
+            <div class="method-label">&#128196; File or Text &mdash; no internet needed</div>
+            <div class="step-sub" style="margin-bottom:10px;">Open a file the sender shared, or paste the text they sent you.</div>
+            <input type="file" id="recvFileInput" accept=".json,.txt,application/json,text/plain" hidden onchange="handleRecvFile(this)">
+            <div class="btn-row">
+                <button class="btn btn-secondary" onclick="document.getElementById('recvFileInput').click()">&#128193; Choose File&#8230;</button>
+                <button class="btn btn-secondary" onclick="togglePasteBox()">&#128203; Paste Text</button>
+            </div>
+            <div id="pasteBox" class="hidden">
+                <textarea class="text-box" id="recvTextBox" placeholder="Paste the text that starts with FTX1." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+                <button class="btn btn-primary" style="width:100%;" onclick="importPastedText()">Open Pasted Text</button>
+            </div>
+            <div class="msg-area" id="recvFileMsg"></div>
         </div>
 
+    </div>
+
+    <!-- Scanning -->
+    <div id="recvStepScan" class="step">
+        <div class="scan-stage" id="scanStage"><video id="scanVideo" playsinline muted autoplay></video><div class="scan-frame"></div></div>
+        <div class="progress-bar-wrap"><div class="progress-bar-fill" id="scanBar" style="width:0%"></div></div>
+        <div class="progress-pct" id="scanPct">Point the camera at the QR code on the other screen</div>
+        <div class="msg-area" id="scanMsg"></div>
+        <button class="btn btn-secondary" style="width:100%;margin-top:8px;" onclick="stopScan(true)">Cancel</button>
     </div>
 
     <!-- Step 2: Receiving (online) -->
@@ -259,6 +339,22 @@
     </div>
 
 </div><!-- end receivePanel -->
+
+<div class="page" style="padding-top:0;">
+    <div class="method-card">
+        <div class="method-label">&#128246; WiFi Check</div>
+        <div class="step-sub" style="margin-bottom:10px;">See which ways of sending work on the network this device is on right now.</div>
+        <button class="btn btn-secondary" style="width:100%;" id="netCheckBtn" onclick="runNetCheck()">Check This Network</button>
+        <div class="net-list hidden" id="netResults">
+            <div class="path-list">
+                <div class="path-row" id="netRelay"><span class="path-dot"></span><span class="path-name">Send Code: saved copy</span><span class="path-state"></span></div>
+                <div class="path-row" id="netPeer"><span class="path-dot"></span><span class="path-name">Send Code: direct link server</span><span class="path-state"></span></div>
+                <div class="path-row" id="netDirect"><span class="path-dot"></span><span class="path-name">Device-to-device over internet</span><span class="path-state"></span></div>
+            </div>
+            <div class="net-summary" id="netSummary"></div>
+        </div>
+    </div>
+</div>
 
 <div class="toast" id="toast"></div>
 
@@ -455,40 +551,62 @@ function buildRecvTree(pkg) {
 }
 
 // ---- Step navigation ----
-function showSendStep(n) {
-    ['sendStep1','sendStep2','sendStep3','sendStep4'].forEach((id,i) => {
-        document.getElementById(id).classList.toggle('show', i+1===n);
-    });
+const SEND_STEPS = ['sendStep1','sendStep2','sendStep3','sendStep4','sendStepQR'];
+const RECV_STEPS = ['recvStep1','recvStep2','recvStep3','recvStep4','recvStepScan'];
+function showStep(list, which) {
+    const id = typeof which === 'number' ? list[which - 1] : which;
+    list.forEach(s => document.getElementById(s).classList.toggle('show', s === id));
+    window.scrollTo(0, 0);
 }
-function showRecvStep(n) {
-    ['recvStep1','recvStep2','recvStep3','recvStep4'].forEach((id,i) => {
-        document.getElementById(id).classList.toggle('show', i+1===n);
-    });
-}
+function showSendStep(n) { showStep(SEND_STEPS, n); }
+function showRecvStep(n) { showStep(RECV_STEPS, n); }
 function setMsg(id, msg) { document.getElementById(id).textContent = msg || ''; }
+function setPath(id, state, text) {
+    const row = document.getElementById(id);
+    row.className = 'path-row' + (state ? ' ' + state : '');
+    row.querySelector('.path-state').textContent = text || '';
+}
+function fmtKB(n) { return n < 1024 ? n + ' bytes' : (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB'; }
+function fmtSecs(s) { return s < 60 ? 'about ' + Math.max(5, Math.round(s / 5) * 5) + ' seconds' : 'about ' + Math.round(s / 60) + ' minute' + (Math.round(s / 60) === 1 ? '' : 's'); }
 
-// ---- Code generation ----
-// Avoids 0/O, 1/I/L for visual clarity when reading aloud or typing
-const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-function generateCode() {
-    let c = '';
-    for (let i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
-    return c;
+// Keep the screen on while showing a QR code or scanning (where the browser allows it)
+let wakeLock = null;
+async function keepAwake(on) {
+    try {
+        if (on && !wakeLock && navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen');
+        if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+    } catch (e) { wakeLock = null; }
 }
 
 // ---- Send state ----
 let sendPeer = null;
 let sendExportPkg = null;
+let sendPacked = null;     // gzip'd bytes (FTX.pack)
 let sendCode = null;
 let sendPeerConnected = false;
+let qrSender = null;
 
 // ---- Receive state ----
 let recvPeer = null;
-let recvChunks = [];
-let recvTotalChunks = 0;
 let recvReceivedPkg = null;
+let recvAttempt = 0;       // bumps on Cancel so late answers are ignored
+let scanner = null, scanDecoder = null, scanBusy = false;
+
+const PEER_ICE = { iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+]};
 
 // ---- Send flow ----
+
+function countRecords(pkg) {
+    let n = 0;
+    (pkg.projects || []).forEach(pd => {
+        ['levelLoops','controlPoints','stakeSessions','compactionTests','soilTests','bidContracts','alignments'].forEach(k => n += (pd[k] || []).length);
+        if (pd.materials) n += (pd.materials.materials || []).length;
+    });
+    return n;
+}
 
 async function startSend() {
     const sel = getSelectionFromScope('sendTreeWrap');
@@ -501,6 +619,7 @@ async function startSend() {
 
     try {
         sendExportPkg = await ftExportSelected(sel);
+        sendPacked = await FTX.pack(sendExportPkg);
     } catch(e) {
         setMsg('sendStep1Msg', 'Error building package: ' + e.message);
         btn.disabled = false; btn.textContent = 'Next →';
@@ -508,104 +627,130 @@ async function startSend() {
     }
 
     btn.disabled = false; btn.textContent = 'Next →';
+    const np = sendExportPkg.projects.length, nr = countRecords(sendExportPkg);
+    document.getElementById('sendSummary').innerHTML = `Ready to send <b>${np} project${np === 1 ? '' : 's'}</b>, ${nr} record${nr === 1 ? '' : 's'} &middot; ${fmtKB(sendPacked.length)}`;
+    const k = Math.ceil(sendPacked.length / FTX.QR_SIZES.normal);
+    document.getElementById('qrEstimate').textContent = 'Takes ' + fmtSecs(k * 1.15 / 6) + ' to scan';
     showSendStep(2);
-    initSendPeer(3);
 }
 
-function setPeerStatus(text, type) {
-    const pill = document.getElementById('sendOnlinePill');
-    pill.textContent = text;
-    pill.className = 'status-pill ' + (type === 'ok' ? 'status-ok' : type === 'error' ? 'status-error' : 'status-waiting');
+// QR movie
+function startQRSend() {
+    if (typeof QRCode === 'undefined') { setMsg('sendStep2OfflineMsg', 'QR code maker didn’t load. Use Share File.'); return; }
+    if (qrSender) qrSender.destroy();
+    qrSender = new FTX.QRSender(document.getElementById('qrCanvas'), sendPacked, {
+        size: localStorage.getItem('ft_qr_size') || 'normal', fps: 6,
+        onFrame: (seq, K) => {
+            const meta = document.getElementById('qrMeta');
+            meta.textContent = `${K} piece${K === 1 ? '' : 's'} · ${fmtSecs(qrSender.estimateSeconds())} · showing #${seq + 1}`;
+        }
+    });
+    markQRSize(qrSender.size);
+    showSendStep('sendStepQR');
+    qrSender.start();
+    keepAwake(true);
+}
+function markQRSize(size) {
+    document.querySelectorAll('#qrSizeSeg button').forEach(b => b.classList.toggle('active', b.dataset.size === size));
+}
+function setQRSize(size) {
+    if (!qrSender) return;
+    localStorage.setItem('ft_qr_size', size);
+    qrSender.stop(); qrSender.setSize(size); qrSender.start();
+    markQRSize(size);
+}
+function stopQRSend() {
+    if (qrSender) { qrSender.destroy(); qrSender = null; }
+    keepAwake(false);
+    showSendStep(2);
 }
 
-function initSendPeer(retries) {
-    if (typeof Peer === 'undefined') {
-        setPeerStatus('PeerJS unavailable — use Share File', 'error');
-        return;
-    }
-    if (sendPeer) { try { sendPeer.destroy(); } catch(e) {} sendPeer = null; }
-    sendPeerConnected = false;
-
-    sendCode = generateCode();
+// Code: an encrypted copy on the relay (works on networks that block direct links,
+// and the sender can leave) plus the old PeerJS direct link (works with older app versions).
+function startCodeSend() {
+    document.getElementById('getCodeBtn').classList.add('hidden');
+    document.getElementById('codeBox').classList.remove('hidden');
+    document.getElementById('codeIntro').textContent = 'Give the receiver this code. They tap Receive → Enter Code.';
+    sendCode = FTX.newCode(6);
+    const myCode = sendCode;
     const codeEl = document.getElementById('sendCodeDisplay');
     codeEl.textContent = sendCode;
     codeEl.classList.remove('loading');
-    setPeerStatus('Connecting to server…', 'waiting');
-
-    sendPeer = new Peer('st2-' + sendCode, {
-        config: { iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
-        ]}
-    });
-
-    const openTimeout = setTimeout(() => {
-        if (!sendPeerConnected) {
-            setPeerStatus('Server unreachable — use Share File', 'error');
-        }
-    }, 12000);
-
-    sendPeer.on('open', () => {
-        clearTimeout(openTimeout);
-        sendPeerConnected = true;
-        setPeerStatus('Waiting for receiver…', 'waiting');
-    });
-
-    sendPeer.on('connection', conn => {
-        setPeerStatus('Receiver connected!', 'ok');
-        conn.on('open', () => {
-            showSendStep(3);
-            doSendData(conn);
-        });
-        conn.on('error', err => {
-            setMsg('sendStep2OnlineMsg', 'Connection error: ' + (err.message || err));
-        });
-    });
-
-    sendPeer.on('error', err => {
-        clearTimeout(openTimeout);
-        if (err.type === 'unavailable-id' && retries > 0) {
-            // Code collision — try a different code
-            initSendPeer(retries - 1);
-        } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error' || err.type === 'socket-closed') {
-            setPeerStatus('Server unreachable (WiFi may be blocking it) — use Share File', 'error');
-        } else if (err.type === 'browser-incompatible') {
-            setPeerStatus('Browser not supported — use Share File', 'error');
-        } else {
-            setPeerStatus('Error (' + err.type + ') — use Share File', 'error');
-        }
-    });
-
-    // Copy code when tapped
     codeEl.onclick = () => {
         navigator.clipboard.writeText(sendCode).then(() => showToast('Code copied!')).catch(() => {});
     };
+
+    if (FTX.relayAvailable()) {
+        setPath('pathRelay', '', 'Uploading…');
+        FTX.relayPut(myCode, sendPacked).then(() => {
+            if (sendCode !== myCode) return;
+            setPath('pathRelay', 'ok', 'Ready for 3 hours');
+            document.getElementById('codeHint').textContent = 'The receiver can enter the code now or later. You can leave this screen.';
+        }).catch(() => {
+            if (sendCode !== myCode) return;
+            setPath('pathRelay', 'error', 'Blocked on this network');
+            codeTrouble();
+        });
+    } else setPath('pathRelay', 'off', 'Not available here');
+    initSendPeer(myCode);
+}
+function codeTrouble() {
+    const relayBad = document.getElementById('pathRelay').classList.contains('error');
+    const peerBad = document.getElementById('pathPeer').classList.contains('error');
+    if (relayBad && peerBad) setMsg('sendStep2OnlineMsg', 'This network is blocking online transfer. Use Show QR Code, a file, or switch to cell data / a hotspot.');
+}
+
+function initSendPeer(code) {
+    if (typeof Peer === 'undefined') { setPath('pathPeer', 'error', 'Not available'); codeTrouble(); return; }
+    if (sendPeer) { try { sendPeer.destroy(); } catch(e) {} sendPeer = null; }
+    sendPeerConnected = false;
+    setPath('pathPeer', '', 'Connecting…');
+
+    const peer = sendPeer = new Peer('st2-' + code, { config: PEER_ICE });
+    const openTimeout = setTimeout(() => {
+        if (!sendPeerConnected && sendPeer === peer) { setPath('pathPeer', 'error', 'Server unreachable'); codeTrouble(); }
+    }, 12000);
+
+    peer.on('open', () => {
+        clearTimeout(openTimeout);
+        sendPeerConnected = true;
+        setPath('pathPeer', '', 'Waiting — keep this screen open');
+    });
+
+    peer.on('connection', conn => {
+        setPath('pathPeer', 'ok', 'Receiver connected');
+        conn.on('open', () => doSendData(conn));
+        conn.on('error', err => setMsg('sendStep2OnlineMsg', 'Direct link error: ' + (err.message || err)));
+    });
+
+    peer.on('error', err => {
+        clearTimeout(openTimeout);
+        if (sendPeer !== peer) return;
+        if (err.type === 'unavailable-id') setPath('pathPeer', 'error', 'Code in use — get a new code');
+        else if (['network','server-error','socket-error','socket-closed'].includes(err.type)) setPath('pathPeer', 'error', 'Blocked on this network');
+        else if (err.type === 'browser-incompatible') setPath('pathPeer', 'error', 'Not supported here');
+        else if (err.type === 'peer-unavailable') return;
+        else setPath('pathPeer', 'error', 'Error (' + err.type + ')');
+        codeTrouble();
+    });
 }
 
 async function doSendData(conn) {
     const json = JSON.stringify(sendExportPkg);
-    const kb = (json.length / 1024).toFixed(0);
-
-    document.getElementById('sendProgressLabel').textContent = `Sending ${kb} KB…`;
-    document.getElementById('sendProgressBar').style.width = '40%';
-    document.getElementById('sendProgressPct').textContent = '';
-
-    // Send the whole payload in one call — PeerJS handles internal chunking
-    // and the receiver gets one complete 'data' event when fully reassembled.
+    // One send: PeerJS chunks it and the receiver gets one complete 'data' event (older versions expect this).
     conn.send(json);
+    setPath('pathPeer', 'ok', 'Sent ' + fmtKB(json.length));
+    // Keep the peer alive until Back / Send Again: the DataChannel may still be flushing.
+}
 
-    document.getElementById('sendProgressBar').style.width = '100%';
-    document.getElementById('sendDoneMsg').textContent = `Sent ${kb} KB successfully.`;
-    showSendStep(4);
-    // Do NOT destroy sendPeer here — the DataChannel buffer may not have
-    // flushed yet. The peer stays alive until the user taps "Send Again".
+function transferFileName(ext) {
+    return `surveytoolstransfer_${new Date().toISOString().slice(0, 10)}.${ext || 'json'}`;
 }
 
 async function shareDataFile() {
     if (!sendExportPkg) return;
     const json = JSON.stringify(sendExportPkg);
-    const date = new Date().toISOString().slice(0, 10);
-    const filename = `surveytoolstransfer_${date}.json`;
+    const filename = transferFileName();
     const blob = new Blob([json], { type: 'application/json' });
 
     if (navigator.canShare) {
@@ -618,35 +763,19 @@ async function shareDataFile() {
                 return;
             } catch(e) {
                 if (e.name === 'AbortError') return;
-                // fall through to text share or download
-            }
-        }
-        // Try sharing as text
-        if (navigator.canShare({ text: json })) {
-            try {
-                await navigator.share({ text: json, title: 'Survey Tools Transfer' });
-                document.getElementById('sendDoneMsg').textContent = 'Data shared — receiver can import it.';
-                showSendStep(4);
-                return;
-            } catch(e) {
-                if (e.name === 'AbortError') return;
             }
         }
     }
-
-    // Fallback: download
     downloadDataFile();
 }
 
 function downloadDataFile() {
     if (!sendExportPkg) return;
     const json = JSON.stringify(sendExportPkg);
-    const date = new Date().toISOString().slice(0, 10);
-    const filename = `surveytoolstransfer_${date}.json`;
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = filename;
+    a.href = url; a.download = transferFileName();
     document.body.appendChild(a); a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
@@ -654,13 +783,40 @@ function downloadDataFile() {
     showSendStep(4);
 }
 
+// Compressed text for email / Teams / texts
+async function copyAsText() {
+    if (!sendPacked) return;
+    const text = FTX.bytesToText(sendPacked);
+    const box = document.getElementById('sendTextBox');
+    box.value = text;
+    box.classList.remove('hidden');
+    let copied = false;
+    try { await navigator.clipboard.writeText(text); copied = true; } catch (e) { /* select below */ }
+    if (!copied) { box.focus(); box.select(); }
+    setMsg('sendStep2OfflineMsg', '');
+    const note = (copied ? 'Copied ' : 'Select all and copy ') + fmtKB(text.length) + ' of text. Paste it into an email or message; the receiver uses Receive → Paste Text.'
+        + (text.length > 60000 ? ' This is long — a file may be easier.' : '');
+    const m = document.getElementById('sendStep2OfflineMsg');
+    m.textContent = note;
+    m.style.color = 'var(--text-secondary)';
+    if (copied) showToast('Copied as text');
+}
+
 function resetSend() {
     if (sendPeer) { try { sendPeer.destroy(); } catch(e) {} sendPeer = null; }
-    sendExportPkg = null; sendCode = null; sendPeerConnected = false;
+    if (qrSender) { qrSender.destroy(); qrSender = null; }
+    keepAwake(false);
+    sendExportPkg = null; sendPacked = null; sendCode = null; sendPeerConnected = false;
     const codeEl = document.getElementById('sendCodeDisplay');
     codeEl.textContent = '…'; codeEl.classList.add('loading');
+    document.getElementById('getCodeBtn').classList.remove('hidden');
+    document.getElementById('codeBox').classList.add('hidden');
+    document.getElementById('codeIntro').textContent = 'Get a 6-character code for the receiver to type in. They can use it any time in the next 3 hours, from anywhere.';
+    document.getElementById('codeHint').textContent = 'Tap the code to copy it';
+    document.getElementById('sendTextBox').classList.add('hidden');
+    document.getElementById('sendTextBox').value = '';
+    const m = document.getElementById('sendStep2OfflineMsg'); m.textContent = ''; m.style.color = '';
     setMsg('sendStep2OnlineMsg', '');
-    setMsg('sendStep2OfflineMsg', '');
     document.getElementById('sendProgressBar').style.width = '0%';
     document.getElementById('sendProgressPct').textContent = '';
     showSendStep(1);
@@ -668,117 +824,210 @@ function resetSend() {
 
 // ---- Receive flow ----
 
+function gotPackage(pkg) {
+    if (!pkg || !Array.isArray(pkg.projects)) throw new Error('That isn’t Field Tools transfer data');
+    recvReceivedPkg = pkg;
+    buildRecvTree(pkg);
+    document.getElementById('recvImportBtn').disabled = false;
+    document.getElementById('recvImportBtn').textContent = 'Import Selected';
+    showRecvStep(3);
+}
+
+// Scan QR
+function loadJsQR() {
+    if (window.jsQR || ('BarcodeDetector' in window)) return Promise.resolve();
+    return new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = 'lib/jsQR.js'; s.onload = res; s.onerror = () => rej(new Error('QR reader didn’t load'));
+        document.head.appendChild(s);
+    });
+}
+async function startScan() {
+    setMsg('scanStartMsg', '');
+    setMsg('scanMsg', '');
+    scanDecoder = new FTX.Decoder();
+    document.getElementById('scanBar').style.width = '0%';
+    document.getElementById('scanPct').textContent = 'Point the camera at the QR code on the other screen';
+    document.getElementById('scanStage').classList.remove('got');
+    showRecvStep('recvStepScan');
+    try {
+        await loadJsQR();
+        scanner = new FTX.QRScanner(document.getElementById('scanVideo'), onScanText);
+        await scanner.start();
+        keepAwake(true);
+    } catch (e) {
+        stopScan(false);
+        showRecvStep(1);
+        const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+        setMsg('scanStartMsg', denied ? 'Camera permission was turned down. Allow the camera for this app in Settings, then try again.' : 'Couldn’t start the camera: ' + (e.message || e));
+    }
+}
+async function onScanText(text) {
+    if (!scanDecoder || scanBusy) return;
+    const r = scanDecoder.add(text);
+    if (!r.ok) { setMsg('scanMsg', 'That QR code isn’t from Field Tools.'); return; }
+    setMsg('scanMsg', '');
+    if (r.newSession && r.got === 0) document.getElementById('scanStage').classList.add('got');
+    const pct = r.done ? 100 : Math.min(99, Math.floor(100 * (r.got + scanDecoder.pending.length) / r.need));
+    document.getElementById('scanBar').style.width = pct + '%';
+    document.getElementById('scanPct').textContent = r.done ? 'Got it!' : `Reading… ${pct}%  ·  keep the camera on the code`;
+    if (!r.done) return;
+    scanBusy = true;
+    try {
+        const pkg = await FTX.unpack(scanDecoder.result());
+        stopScan(false);
+        if (navigator.vibrate) navigator.vibrate(80);
+        gotPackage(pkg);
+    } catch (e) {
+        scanDecoder.reset();
+        setMsg('scanMsg', e.message);
+    } finally { scanBusy = false; }
+}
+function stopScan(goBack) {
+    if (scanner) { scanner.stop(); scanner = null; }
+    keepAwake(false);
+    if (goBack) showRecvStep(1);
+}
+
+// Enter code: saved copy on the relay first, then the direct link
 async function startReceive() {
     const code = document.getElementById('recvCodeInput').value.trim().toUpperCase();
-    if (code.length !== 6) { setMsg('recvStep1Msg', 'Enter the full 6-character code shown on the sender\'s screen.'); return; }
+    if (code.length !== 6) { setMsg('recvStep1Msg', 'Enter the full 6-character code from the sender.'); return; }
     setMsg('recvStep1Msg', '');
-
-    if (typeof Peer === 'undefined') {
-        setMsg('recvStep1Msg', 'PeerJS unavailable — use Import File instead.');
-        return;
-    }
+    const attempt = ++recvAttempt;
 
     showRecvStep(2);
-    document.getElementById('recvWaitLabel').textContent = 'Connecting…';
-    document.getElementById('recvProgressBar').style.width = '0%';
+    document.getElementById('recvWaitLabel').textContent = 'Looking for the data…';
+    document.getElementById('recvProgressLabel').textContent = '';
+    document.getElementById('recvProgressBar').style.width = '15%';
     document.getElementById('recvProgressPct').textContent = '';
 
+    let relayErr = null;
+    if (FTX.relayAvailable()) {
+        try {
+            const bytes = await FTX.relayGet(code);
+            if (attempt !== recvAttempt) return;
+            if (bytes) {
+                document.getElementById('recvProgressBar').style.width = '100%';
+                gotPackage(await FTX.unpack(bytes));
+                return;
+            }
+        } catch (e) {
+            if (attempt !== recvAttempt) return;
+            if (e.expired) { showRecvStep(1); setMsg('recvStep1Msg', e.message); return; }
+            relayErr = e;
+        }
+    }
+    startPeerReceive(code, attempt, relayErr);
+}
+
+function recvFail(attempt, msg) {
+    if (attempt !== recvAttempt) return;
+    showRecvStep(1);
+    setMsg('recvStep1Msg', msg);
     if (recvPeer) { try { recvPeer.destroy(); } catch(e) {} recvPeer = null; }
+}
 
-    recvPeer = new Peer({
-        config: { iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' }
-        ]}
-    });
+function startPeerReceive(code, attempt, relayErr) {
+    const offline = relayErr && !(relayErr.message || '').startsWith('Relay said');
+    if (typeof Peer === 'undefined') {
+        recvFail(attempt, offline ? 'Couldn’t reach the internet from this network. Use Scan QR, a file, or switch to cell data.' : 'Code not found. Check the code (codes last 3 hours).');
+        return;
+    }
+    document.getElementById('recvWaitLabel').textContent = 'Trying a direct link to the sender…';
+    document.getElementById('recvProgressBar').style.width = '30%';
+    if (recvPeer) { try { recvPeer.destroy(); } catch(e) {} recvPeer = null; }
+    const peer = recvPeer = new Peer({ config: PEER_ICE });
 
-    const connTimeout = setTimeout(() => {
-        showRecvStep(1);
-        setMsg('recvStep1Msg', 'Timed out. Check the code and make sure the sender\'s screen is still showing it.');
-        if (recvPeer) { try { recvPeer.destroy(); } catch(e) {} recvPeer = null; }
-    }, 20000);
+    const connTimeout = setTimeout(() => recvFail(attempt, 'Timed out. Check the code. If the sender’s screen still shows it, this WiFi may be blocking online transfer — use Scan QR instead.'), 20000);
 
-    recvPeer.on('open', () => {
-        document.getElementById('recvWaitLabel').textContent = 'Looking up sender…';
-        const conn = recvPeer.connect('st2-' + code);
+    peer.on('open', () => {
+        if (attempt !== recvAttempt) return;
+        const conn = peer.connect('st2-' + code);
         let recvDone = false;
 
         conn.on('open', () => {
             clearTimeout(connTimeout);
             document.getElementById('recvWaitLabel').textContent = 'Connected — receiving data…';
-            document.getElementById('recvProgressBar').style.width = '30%';
+            document.getElementById('recvProgressBar').style.width = '60%';
         });
 
         conn.on('data', data => {
-            // PeerJS reassembles all internal chunks before firing this event,
-            // so we receive the complete JSON string in one shot.
             recvDone = true;
             clearTimeout(connTimeout);
+            if (attempt !== recvAttempt) return;
             document.getElementById('recvProgressBar').style.width = '100%';
             try {
                 const str = typeof data === 'string' ? data : new TextDecoder().decode(data);
-                recvReceivedPkg = JSON.parse(str);
-                buildRecvTree(recvReceivedPkg);
-                showRecvStep(3);
+                gotPackage(JSON.parse(str));
             } catch(e) {
-                showRecvStep(1);
-                setMsg('recvStep1Msg', 'Data error: ' + e.message);
+                recvFail(attempt, 'Data error: ' + e.message);
             }
             if (recvPeer) { try { recvPeer.destroy(); } catch(e) {} recvPeer = null; }
         });
 
         conn.on('close', () => {
-            if (!recvDone) {
-                clearTimeout(connTimeout);
-                showRecvStep(1);
-                setMsg('recvStep1Msg', 'Connection closed before transfer finished. This usually means the WiFi is blocking direct device connections (AP isolation). Use Import File instead, or switch to a hotspot.');
-                if (recvPeer) { try { recvPeer.destroy(); } catch(e) {} recvPeer = null; }
-            }
+            if (!recvDone) { clearTimeout(connTimeout); recvFail(attempt, 'The link closed before the data arrived. This WiFi is probably blocking device-to-device links. Use Scan QR, a file, or a hotspot.'); }
         });
 
         conn.on('error', err => {
             clearTimeout(connTimeout);
-            showRecvStep(1);
-            const isNegFail = (err.message || '').toLowerCase().includes('negotiation') || (err.message || '').toLowerCase().includes('failed');
-            if (isNegFail) {
-                setMsg('recvStep1Msg', 'Could not connect directly to sender. The WiFi network is likely blocking device-to-device traffic (AP/client isolation). Use Import File instead, or switch to a hotspot.');
-            } else {
-                setMsg('recvStep1Msg', 'Transfer error: ' + (err.message || err) + '. Try Import File or switch to a hotspot.');
-            }
-            if (recvPeer) { try { recvPeer.destroy(); } catch(e) {} recvPeer = null; }
+            const m = (err.message || '').toLowerCase();
+            recvFail(attempt, (m.includes('negotiation') || m.includes('failed'))
+                ? 'Couldn’t link to the sender. This WiFi is probably blocking device-to-device links. Use Scan QR, a file, or a hotspot.'
+                : 'Transfer error: ' + (err.message || err) + '. Try Scan QR or a file.');
         });
     });
 
-    recvPeer.on('error', err => {
+    peer.on('error', err => {
         clearTimeout(connTimeout);
-        showRecvStep(1);
-        if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
-            setMsg('recvStep1Msg', 'No internet connection — use Import File instead.');
+        if (['network','server-error','socket-error','socket-closed'].includes(err.type)) {
+            recvFail(attempt, offline ? 'Couldn’t reach the internet from this network. Use Scan QR, a file, or switch to cell data.' : 'Code not found, and the direct link is blocked on this network. Check the code, or use Scan QR.');
         } else if (err.type === 'peer-unavailable') {
-            setMsg('recvStep1Msg', 'Code not found. Is the sender still showing the code?');
+            recvFail(attempt, 'Code not found. Check the code (codes last 3 hours).');
         } else {
-            setMsg('recvStep1Msg', 'Connection error (' + err.type + '). Try again or use Import File.');
+            recvFail(attempt, 'Connection error (' + err.type + '). Try again, or use Scan QR or a file.');
         }
-        if (recvPeer) { try { recvPeer.destroy(); } catch(e) {} recvPeer = null; }
     });
+}
+
+async function readPackageText(text) {
+    const t = String(text || '').trim();
+    if (!t) throw new Error('Nothing to open');
+    return t[0] === '{' ? JSON.parse(t) : FTX.fromText(t);
 }
 
 async function handleRecvFile(input) {
     if (!input.files.length) return;
+    setMsg('recvFileMsg', '');
     try {
-        const text = await input.files[0].text();
-        recvReceivedPkg = JSON.parse(text);
-        buildRecvTree(recvReceivedPkg);
-        showRecvStep(3);
+        gotPackage(await readPackageText(await input.files[0].text()));
     } catch(e) {
-        setMsg('recvStep1Msg', 'Invalid file: ' + e.message);
+        setMsg('recvFileMsg', 'Couldn’t open that file: ' + e.message);
     }
     input.value = '';
 }
 
+function togglePasteBox() {
+    const box = document.getElementById('pasteBox');
+    box.classList.toggle('hidden');
+    if (!box.classList.contains('hidden')) document.getElementById('recvTextBox').focus();
+}
+async function importPastedText() {
+    setMsg('recvFileMsg', '');
+    try {
+        gotPackage(await readPackageText(document.getElementById('recvTextBox').value));
+        document.getElementById('recvTextBox').value = '';
+    } catch (e) {
+        setMsg('recvFileMsg', 'Couldn’t open the text: ' + e.message);
+    }
+}
+
 function resetRecv() {
+    recvAttempt++;
     if (recvPeer) { try { recvPeer.destroy(); } catch(e) {} recvPeer = null; }
-    recvChunks = []; recvTotalChunks = 0; recvReceivedPkg = null;
+    stopScan(false);
+    recvReceivedPkg = null;
     document.getElementById('recvProgressBar').style.width = '0%';
     document.getElementById('recvProgressPct').textContent = '';
     setMsg('recvStep2Msg', '');
@@ -800,6 +1049,28 @@ async function confirmRecvImport() {
         btn.disabled = false; btn.textContent = 'Import Selected';
     }
 }
+
+// ---- WiFi check ----
+async function runNetCheck() {
+    const btn = document.getElementById('netCheckBtn');
+    btn.disabled = true; btn.textContent = 'Checking…';
+    document.getElementById('netResults').classList.remove('hidden');
+    ['netRelay','netPeer','netDirect'].forEach(id => setPath(id, '', 'Checking…'));
+    document.getElementById('netSummary').textContent = '';
+    const r = await FTX.checkNetwork();
+    setPath('netRelay', r.relay.ok ? 'ok' : 'error', r.relay.ok ? 'Works' : 'Blocked');
+    setPath('netPeer', r.peer.ok ? 'ok' : 'error', r.peer.ok ? 'Works' : 'Blocked');
+    setPath('netDirect', r.direct.ok ? 'ok' : 'error', r.direct.ok ? 'Works' : r.direct.unsupported ? 'Not supported' : 'Blocked');
+    let sum;
+    if (!r.relay.ok && !r.peer.ok) sum = 'No online transfer on this network. Use Phone to Phone (QR), a file, or text — or switch to cell data / a hotspot.';
+    else if (r.relay.ok) sum = 'Send Code works here.' + (r.peer.ok && r.direct.ok ? '' : ' (The direct link is blocked, but the saved copy gets through.)');
+    else if (r.direct.ok) sum = 'Send Code may work here, but only while both screens stay open. Phone to Phone (QR) always works.';
+    else sum = 'Send Code will probably fail here. Use Phone to Phone (QR), a file, or text.';
+    document.getElementById('netSummary').textContent = sum;
+    btn.disabled = false; btn.textContent = 'Check Again';
+}
+
+window.addEventListener('pagehide', () => { stopScan(false); if (qrSender) qrSender.stop(); });
 
 // ---- Init ----
 async function init() {
