@@ -235,7 +235,7 @@
     <div id="recvStep3" class="step">
         <div class="step-card">
             <div class="step-heading">Choose what to import</div>
-            <div class="step-sub">Uncheck any items you don't want. Existing records with the same ID will be skipped.</div>
+            <div class="step-sub">Uncheck any items you don't want. Records you already have are replaced only if this copy was saved more recently.</div>
         </div>
         <div class="tree-actions">
             <button class="btn btn-secondary btn-xs" onclick="treeSelectAll('recvTreeWrap',true)">Select All</button>
@@ -793,10 +793,8 @@ async function confirmRecvImport() {
     btn.disabled = true; btn.textContent = 'Importing…';
     try {
         const summary = await ftImportSelected(recvReceivedPkg, sel);
-        const added = summary.reduce((n, s) => n + s.added, 0);
-        const skipped = summary.reduce((n, s) => n + s.skipped, 0);
         showRecvStep(4);
-        document.getElementById('recvDoneMsg').textContent = `${added} records added, ${skipped} already existed.`;
+        document.getElementById('recvDoneMsg').textContent = ftImportSummaryText(summary) + '.';
     } catch(e) {
         setMsg('recvStep3Msg', 'Import error: ' + e.message);
         btn.disabled = false; btn.textContent = 'Import Selected';

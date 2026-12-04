@@ -120,6 +120,7 @@
         .import-preview.show{display:block;}
         .hidden{display:none!important;}
         .toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:24px;font-size:0.82em;font-weight:700;z-index:400;pointer-events:none;opacity:0;transition:opacity 0.3s;white-space:nowrap;}
+        .toast.long{white-space:normal;width:max-content;max-width:90vw;text-align:center;border-radius:14px;}
         .toast.show{opacity:1;}
         /* Selection tree */
         .tree-wrap{max-height:52vh;overflow-y:auto;border:1.5px solid var(--border-primary);border-radius:10px;margin-bottom:10px;}
@@ -447,8 +448,9 @@ function todayStr() { return new Date().toISOString().slice(0,10); }
 function showToast(msg) {
     const t = document.getElementById('toast');
     t.textContent = msg;
+    t.classList.toggle('long', msg.length > 45);
     t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), 2500);
+    setTimeout(() => t.classList.remove('show'), msg.length > 45 ? 5000 : 2500);
 }
 
 // ---- Theme ----
@@ -1299,11 +1301,9 @@ async function confirmBackupRestore() {
     btn.disabled = true; btn.textContent = 'Importing…';
     try {
         const summary = await ftImportSelected(_restorePkg, sel);
-        const totalAdded = summary.reduce((n, s) => n + s.added, 0);
-        const totalSkipped = summary.reduce((n, s) => n + s.skipped, 0);
         closeModal('backupRestoreModal');
         await renderProjectList();
-        showToast(`Restored: ${totalAdded} added, ${totalSkipped} skipped.`);
+        showToast('Restored: ' + ftImportSummaryText(summary) + '.');
     } finally { btn.disabled = false; btn.textContent = 'Restore Selected'; }
 }
 
