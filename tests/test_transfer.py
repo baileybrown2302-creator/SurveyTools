@@ -187,3 +187,38 @@ def test_wifi_check_reports_each_path(new_page):
     # The test browser can't reach anything outside, like a locked-down WiFi
     assert 'Blocked' in pg.inner_text('#netRelay')
     assert 'QR' in pg.inner_text('#netSummary')
+
+
+def test_main_transfer_qr_and_text(new_page):
+    """Main's Transfer (promoted from Beta) works on its own data: QR frames and pasted text both open."""
+    pg = new_page()
+    pg.goto(pg.base + 'transfer.html')
+    pg.evaluate("ftSaveProject({ id: 'mp', contractNo: '3999', name: 'Main Test', created: '2026-12-01' })")
+    pg.evaluate("ftSaveControlPoint({ id: 'mc1', projectId: 'mp', name: 'CP 1', n: 1, e: 2, z: 3 })")
+    pg.reload()
+    pg.wait_for_selector('#sendTreeWrap .tree-project[data-pid="mp"] .tree-cat')
+    pg.click('#startSendBtn')
+    pg.wait_for_selector('#sendStep2.show')
+    pg.click('#showQRBtn')
+    pg.wait_for_selector('#sendStepQR.show')
+    pg.evaluate("qrSender.stop()")
+    pg.add_script_tag(url=pg.base + 'lib/jsQR.js')
+    ok = pg.evaluate("""async () => {
+        const c = document.getElementById('qrCanvas'), ctx = c.getContext('2d'), dec = new FTX.Decoder();
+        let r = { done: false }, n = 0;
+        while (!r.done && n++ < 100) { qrSender.step(); const q = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height); if (q) r = dec.add(q.data); }
+        const pkg = await FTX.unpack(dec.result());
+        return pkg.projects[0].controlPoints[0].name;
+    }""")
+    assert ok == 'CP 1'
+    pg.click('#sendStepQR button:has-text("Stop")')
+    pg.click('#sendStep2 button:has-text("Copy as Text")')
+    text = pg.input_value('#sendTextBox')
+    pg.click('#receiveTab')
+    pg.click('#recvStep1 button:has-text("Paste Text")')
+    pg.fill('#recvTextBox', text)
+    pg.click('#pasteBox button')
+    pg.wait_for_selector('#recvStep3.show')
+    pg.click('#recvImportBtn')
+    pg.wait_for_selector('#recvStep4.show')
+    assert 'already up to date' in pg.inner_text('#recvDoneMsg')
