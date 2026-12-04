@@ -91,6 +91,8 @@
         /* ── List view ── */
         .record-card{background:var(--bg-secondary);border:1.5px solid var(--border-primary);border-radius:12px;padding:14px 16px;margin-bottom:8px;cursor:pointer;box-shadow:var(--shadow);transition:border-color 0.15s;}
         .record-card:hover{border-color:var(--accent-blue);}
+        .record-foot{display:flex;align-items:center;gap:8px;}.record-foot .record-meta{flex:1;min-width:0;}
+        .record-del{flex-shrink:0;padding:5px 10px;border-radius:8px;font-size:0.78em;font-weight:700;cursor:pointer;border:1.5px solid var(--accent-red);background:none;color:var(--accent-red);}
         .record-title{font-size:0.95em;font-weight:800;color:var(--text-primary);}
         .record-meta{font-size:0.75em;color:var(--text-muted);margin-top:3px;}
         .record-badge{display:inline-block;font-size:0.65em;font-weight:800;text-transform:uppercase;padding:2px 7px;border-radius:5px;margin-left:6px;vertical-align:middle;}
@@ -776,7 +778,8 @@
             }
             return `<div class="record-card" onclick="openRecord('${escHtml(rec.id)}')">
                 <div class="record-title">${escHtml(title)}${badge}</div>
-                <div class="record-meta">${escHtml(date)}${escHtml(sta)}</div>
+                <div class="record-foot"><div class="record-meta">${escHtml(date)}${escHtml(sta)}</div>
+                <button class="record-del" onclick="event.stopPropagation();deleteRecordById('${escHtml(rec.id)}')">Delete</button></div>
             </div>`;
         }).join('');
     }
@@ -877,6 +880,18 @@
         ensureRuns(rec);
         currentRecord = rec;
         showEditor();
+    }
+    // Delete a test straight from the list
+    function deleteRecordById(id) {
+        const rec = allRecords.find(r => r.id === id); if (!rec) return;
+        const runs = (rec.runs && rec.runs.length) ? rec.runs : [rec];
+        const what = ((runs[0] && (runs[0].materialType || runs[0].testCode)) || 'Soil Test') + (rec.date ? ' (' + rec.date + ')' : '');
+        showConfirm('Delete Test?', what + (runs.length > 1 ? ' and its ' + runs.length + ' tests' : '') + ' will be permanently deleted.', async () => {
+            await ftDeleteSoilTest(id).catch(()=>{});
+            allRecords = allRecords.filter(r => r.id !== id);
+            renderRecordList();
+            showToast('Test deleted');
+        });
     }
     function deleteRecord() {
         if (!currentRecord) return;

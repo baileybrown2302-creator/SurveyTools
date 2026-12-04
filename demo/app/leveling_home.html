@@ -178,7 +178,7 @@
         .loop-badge-imported, html[data-ui][data-theme="high-contrast"] .loop-badge-imported { background:var(--ui-info-soft); color:var(--ui-info); }
         .loop-meta { font-family:var(--ui-mono); font-size:0.7em; color:var(--ui-muted); word-break:normal; line-height:1.6; }
         .loop-meta .ft-ic { width:12px; height:12px; vertical-align:-1px; }
-        .loop-actions .btn-danger { width:34px; padding:0; }
+        .loop-actions .btn-danger { padding:6px 10px; }
         .new-loop-row { margin:2px 10px 10px; border:1px dashed var(--ui-line-strong); border-radius:11px; min-height:46px; }
         .new-loop-label { color:var(--ui-ink-2); font-weight:650; }
         .btn-ghost { border-color:var(--ui-line-strong); color:var(--ui-ink); background:var(--ui-surface); }
@@ -902,7 +902,7 @@
                 <button class="btn btn-primary btn-small" data-action="open-loop" data-pid="${pid}" data-lid="${l.id}">
                     ${isCurrent?'Continue':'Open'}
                 </button>
-                ${!isCurrent?`<button class="btn btn-danger btn-small" data-action="delete-loop" data-pid="${pid}" data-lid="${l.id}">✕</button>`:''}
+                <button class="btn btn-danger btn-small" data-action="delete-loop" data-pid="${pid}" data-lid="${l.id}">Delete</button>
             </div>
         </div>`;
     }
@@ -1036,11 +1036,15 @@
     function deleteLoop(pid, lid) {
         const p = projects.find(x => x.id === pid);
         const l = p?.loops?.find(x => x.id === lid); if (!p || !l) return;
-        showConfirm(`Delete "${l.name}"?`, 'All leveling data for this loop will be permanently deleted.', async () => {
+        showConfirm(`Delete "${l.name}"?`, (l.rowCount ? l.rowCount + ' station(s) and a' : 'A') + 'll leveling data for this loop will be permanently deleted. Cannot be undone.', async () => {
             p.loops = p.loops.filter(x => x.id !== lid);
             await ftDeleteLevelLoop(lid);
             const active = await getActiveLoop();
-            if (active?.loopId === lid) await ftSetSetting(ACTIVE_LOOP_KEY, null);
+            if (active?.loopId === lid) {
+                // also clear the working copy, so Leveling doesn't reopen the deleted loop
+                await ftSetSetting(ACTIVE_LOOP_KEY, null);
+                await ftDeleteLevelLoop('legacy').catch(()=>{});
+            }
             await saveProjects(); await renderAll();
         });
     }
