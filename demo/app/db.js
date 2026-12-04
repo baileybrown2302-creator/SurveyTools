@@ -134,7 +134,16 @@ async function ftGetByIndex(store, index, value) {
     r.onerror = () => rej(r.error);
   });
 }
+// Records in these stores get updatedAt (ms) each time they're saved, so an import can tell which copy
+// is newer (see ftImportSelected). Alignments live in their own database and stay add-only.
+const FT_STAMPED = new Set(['projects', 'levelProjects', 'levelLoops', 'stakeSessions', 'stakesList', 'stakeRanges',
+  'materials', 'compactionTests', 'soilTests', 'controlProjects', 'controlPoints', 'bidContracts']);
 async function ftPut(store, value, key) {
+  if (key === undefined && FT_STAMPED.has(store) && value && typeof value === 'object') value = { ...value, updatedAt: Date.now() };
+  return _ftPutRaw(store, value, key);
+}
+// Save as given, keeping the record's own updatedAt (imports)
+async function _ftPutRaw(store, value, key) {
   const db = await ftOpenDB();
   return new Promise((res, rej) => {
     const tx = db.transaction(store, 'readwrite');
@@ -445,9 +454,27 @@ async function ftExportSelected(selProjects) {
   return result;
 }
 
+// Same content? Compares records ignoring updatedAt and key order (an exported copy has been through JSON).
+function _ftSameJson(v) {
+  if (v instanceof Date) return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(x => x === undefined ? 'null' : _ftSameJson(x)).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).filter(k => k !== 'updatedAt' && v[k] !== undefined && typeof v[k] !== 'function')
+    .sort().map(k => JSON.stringify(k) + ':' + _ftSameJson(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+// Newer wins: 'added' (new here), 'same' (no change), 'updated' (incoming saved later), 'kept' (this copy is newer).
+// A copy saved before stamping existed counts as oldest; if neither has a stamp, this device's copy is kept.
+async function _ftMergeRecord(store, incoming, existing) {
+  if (!existing) { await _ftPutRaw(store, incoming); return 'added'; }
+  if (_ftSameJson(existing) === _ftSameJson(incoming)) return 'same';
+  if ((incoming.updatedAt || 0) > (existing.updatedAt || 0)) { await _ftPutRaw(store, incoming); return 'updated'; }
+  return 'kept';
+}
+
 // Import a package. selProjects mirrors the selection format; pass null to import everything.
-// Merge rule: records whose id already exists in a store are skipped.
-// Returns [{ projectId, added, skipped }]
+// Merge rule: new records are added; a record that's already here is replaced only when the incoming copy
+// was saved more recently (updatedAt). Alignments are add-only.
+// Returns [{ projectId, added, updated, same, kept, skipped }]  (skipped = same + kept)
 async function ftImportSelected(pkg, selProjects) {
   const summary = [];
   const pick = (arr, ids) => {
@@ -459,44 +486,17 @@ async function ftImportSelected(pkg, selProjects) {
   for (const pd of (pkg.projects || [])) {
     const projId = pd.project.id;
     const sel = selProjects ? selProjects.find(s => s.projectId === projId) : null;
-    let added = 0, skipped = 0;
+    const n = { added: 0, updated: 0, same: 0, kept: 0 };
+    const merge = async (store, rec, existing) => { n[await _ftMergeRecord(store, rec, existing)]++; };
 
-    const existProj = await ftGet('projects', projId);
-    if (!existProj) { await ftSaveProject(pd.project); added++; } else skipped++;
-
-    if (pd.levelProject) {
-      const lp = await ftGetLevelProject(projId);
-      if (!lp) { await ftSaveLevelProject(pd.levelProject); added++; } else skipped++;
-    }
-
-    for (const loop of pick(pd.levelLoops, sel?.levelLoops)) {
-      const ex = await ftGetLevelLoop(loop.id);
-      if (!ex) { await ftSaveLevelLoop(loop); added++; } else skipped++;
-    }
-
-    if (pd.controlProject) {
-      const cp = await ftGetControlProject(projId);
-      if (!cp) { await ftSaveControlProject(pd.controlProject); added++; } else skipped++;
-    }
-
-    for (const cp of pick(pd.controlPoints, sel?.controlPoints)) {
-      const ex = await ftGetControlPoint(cp.id);
-      if (!ex) { await ftSaveControlPoint(cp); added++; } else skipped++;
-    }
-
-    for (const sess of pick(pd.stakeSessions, sel?.stakeSessions)) {
-      const ex = await ftGetStakeSession(sess.id);
-      if (!ex) { await ftSaveStakeSession(sess); added++; } else skipped++;
-    }
-
-    for (const s of (pd.stakesList || [])) {
-      const ex = await ftGet('stakesList', s.id);
-      if (!ex) { await ftSaveStake(s); added++; } else skipped++;
-    }
-    for (const r of (pd.stakeRanges || [])) {
-      const ex = await ftGet('stakeRanges', r.id);
-      if (!ex) { await ftSaveRange(r); added++; } else skipped++;
-    }
+    await merge('projects', pd.project, await ftGet('projects', projId));
+    if (pd.levelProject) await merge('levelProjects', pd.levelProject, await ftGetLevelProject(projId));
+    for (const loop of pick(pd.levelLoops, sel?.levelLoops)) await merge('levelLoops', loop, await ftGetLevelLoop(loop.id));
+    if (pd.controlProject) await merge('controlProjects', pd.controlProject, await ftGetControlProject(projId));
+    for (const cp of pick(pd.controlPoints, sel?.controlPoints)) await merge('controlPoints', cp, await ftGetControlPoint(cp.id));
+    for (const sess of pick(pd.stakeSessions, sel?.stakeSessions)) await merge('stakeSessions', sess, await ftGetStakeSession(sess.id));
+    for (const st of (pd.stakesList || [])) await merge('stakesList', st, await ftGet('stakesList', st.id));
+    for (const r of (pd.stakeRanges || [])) await merge('stakeRanges', r, await ftGet('stakeRanges', r.id));
 
     if (pd.materials) {
       const incomingItems = pd.materials.materials || [];
@@ -506,45 +506,51 @@ async function ftImportSelected(pkg, selProjects) {
       if (selectedItems.length > 0) {
         const existingMat = await ftGetMaterials(projId);
         if (!existingMat) {
-          await ftSaveMaterials({ ...pd.materials, materials: selectedItems });
-          added += selectedItems.length;
+          await _ftPutRaw('materials', { ...pd.materials, materials: selectedItems });
+          n.added += selectedItems.length;
         } else {
+          // Materials are one record per project; match items by category + name, newer record wins per item
+          const sig = m => (m.category || '') + '|' + (m.hma_id || m.conc_id || m.gran_name || m.other_name || '');
+          const incomingNewer = (pd.materials.updatedAt || 0) > (existingMat.updatedAt || 0);
           const merged = [...(existingMat.materials || [])];
+          let changed = false;
           for (const m of selectedItems) {
-            const sig = (m.category || '') + '|' + (m.hma_id || m.conc_id || m.gran_name || m.other_name || '');
-            const dup = merged.some(e => (e.category || '') + '|' + (e.hma_id || e.conc_id || e.gran_name || e.other_name || '') === sig);
-            if (!dup) { merged.push(m); added++; } else skipped++;
+            const i = merged.findIndex(e => sig(e) === sig(m));
+            if (i < 0) { merged.push(m); n.added++; changed = true; }
+            else if (_ftSameJson(merged[i]) === _ftSameJson(m)) n.same++;
+            else if (incomingNewer) { merged[i] = m; n.updated++; changed = true; }
+            else n.kept++;
           }
-          await ftSaveMaterials({ ...existingMat, materials: merged });
+          if (changed) await _ftPutRaw('materials', { ...existingMat, materials: merged,
+            updatedAt: Math.max(existingMat.updatedAt || 0, pd.materials.updatedAt || 0) || undefined });
         }
       }
     }
 
-    for (const t of pick(pd.compactionTests, sel?.compactionTests)) {
-      const ex = await ftGetCompactionTest(t.id);
-      if (!ex) { await ftSaveCompactionTest(t); added++; } else skipped++;
-    }
-
-    for (const t of pick(pd.soilTests, sel?.soilTests)) {
-      const ex = await ftGetSoilTest(t.id);
-      if (!ex) { await ftSaveSoilTest(t); added++; } else skipped++;
-    }
-
-    for (const bid of pick(pd.bidContracts, sel?.bidContracts)) {
-      const ex = await ftGetBidContract(bid.id);
-      if (!ex) { await ftSaveBidContract(bid); added++; } else skipped++;
-    }
+    for (const t of pick(pd.compactionTests, sel?.compactionTests)) await merge('compactionTests', t, await ftGetCompactionTest(t.id));
+    for (const t of pick(pd.soilTests, sel?.soilTests)) await merge('soilTests', t, await ftGetSoilTest(t.id));
+    for (const bid of pick(pd.bidContracts, sel?.bidContracts)) await merge('bidContracts', bid, await ftGetBidContract(bid.id));
 
     const alignsIn = pick(pd.alignments, sel?.alignments);
     for (const a of alignsIn) {
       const ex = await ftGetAlignment(a.id);
-      if (!ex) { await ftSaveAlignment({ ...a, projId }); added++; } else skipped++;
+      if (!ex) { await ftSaveAlignment({ ...a, projId }); n.added++; } else n.same++;
     }
     if (alignsIn.length && pd.stationingSettings) await ftSaveStationingSettingsIfMissing(projId, pd.stationingSettings);
 
-    summary.push({ projectId: projId, added, skipped });
+    summary.push({ projectId: projId, ...n, skipped: n.same + n.kept });
   }
   return summary;
+}
+
+// "3 added, 2 updated, 10 already up to date, 1 kept (yours was newer)"
+function ftImportSummaryText(summary) {
+  const t = k => summary.reduce((s, x) => s + (x[k] || 0), 0);
+  const parts = [t('added') + ' added'];
+  if (t('updated')) parts.push(t('updated') + ' updated');
+  parts.push(t('same') + ' already up to date');
+  if (t('kept')) parts.push(t('kept') + ' kept (the copy here was newer)');
+  return parts.join(', ');
 }
 
 // --- One-tap full backup + reminder ---
