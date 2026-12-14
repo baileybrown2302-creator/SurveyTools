@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en" data-ftd-width="1280">
+<head>
+<script src="lib/ft-ui.js"></script>
+<script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Field Tools">
+  <meta name="theme-color" content="#1a1a2e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <script src="db.js"></script><script src="lib/betaseed.js"></script>
+  <script src="lib/alignments.js"></script>
+  <script src="lib/plansheets.js"></script>
+  <script src="lib/schedules.js"></script>
+  <title>Schedules — Field Tools</title>
+  <style>
+    :root {
+      --bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;
+      --text-primary:#111827;--text-secondary:#374151;--text-tertiary:#6b7280;--text-muted:#9ca3af;
+      --border-primary:#e5e7eb;--border-secondary:#d1d5db;
+      --accent-blue:#3b82f6;--accent-blue-hover:#2563eb;--accent-green:#22c55e;--accent-red:#ef4444;--accent-amber:#f59e0b;
+      --input-bg:#ffffff;--input-border:#d1d5db;--modal-overlay:rgba(0,0,0,0.65);
+      --warn-bg:#fffbeb;--warn-border:#fcd34d;--warn-text:#92400e;
+    }
+    [data-theme="high-contrast"] {
+      --bg-primary:#000;--bg-secondary:#0a0a0a;--bg-tertiary:#111;--text-primary:#fff;--text-secondary:#f0f0f0;--text-tertiary:#ccc;--text-muted:#999;
+      --border-primary:#333;--border-secondary:#444;--input-bg:#111;--input-border:#555;--warn-bg:#2a2000;--warn-border:#a16207;--warn-text:#fcd34d;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;padding-bottom:90px;}
+    .hidden{display:none!important;}
+    .top-nav{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;background:var(--bg-secondary);border-bottom:1px solid var(--border-primary);position:sticky;top:0;z-index:20;}
+    .nav-back{color:var(--accent-blue);text-decoration:none;font-weight:600;font-size:1em;background:none;border:0;cursor:pointer;}
+    .nav-title{flex:1;font-weight:800;font-size:1.05em;}
+    .theme-btn{background:var(--bg-tertiary);border:1px solid var(--border-primary);border-radius:8px;padding:6px 10px;color:var(--text-secondary);font-size:0.8em;}
+    .content{padding:12px 14px;}
+    .btn{border:0;border-radius:9px;padding:10px 14px;font-weight:700;font-size:0.92em;cursor:pointer;font-family:inherit;}
+    .btn-primary{background:var(--accent-blue);color:#fff;}
+    .btn-secondary{background:var(--bg-tertiary);color:var(--text-primary);border:1px solid var(--border-secondary);}
+    .btn-small{padding:7px 11px;font-size:0.84em;}
+    .btn:disabled{opacity:.5;}
+    .input,select.input,textarea.input{width:100%;padding:9px 10px;border:1.5px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--text-primary);font-size:16px;font-family:inherit;}
+    .label{display:block;font-size:0.78em;font-weight:700;color:var(--text-secondary);margin:8px 0 4px;}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+    .muted{color:var(--text-tertiary);font-size:0.85em;}
+    .proj-row{display:flex;gap:8px;align-items:center;margin-bottom:10px;}
+    .proj-row select{flex:1;}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+    .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:6px;scrollbar-width:none;}
+    .fchip{flex:none;border:1.5px solid var(--border-secondary);background:var(--bg-secondary);color:var(--text-secondary);border-radius:999px;padding:6px 11px;font-size:0.82em;font-weight:700;cursor:pointer;white-space:nowrap;}
+    .fchip.on{border-color:var(--c,var(--accent-blue));background:var(--c,var(--accent-blue));color:#fff;}
+    .fchip .n{opacity:.75;margin-left:4px;font-weight:600;}
+    .filters2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 8px;}
+    .filters2 .search{grid-column:1/-1;}
+    .toggles{display:flex;gap:14px;flex-wrap:wrap;font-size:0.85em;font-weight:600;color:var(--text-secondary);margin-bottom:8px;}
+    .toggles label{display:flex;gap:6px;align-items:center;}
+    .toggles input{width:18px;height:18px;}
+    .count-line{font-size:0.82em;color:var(--text-tertiary);margin:4px 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;}
+    .grp{font-size:0.78em;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--text-tertiary);margin:14px 2px 6px;}
+    .card{display:flex;gap:10px;align-items:stretch;background:var(--bg-secondary);border:1px solid var(--border-primary);border-radius:11px;padding:10px 12px;margin-bottom:7px;cursor:pointer;position:relative;}
+    .card .bar{width:5px;border-radius:3px;background:var(--c);flex:none;}
+    .card .main{flex:1;min-width:0;}
+    .card .t1{font-weight:800;font-size:1.02em;display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+    .card .t2{font-size:0.85em;color:var(--text-secondary);margin-top:2px;font-variant-numeric:tabular-nums;}
+    .card .t3{font-size:0.78em;color:var(--text-tertiary);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+    .card .side{text-align:right;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:3px;}
+    .card .sel{width:22px;height:22px;align-self:center;}
+    .pill{display:inline-block;border-radius:999px;padding:3px 9px;font-size:0.74em;font-weight:800;color:#fff;background:var(--c);white-space:nowrap;}
+    .badge{display:inline-block;border-radius:5px;padding:1px 6px;font-size:0.7em;font-weight:800;background:var(--bg-tertiary);border:1px solid var(--border-secondary);color:var(--text-secondary);}
+    .badge.warn{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn-text);}
+    .empty{padding:30px 10px;text-align:center;color:var(--text-tertiary);}
+    .bulkbar{position:fixed;left:0;right:0;bottom:0;background:var(--bg-secondary);border-top:1px solid var(--border-primary);padding:10px 14px max(10px,env(safe-area-inset-bottom));display:flex;gap:6px;flex-wrap:wrap;align-items:center;z-index:30;box-shadow:0 -4px 14px rgba(0,0,0,.08);}
+    .bulkbar .n{font-weight:800;margin-right:auto;font-size:0.9em;}
+    .stbtn{border:1.5px solid var(--c);color:var(--c);background:var(--bg-secondary);border-radius:8px;padding:8px 10px;font-weight:800;font-size:0.82em;cursor:pointer;font-family:inherit;}
+    .stbtn.on{background:var(--c);color:#fff;}
+    /* sheets */
+    .modal-overlay{position:fixed;inset:0;background:var(--modal-overlay);display:flex;align-items:flex-end;justify-content:center;z-index:100;}
+    .modal-sheet{background:var(--bg-secondary);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 16px max(18px,env(safe-area-inset-bottom));}
+    .modal-title{font-weight:800;font-size:1.1em;margin-bottom:8px;display:flex;align-items:center;gap:8px;}
+    .modal-title .x{margin-left:auto;background:none;border:0;font-size:1.4em;color:var(--text-tertiary);cursor:pointer;}
+    .sec{border-top:1px solid var(--border-primary);margin-top:12px;padding-top:10px;}
+    .sec h4{font-size:0.8em;text-transform:uppercase;letter-spacing:.04em;color:var(--text-tertiary);margin-bottom:6px;}
+    .kv{width:100%;border-collapse:collapse;font-size:0.84em;}
+    .kv td{padding:4px 6px;border-bottom:1px solid var(--border-primary);vertical-align:top;}
+    .kv td:first-child{color:var(--text-tertiary);width:44%;}
+    .hist{font-size:0.82em;color:var(--text-secondary);}
+    .hist div{padding:3px 0;border-bottom:1px dashed var(--border-primary);}
+    .photos{display:flex;gap:8px;flex-wrap:wrap;}
+    .photos .ph{width:84px;height:84px;border-radius:8px;overflow:hidden;position:relative;border:1px solid var(--border-primary);}
+    .photos .ph img{width:100%;height:100%;object-fit:cover;display:block;}
+    .photos .ph button{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:50%;width:22px;height:22px;font-size:13px;}
+    .photos .add{display:flex;align-items:center;justify-content:center;font-size:0.8em;font-weight:700;color:var(--accent-blue);border:1.5px dashed var(--border-secondary);border-radius:8px;width:84px;height:84px;cursor:pointer;text-align:center;}
+    .flags{background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);border-radius:8px;padding:7px 9px;font-size:0.82em;margin-top:8px;}
+    .status-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;}
+    .status-grid .stbtn{padding:10px 6px;}
+    /* import */
+    .drop{border:2px dashed var(--border-secondary);border-radius:12px;padding:22px 12px;text-align:center;cursor:pointer;color:var(--text-secondary);font-weight:600;}
+    .status-line{font-size:0.86em;color:var(--text-secondary);margin:8px 0;min-height:1.2em;}
+    .sheet-list label{display:flex;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--border-primary);font-size:0.88em;}
+    .sheet-list input{width:18px;height:18px;}
+    .pv-wrap{overflow:auto;max-height:52vh;border:1px solid var(--border-primary);border-radius:8px;margin-top:6px;}
+    .pv{border-collapse:collapse;font-size:0.8em;width:100%;}
+    .pv th{position:sticky;top:0;background:var(--bg-tertiary);text-align:left;padding:5px 4px;font-size:0.9em;color:var(--text-secondary);z-index:1;}
+    .pv td{padding:2px 3px;border-bottom:1px solid var(--border-primary);white-space:nowrap;}
+    .pv td.g{background:var(--bg-tertiary);font-weight:800;padding:6px;}
+    .pv input[type=text]{width:100%;min-width:44px;border:1px solid transparent;background:transparent;color:var(--text-primary);padding:4px;border-radius:5px;font-size:14px;font-family:inherit;}
+    .pv input[type=text]:focus{border-color:var(--accent-blue);background:var(--input-bg);}
+    .pv td.bad input[type=text]{background:var(--warn-bg);border-color:var(--warn-border);}
+    .pv tr.flag td:last-child{color:var(--warn-text);font-size:0.9em;white-space:normal;min-width:140px;}
+    .pv tr.off td{opacity:.45;}
+    .map-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:0.9em;}
+    /* desktop table */
+    .sc-table{width:100%;border-collapse:collapse;background:var(--bg-secondary);border:1px solid var(--border-primary);border-radius:10px;overflow:hidden;font-size:0.88em;}
+    .sc-table th{background:var(--bg-tertiary);text-align:left;padding:8px;font-size:0.85em;color:var(--text-secondary);cursor:pointer;user-select:none;white-space:nowrap;}
+    .sc-table td{padding:7px 8px;border-top:1px solid var(--border-primary);font-variant-numeric:tabular-nums;}
+    .sc-table tr:hover td{background:var(--bg-tertiary);cursor:pointer;}
+    .sc-table td.note{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-tertiary);}
+    .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:0.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;max-width:90vw;}
+    .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+    .viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:300;display:flex;align-items:center;justify-content:center;}
+    .viewer img{max-width:100%;max-height:100%;}
+    html.ftd .content{max-width:1280px;margin:0 auto;}
+    html.ftd .filters2{grid-template-columns:repeat(4,1fr);}
+    html.ftd .filters2 .search{grid-column:auto/span 2;}
+    html.ftd #cardList{display:none;}
+    html:not(.ftd) #tableWrap{display:none;}
+  </style>
+<link rel="stylesheet" href="lib/desktop.css">
+<script src="lib/desktop.js"></script>
+<link rel="stylesheet" href="lib/ft-ui.css">
+</head>
+<body>
+<div class="top-nav">
+  <a href="index.html" class="nav-back">‹ Menu</a>
+  <span class="nav-title">Schedules</span>
+  <button class="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
+</div>
+
+<div class="content">
+  <div class="proj-row">
+    <select class="input" id="projSel" onchange="selectProject(this.value)"></select>
+  </div>
+  <div id="noProject" class="empty hidden">No projects yet. Make one in <a href="project_manager.html">Project Manager</a> first.</div>
+
+  <div id="mainArea" class="hidden">
+    <div class="toolbar">
+      <button class="btn btn-primary btn-small" onclick="openImport()">⤴ Import plan PDF</button>
+      <button class="btn btn-secondary btn-small" onclick="exportCsv()" title="Export the items shown (current filter) as a CSV">⤓ Export CSV</button>
+      <button class="btn btn-secondary btn-small" onclick="openAlignMap()">Alignments</button>
+      <button class="btn btn-secondary btn-small" id="selectBtn" onclick="toggleSelect()">Select</button>
+    </div>
+
+    <div class="chips" id="schChips"></div>
+    <div class="chips" id="statusChips"></div>
+    <div class="filters2">
+      <input class="input search" id="fSearch" type="search" placeholder="Search item no. (01c, 0102, SP-01a)…" oninput="setF('q', this.value)">
+      <input class="input" id="fFrom" inputmode="decimal" placeholder="Station from (512+00)" onchange="setF('from', this.value)">
+      <input class="input" id="fTo" inputmode="decimal" placeholder="Station to" onchange="setF('to', this.value)">
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="fExisting" checked onchange="setF('existing', this.checked)"> Show existing</label>
+      <label><input type="checkbox" id="fFlagged" onchange="setF('flagged', this.checked)"> Needs a check only</label>
+      <label><input type="checkbox" id="fHeads" checked onchange="setF('heads', this.checked)"> Signal heads</label>
+    </div>
+    <div class="count-line"><span id="countLine"></span><span id="ocrNote"></span></div>
+    <div id="cardList"></div>
+    <div id="tableWrap"></div>
+  </div>
+</div>
+
+<div class="bulkbar hidden" id="bulkBar"></div>
+
+<!-- Item detail -->
+<div class="modal-overlay hidden" id="itemModal" onclick="if(event.target===this)closeItem()">
+  <div class="modal-sheet" id="itemSheet"></div>
+</div>
+
+<!-- Import -->
+<div class="modal-overlay hidden" id="importModal">
+  <div class="modal-sheet ftd-wide-sheet" style="max-width:980px">
+    <div class="modal-title">Import schedules from a plan PDF <button class="x" onclick="closeImport()">×</button></div>
+    <div id="impStep1">
+      <p class="muted" style="margin-bottom:10px">Pick the plan set. The lighting, signal and ITS schedule sheets are found automatically. Panel (breaker) schedules are skipped.</p>
+      <label class="drop" for="pdfInput"><span class="ftd-hide">Tap to choose a PDF</span><span class="ftd-only">Click to choose a PDF</span></label>
+      <input type="file" id="pdfInput" accept="application/pdf,.pdf" class="hidden" onchange="pdfPicked(this)">
+      <div class="sec" id="ocrBox">
+        <h4>Scanned plan sets (OCR)</h4>
+        <div class="muted" id="ocrState">Scanned sets need the OCR engine (about 11 MB, downloaded once).</div>
+        <button class="btn btn-secondary btn-small" id="ocrGetBtn" style="margin-top:6px" onclick="getOcr()">Download for offline use</button>
+      </div>
+    </div>
+    <div id="impStep2" class="hidden">
+      <div class="muted" id="impFile"></div>
+      <div class="status-line" id="impStatus"></div>
+      <div class="sheet-list" id="sheetList"></div>
+      <label class="label" for="pageInput">Pages to read (PDF page numbers)</label>
+      <input class="input" id="pageInput" placeholder="e.g. 157-159, 178-186">
+      <div class="row" style="margin-top:10px">
+        <button class="btn btn-primary" id="readBtn" onclick="readPages()">Read these pages</button>
+        <button class="btn btn-secondary hidden" id="ocrSearchBtn" onclick="ocrSearch()">Search all pages with OCR (slow)</button>
+        <button class="btn btn-secondary hidden" id="cancelBtn" onclick="cancelWork()">Stop</button>
+      </div>
+    </div>
+    <div id="impStep3" class="hidden">
+      <div class="status-line" id="pvSummary"></div>
+      <div class="toggles"><label><input type="checkbox" id="pvFlagOnly" onchange="renderPreview()"> Show only rows that need a check</label></div>
+      <div class="pv-wrap"><table class="pv" id="pvTable"></table></div>
+      <div class="sec"><h4>Alignment for each station label</h4><div class="map-grid" id="pvAlignMap"></div></div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn btn-secondary" onclick="backToPages()">‹ Pages</button>
+        <button class="btn btn-primary" id="saveImpBtn" onclick="saveImport()" style="margin-left:auto">Save to project</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Alignment map -->
+<div class="modal-overlay hidden" id="alignModal" onclick="if(event.target===this)closeModal('alignModal')">
+  <div class="modal-sheet">
+    <div class="modal-title">Alignments for station labels <button class="x" onclick="closeModal('alignModal')">×</button></div>
+    <p class="muted" style="margin-bottom:8px">The schedules give stations on labelled alignments ("L1", "S1", …). Pick the project alignment for each label so items show on the Station / Offset map and can be navigated to.</p>
+    <div class="map-grid" id="alignMapGrid"></div>
+    <div class="row" style="margin-top:12px"><button class="btn btn-primary" style="margin-left:auto" onclick="saveAlignMap()">Save</button></div>
+  </div>
+</div>
+
+<input type="file" id="photoInput" accept="image/*" class="hidden" onchange="photoPicked(this)">
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const S = FTSched, KINDS = S.KINDS, ST = Object.fromEntries(S.STATUSES.map(s => [s.k, s]));
+const KIND_ORDER = ['signalpole', 'head', 'lightpole', 'itspole', 'pullbox', 'conduit', 'cabinet', 'pedestal', 'dms', 'cctv', 'rwis', 'loop'];
+let projects = [], projId = null, items = [], schedProj = null, aligns = [];
+let F = { sch: 'all', status: 'all', q: '', from: '', to: '', existing: true, flagged: false, heads: true };
+let selectMode = false, selected = new Set(), sortK = 'default', sortDir = 1, openId = null;
+const $ = id => document.getElementById(id);
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let _tt; function showToast(m, ms = 2500) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), ms); }
+function toggleTheme() {
+  const hc = document.documentElement.getAttribute('data-theme') === 'high-contrast';
+  document.documentElement.setAttribute('data-theme', hc ? '' : 'high-contrast');
+  localStorage.setItem('ft_theme', hc ? '' : 'high-contrast');
+}
+function closeModal(id) { $(id).classList.add('hidden'); }
+const natCmp = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
+const fmtSta = v => S.fmtSta(v);
+const offTxt = it => it.offAbs != null ? `${it.offAbs}' ${it.side || ''}`.trim() : '';
+const lastHist = it => (it.history || []).length ? it.history[it.history.length - 1] : null;
+const kindLabel = k => (KINDS[k] || { label: k }).label;
+const kindPlural = k => kindLabel(k).replace(/(x)$/, '$1e') + 's';
+
+// ── Project ──────────────────────────────────────────────────────────────
+async function init() {
+  projects = (await ftGetAllProjects()).filter(p => !p.archived).sort((a, b) => ftProjectTitle(a).localeCompare(ftProjectTitle(b)));
+  const set = (await ftGetSetting('ftSchedules', null)) || {};
+  const qp = new URLSearchParams(location.search).get('project');
+  F = Object.assign(F, set.F || {}, { q: '', flagged: false });
+  const want = [qp, set.projId].find(id => id && projects.some(p => p.id === id)) || (projects[0] && projects[0].id);
+  $('projSel').innerHTML = projects.map(p => `<option value="${escHtml(p.id)}">${escHtml(ftProjectTitle(p))}</option>`).join('');
+  $('noProject').classList.toggle('hidden', !!projects.length);
+  $('projSel').classList.toggle('hidden', !projects.length);
+  $('fExisting').checked = F.existing; $('fHeads').checked = F.heads; $('fFrom').value = F.from || ''; $('fTo').value = F.to || '';
+  if (want) await selectProject(want);
+}
+async function selectProject(id) {
+  projId = id; $('projSel').value = id;
+  selected.clear();
+  await reload();
+  $('mainArea').classList.remove('hidden');
+  saveUiState();
+}
+async function reload() {
+  [items, schedProj, aligns] = await Promise.all([ftGetScheduleItems(projId), ftGetScheduleProject(projId), FTAlign.getForProject(projId).catch(() => [])]);
+  schedProj = schedProj || { projectId: projId, alignMap: {}, imports: [] };
+  render();
+}
+function saveUiState() { const { q, flagged, ...keep } = F; ftSetSetting('ftSchedules', { projId, F: keep }); }
+
+// ── Filters ──────────────────────────────────────────────────────────────
+function setF(k, v) { F[k] = v; selected.clear(); saveUiState(); render(); }
+function parseStaInput(s) {
+  s = String(s || '').trim(); if (!s) return null;
+  const m = s.replace(/\s/g, '').match(/^(\d+)\+(\d+(?:\.\d+)?)$/); if (m) return +m[1] * 100 + +m[2];
+  return isFinite(+s) ? +s : null;
+}
+function matchesSearch(it, q) {
+  const k = S.searchKey(q); if (!k) return true;
+  const n = S.searchKey(it.itemNo);
+  return n.includes(k) || S.searchKey(it.parentNo || '').includes(k);
+}
+function baseFiltered(ignore) {
+  const lo = parseStaInput(F.from), hi = parseStaInput(F.to);
+  return items.filter(it => {
+    if (ignore !== 'sch' && F.sch !== 'all' && it.schedule !== F.sch) return false;
+    if (ignore !== 'status' && F.status !== 'all' && (it.status || 'not_started') !== F.status) return false;
+    if (!F.existing && it.existing) return false;
+    if (!F.heads && it.kind === 'head') return false;
+    if (F.flagged && !(it.flags || []).length && !it.missing) return false;
+    if ((lo != null || hi != null) && (it.sta == null || (lo != null && it.sta < lo) || (hi != null && it.sta > hi))) return false;
+    if (F.q && !matchesSearch(it, F.q)) return false;
+    return true;
+  });
+}
+function sorted(list) {
+  const ko = k => { const i = KIND_ORDER.indexOf(k); return i < 0 ? 99 : i; };
+  const def = (a, b) => S.SCHEDULES.indexOf(a.schedule) - S.SCHEDULES.indexOf(b.schedule) || ko(a.kind) - ko(b.kind) || natCmp(a.itemNo, b.itemNo);
+  const val = {
+    item: it => it.itemNo, kind: it => kindLabel(it.kind), schedule: it => it.schedule, sta: it => it.sta ?? 1e12, off: it => it.off ?? 1e9,
+    type: it => it.type || '', status: it => S.STATUSES.findIndex(s => s.k === (it.status || 'not_started')), date: it => (lastHist(it) || {}).at || '',
+    by: it => (lastHist(it) || {}).by || '', note: it => it.note || '',
+  }[sortK];
+  if (!val) return list.sort(def);
+  return list.sort((a, b) => { const x = val(a), y = val(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : natCmp(x, y)) * sortDir || def(a, b); });
+}
+
+// ── Render ───────────────────────────────────────────────────────────────
+function render() {
+  const forSch = baseFiltered('sch'), forSt = baseFiltered('status');
+  const sc = { all: forSch.length }; forSch.forEach(i => sc[i.schedule] = (sc[i.schedule] || 0) + 1);
+  $('schChips').innerHTML = ['all', ...S.SCHEDULES].map(k => `<button class="fchip ${F.sch === k ? 'on' : ''}" onclick="setF('sch','${k}')">${k === 'all' ? 'All schedules' : k}<span class="n">${sc[k] || 0}</span></button>`).join('');
+  const stc = { all: forSt.length }; forSt.forEach(i => { const k = i.status || 'not_started'; stc[k] = (stc[k] || 0) + 1; });
+  $('statusChips').innerHTML = [{ k: 'all', label: 'Any status', color: '' }, ...S.STATUSES].map(s =>
+    `<button class="fchip ${F.status === s.k ? 'on' : ''}" style="${s.color ? '--c:' + s.color : ''}" onclick="setF('status','${s.k}')">${s.label}<span class="n">${stc[s.k] || 0}</span></button>`).join('');
+  const list = sorted(baseFiltered());
+  const flagged = items.filter(i => (i.flags || []).length || i.missing).length;
+  $('countLine').textContent = items.length ? `${list.length} of ${items.length} items${flagged ? ` · ${flagged} need a check` : ''}` : '';
+  $('selectBtn').textContent = selectMode ? 'Done' : 'Select';
+  if (!items.length) {
+    $('cardList').innerHTML = $('tableWrap').innerHTML = `<div class="empty">No schedule items in this project yet.<br><br>Use <b>Import plan PDF</b> to read the lighting, signal and ITS schedule sheets.</div>`;
+    renderBulk(); return;
+  }
+  // phone cards
+  let h = '', lastG = '';
+  if (!list.length) h = '<div class="empty">Nothing matches the filters.</div>';
+  for (const it of list.slice(0, 1500)) {
+    const g = sortK === 'default' ? it.schedule + ' · ' + kindPlural(it.kind) : '';
+    if (g && g !== lastG) { h += `<div class="grp">${escHtml(g)}</div>`; lastG = g; }
+    h += cardHtml(it);
+  }
+  $('cardList').innerHTML = h;
+  // desktop table
+  const cols = [['item', 'Item'], ['kind', 'Kind'], ['schedule', 'Schedule'], ['sta', 'Station'], ['off', 'Offset'], ['type', 'Type'], ['status', 'Status'], ['date', 'Date'], ['by', 'Initials'], ['note', 'Note']];
+  let t = `<table class="sc-table"><thead><tr>${selectMode ? '<th></th>' : ''}${cols.map(([k, l]) => `<th onclick="sortBy('${k}')">${l}${sortK === k ? (sortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>`;
+  for (const it of list) {
+    const s = ST[it.status || 'not_started'], lh = lastHist(it);
+    t += `<tr onclick="${selectMode ? `toggleSel('${escHtml(jsq(it.id))}')` : `openItem('${escHtml(jsq(it.id))}')`}">${selectMode ? `<td><input type="checkbox" ${selected.has(it.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleSel('${escHtml(jsq(it.id))}')"></td>` : ''}
+      <td><b>${escHtml(it.itemNo)}</b> ${it.existing ? '<span class="badge">EX</span>' : ''} ${(it.flags || []).length || it.missing ? '<span class="badge warn" title="' + escHtml([...(it.flags || []), it.missing ? 'Not in latest import' : ''].filter(Boolean).join('; ')) + '">check</span>' : ''}</td>
+      <td>${escHtml(kindLabel(it.kind))}</td><td>${escHtml(it.schedule)}</td>
+      <td>${it.sta != null ? (it.align ? '"' + escHtml(it.align) + '" ' : '') + fmtSta(it.sta) : escHtml(it.kind === 'conduit' ? [it.from, it.to].filter(Boolean).join(' → ') : '')}</td>
+      <td>${escHtml(offTxt(it))}</td><td>${escHtml(it.type || it.lumType || '')}</td>
+      <td><span class="pill" style="--c:${s.color}">${s.label}</span></td><td>${lh ? escHtml(String(lh.at).slice(0, 10)) : ''}</td><td>${lh ? escHtml(lh.by || '') : ''}</td>
+      <td class="note">${escHtml(it.note || '')}</td></tr>`;
+  }
+  $('tableWrap').innerHTML = t + '</tbody></table>' + (list.length ? '' : '<div class="empty">Nothing matches the filters.</div>');
+  renderBulk();
+}
+const jsq = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+function cardHtml(it) {
+  const s = ST[it.status || 'not_started'], lh = lastHist(it), flags = (it.flags || []).length || it.missing;
+  const loc = it.sta != null ? `${it.align ? '"' + escHtml(it.align) + '" ' : ''}${fmtSta(it.sta)}${offTxt(it) ? ' · ' + escHtml(offTxt(it)) : ''}`
+    : it.kind === 'conduit' ? escHtml([it.from, it.to].filter(Boolean).join(' → ') + (it.lengthFt ? ` · ${it.lengthFt} ft` : '')) : '';
+  const sub = [it.type || it.lumType, it.comments].filter(Boolean).join(' · ');
+  const click = selectMode ? `toggleSel('${escHtml(jsq(it.id))}')` : `openItem('${escHtml(jsq(it.id))}')`;
+  return `<div class="card" style="--c:${s.color}" onclick="${click}">
+    ${selectMode ? `<input type="checkbox" class="sel" ${selected.has(it.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleSel('${escHtml(jsq(it.id))}')">` : ''}
+    <div class="bar"></div>
+    <div class="main"><div class="t1">${escHtml(it.itemNo)} <span class="muted" style="font-weight:600">${escHtml(KINDS[it.kind]?.short || it.kind)}</span>
+      ${it.existing ? '<span class="badge">EX</span>' : ''}${flags ? '<span class="badge warn">check</span>' : ''}</div>
+      ${loc ? `<div class="t2">${loc}</div>` : ''}${sub ? `<div class="t3">${escHtml(sub)}</div>` : ''}</div>
+    <div class="side"><span class="pill" style="--c:${s.color}">${s.label}</span>${lh ? `<span class="muted">${escHtml(String(lh.at).slice(5, 10))} ${escHtml(lh.by || '')}</span>` : ''}${it.note ? '<span class="muted">✎ note</span>' : ''}</div>
+  </div>`;
+}
+function sortBy(k) { if (sortK === k) sortDir = -sortDir; else { sortK = k; sortDir = 1; } render(); }
+
+// ── Bulk status ──────────────────────────────────────────────────────────
+function toggleSelect() { selectMode = !selectMode; selected.clear(); render(); }
+function toggleSel(id) { selected.has(id) ? selected.delete(id) : selected.add(id); render(); }
+function renderBulk() {
+  const b = $('bulkBar');
+  b.classList.toggle('hidden', !selectMode);
+  if (!selectMode) return;
+  const shown = baseFiltered().length;
+  b.innerHTML = `<span class="n">${selected.size} selected</span><button class="stbtn" style="--c:#64748b" onclick="selectAllShown()">${selected.size === shown && shown ? 'None' : 'All ' + shown}</button>` +
+    S.STATUSES.map(s => `<button class="stbtn" style="--c:${s.color}" ${selected.size ? '' : 'disabled'} onclick="bulkStatus('${s.k}')">${s.label}</button>`).join('');
+}
+function selectAllShown() { const l = baseFiltered(); if (selected.size === l.length) selected.clear(); else l.forEach(i => selected.add(i.id)); render(); }
+async function bulkStatus(k) {
+  const by = await needInitials(); if (by === null) return;
+  const at = new Date().toISOString();
+  for (const id of selected) { const it = items.find(i => i.id === id); if (!it) continue; applyStatus(it, k, by, at); await ftSaveScheduleItem(it); }
+  showToast(`${selected.size} item${selected.size !== 1 ? 's' : ''}: ${ST[k].label}`);
+  selected.clear(); await reload();
+}
+function applyStatus(it, k, by, at) { it.status = k; it.history = (it.history || []).concat([{ status: k, at: at || new Date().toISOString(), by: by || '' }]); }
+async function needInitials() {
+  let v = (await ftGetSetting('ftInitials', '')) || '';
+  if (v) return v;
+  v = prompt('Your initials (saved on this device, added to each status change):', '');
+  if (v === null) return null;
+  v = v.trim().toUpperCase().slice(0, 5);
+  await ftSetSetting('ftInitials', v);
+  return v;
+}
+
+// ── Item detail ──────────────────────────────────────────────────────────
+let photoUrls = [];
+async function openItem(id) {
+  openId = id;
+  const it = items.find(i => i.id === id); if (!it) return;
+  const initials = (await ftGetSetting('ftInitials', '')) || '';
+  const s = it.status || 'not_started';
+  const al = alignFor(it);
+  const kids = items.filter(i => i.parentId === it.id), parent = it.parentId && items.find(i => i.id === it.parentId);
+  const fromIt = it.fromId && items.find(i => i.id === it.fromId), toIt = it.toId && items.find(i => i.id === it.toId);
+  const flags = [...(it.flags || []), it.missing ? 'Not in latest import (removed from the plans, or its number changed)' : ''].filter(Boolean);
+  const fieldRows = Object.entries(it.fields || {}).filter(([k, v]) => v !== '' && v != null);
+  const subRows = (it.sub || []).filter(r => Object.values(r).some(v => v));
+  let h = `<div class="modal-title">${escHtml(it.itemNo)} <span class="muted">${escHtml(kindLabel(it.kind))} · ${escHtml(it.schedule)}</span><button class="x" onclick="closeItem()">×</button></div>
+    <div style="font-size:0.95em;font-variant-numeric:tabular-nums">${it.sta != null ? `${it.align ? '"' + escHtml(it.align) + '" ' : ''}Sta <b>${fmtSta(it.sta)}</b>${offTxt(it) ? ' · <b>' + escHtml(offTxt(it)) + '</b>' : ''}` : ''}
+      ${it.kind === 'conduit' ? `${fromIt ? `<a href="#" onclick="openItem('${escHtml(jsq(fromIt.id))}');return false">${escHtml(it.from)}</a>` : escHtml(it.from || '?')} → ${toIt ? `<a href="#" onclick="openItem('${escHtml(jsq(toIt.id))}');return false">${escHtml(it.to)}</a>` : escHtml(it.to || '?')}${it.lengthFt ? ` · ${it.lengthFt} ft` : ''}${it.dirDrill ? ' · directional drill' : ''}` : ''}
+      ${it.existing ? ' <span class="badge">Existing</span>' : ''}${it.removeExisting ? ' <span class="badge">Remove existing</span>' : ''}</div>
+    ${it.type || it.lumType ? `<div class="muted" style="margin-top:3px">Type: ${escHtml([it.type, it.lumType].filter(Boolean).join(' · '))}</div>` : ''}
+    ${it.comments ? `<div class="muted" style="margin-top:3px">${escHtml(it.comments)}</div>` : ''}
+    ${parent ? `<div class="muted" style="margin-top:3px">On pole <a href="#" onclick="openItem('${escHtml(jsq(parent.id))}');return false">${escHtml(parent.itemNo)}</a></div>` : ''}
+    ${flags.length ? `<div class="flags"><b>Check against the plans:</b> ${escHtml(flags.join('; '))} <button class="btn btn-secondary btn-small" style="margin-left:6px;padding:3px 8px" onclick="clearFlags()">Checked</button></div>` : ''}
+    <div class="row" style="margin-top:10px">
+      ${it.sta != null ? `<button class="btn btn-primary btn-small" onclick="navigateTo()" ${al ? '' : 'disabled title="Set the alignment for this label first (Alignments)"'}>➤ Navigate / map</button>` : ''}
+      ${it.sta != null && !al ? `<span class="muted">Set an alignment for "${escHtml(it.align || '?')}" (Alignments button) to navigate.</span>` : ''}
+    </div>
+    <div class="sec"><h4>Status</h4>
+      <div class="status-grid">${S.STATUSES.map(x => `<button class="stbtn ${s === x.k ? 'on' : ''}" style="--c:${x.color}" onclick="setStatus('${x.k}')">${x.label}</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><label class="muted" for="initials">Initials</label><input class="input" id="initials" style="width:90px" maxlength="5" value="${escHtml(initials)}" onchange="ftSetSetting('ftInitials', this.value.trim().toUpperCase())"></div>
+      <div class="hist" style="margin-top:8px">${(it.history || []).slice().reverse().map(x => `<div><b style="color:${(ST[x.status] || ST.not_started).color}">${escHtml((ST[x.status] || { label: x.status }).label)}</b> · ${escHtml(new Date(x.at).toLocaleString())} ${x.by ? '· ' + escHtml(x.by) : ''}</div>`).join('') || '<span class="muted">No status changes yet.</span>'}</div>
+    </div>
+    <div class="sec"><h4>Note</h4><textarea class="input" id="noteBox" rows="3" placeholder="Note for this item" onchange="saveNote(this.value)">${escHtml(it.note || '')}</textarea></div>
+    <div class="sec"><h4>Photos</h4><div class="photos" id="photoBox"></div></div>
+    ${kids.length ? `<div class="sec"><h4>Signal heads</h4>${kids.map(k => `<div class="card" style="--c:${ST[k.status || 'not_started'].color}" onclick="openItem('${escHtml(jsq(k.id))}')"><div class="bar"></div><div class="main"><div class="t1">${escHtml(k.itemNo)}</div><div class="t3">${escHtml(Object.entries(k.fields || {}).map(([a, b]) => a + ' ' + b).join(' · '))}</div></div><div class="side"><span class="pill" style="--c:${ST[k.status || 'not_started'].color}">${ST[k.status || 'not_started'].label}</span></div></div>`).join('')}</div>` : ''}
+    ${fieldRows.length ? `<div class="sec"><h4>From the plan schedule</h4><table class="kv">${fieldRows.map(([k, v]) => `<tr><td>${escHtml(k)}</td><td>${escHtml(v)}</td></tr>`).join('')}</table></div>` : ''}
+    ${subRows.length ? `<div class="sec"><h4>Lines in this row</h4><table class="kv">${subRows.map(r => `<tr><td colspan="2">${escHtml(Object.entries(r).filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join(' · '))}</td></tr>`).join('')}</table></div>` : ''}
+    <div class="muted" style="margin-top:10px">${escHtml([it.source && it.source.file, it.source && it.source.sheet ? 'sheet ' + it.source.sheet : '', it.source && it.source.page ? 'PDF page ' + it.source.page : ''].filter(Boolean).join(' · '))}</div>`;
+  $('itemSheet').innerHTML = h;
+  $('itemModal').classList.remove('hidden');
+  renderPhotos(it);
+}
+function closeItem() { $('itemModal').classList.add('hidden'); openId = null; photoUrls.forEach(u => URL.revokeObjectURL(u)); photoUrls = []; }
+const cur = () => items.find(i => i.id === openId);
+async function setStatus(k) {
+  const it = cur(); if (!it) return;
+  let by = $('initials').value.trim().toUpperCase();
+  if (!by) { by = await needInitials(); if (by === null) return; }
+  else await ftSetSetting('ftInitials', by);
+  applyStatus(it, k, by);
+  await ftSaveScheduleItem(it);
+  showToast(`${it.itemNo}: ${ST[k].label}`);
+  await reload(); openItem(it.id);
+}
+async function saveNote(v) { const it = cur(); if (!it) return; it.note = v.trim(); await ftSaveScheduleItem(it); render(); }
+async function clearFlags() { const it = cur(); if (!it) return; it.flags = []; it.missing = false; it.checked = true; await ftSaveScheduleItem(it); await reload(); openItem(it.id); }
+function alignFor(it) { const id = it.alignId || (schedProj.alignMap || {})[it.align || '']; return id && aligns.find(a => a.id === id); }
+function navigateTo() { const it = cur(); if (!it) return; location.href = `stationing.html?project=${encodeURIComponent(projId)}&tab=nav&sched=${encodeURIComponent(it.id)}`; }
+
+// photos
+async function renderPhotos(it) {
+  const list = (await ftGetSchedulePhotos(it.id)).sort((a, b) => (a.at || '').localeCompare(b.at || ''));
+  if (openId !== it.id) return;
+  photoUrls.forEach(u => URL.revokeObjectURL(u)); photoUrls = [];
+  $('photoBox').innerHTML = list.map(p => { const u = URL.createObjectURL(p.blob); photoUrls.push(u);
+    return `<div class="ph"><img src="${u}" onclick="viewPhoto('${u}')" alt=""><button onclick="delPhoto('${escHtml(jsq(p.id))}')" title="Delete">×</button></div>`; }).join('') +
+    `<label class="add" for="photoInput">+ Photo</label>`;
+}
+function viewPhoto(u) { const v = document.createElement('div'); v.className = 'viewer'; v.innerHTML = `<img src="${u}" alt="">`; v.onclick = () => v.remove(); document.body.appendChild(v); }
+async function delPhoto(id) { if (!confirm('Delete this photo?')) return; await ftDeleteSchedulePhoto(id); const it = cur(); if (it) { it.photos = Math.max(0, (it.photos || 1) - 1); await ftSaveScheduleItem(it); renderPhotos(it); } }
+async function photoPicked(inp) {
+  const it = cur(), f = inp.files && inp.files[0]; inp.value = ''; if (!it || !f) return;
+  try {
+    const blob = await shrinkImage(f, 1600);
+    await ftSaveSchedulePhoto({ id: 'sp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), itemId: it.id, projectId: projId, at: new Date().toISOString(), blob });
+    it.photos = (it.photos || 0) + 1; await ftSaveScheduleItem(it);
+    renderPhotos(it); showToast('Photo saved');
+  } catch (e) { showToast('Could not save the photo: ' + e.message); }
+}
+async function shrinkImage(file, max) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('not an image')); i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', 0.82));
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// ── Alignment label map ──────────────────────────────────────────────────
+function guessAlign(label) {
+  const L = String(label || '').toUpperCase(); if (!L) return '';
+  const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const exact = aligns.find(a => norm(a.name) === norm(L)) || aligns.find(a => new RegExp('(^|[^A-Z0-9])' + L.replace(/[^A-Z0-9]/g, '') + '($|[^A-Z0-9])').test(String(a.name || '').toUpperCase()));
+  return exact ? exact.id : (aligns.length === 1 ? aligns[0].id : '');
+}
+function alignMapRows(labels, map, idPrefix) {
+  if (!labels.length) return '<span class="muted">No station labels.</span>';
+  if (!aligns.length) return '<span class="muted" style="grid-column:1/-1">This project has no alignments yet. Add a LandXML alignment in Project Manager (or the Control Points plan-sheet import) to put items on the map.</span>';
+  return labels.map(l => `<b>"${escHtml(l)}"</b><select class="input" id="${idPrefix}${escHtml(l)}"><option value="">— not set —</option>${aligns.map(a => `<option value="${escHtml(a.id)}" ${map[l] === a.id ? 'selected' : ''}>${escHtml(a.name || 'Alignment')}</option>`).join('')}</select>`).join('');
+}
+function openAlignMap() {
+  const labels = [...new Set(items.filter(i => i.sta != null).map(i => i.align || ''))].sort();
+  const map = Object.assign({}, schedProj.alignMap || {});
+  labels.forEach(l => { if (!map[l]) map[l] = guessAlign(l); });
+  $('alignMapGrid').innerHTML = alignMapRows(labels, map, 'am_');
+  $('alignModal').classList.remove('hidden');
+}
+async function saveAlignMap() {
+  const map = Object.assign({}, schedProj.alignMap || {});
+  $('alignMapGrid').querySelectorAll('select').forEach(s => { map[s.id.slice(3)] = s.value; });
+  schedProj.alignMap = map; await ftSaveScheduleProject(schedProj);
+  closeModal('alignModal'); showToast('Alignments saved'); reload();
+}
+
+// ── CSV export ───────────────────────────────────────────────────────────
+async function exportCsv() {
+  const list = sorted(baseFiltered());
+  if (!list.length) { showToast('No items to export'); return; }
+  const q = v => { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const head = ['Schedule', 'Kind', 'Item', 'Alignment', 'Station', 'Offset', 'Side', 'Existing', 'Type', 'From', 'To', 'Length (ft)', 'Status', 'Status Date', 'Initials', 'Note', 'Photos', 'Needs Check', 'Sheet', 'PDF Page', 'Plan Fields'];
+  const lines = [head.join(',')].concat(list.map(it => {
+    const lh = lastHist(it), st = it.status || 'not_started';
+    return [it.schedule, kindLabel(it.kind), it.itemNo, it.align, it.sta != null ? fmtSta(it.sta) : '', it.offAbs, it.side, it.existing ? 'Yes' : '', it.type || it.lumType || '',
+      it.from, it.to, it.lengthFt, ST[st].label, lh && st !== 'not_started' ? String(lh.at).slice(0, 10) : '', lh && st !== 'not_started' ? lh.by : '', it.note, it.photos || 0,
+      [...(it.flags || []), it.missing ? 'Not in latest import' : ''].filter(Boolean).join('; '), it.source && it.source.sheet, it.source && it.source.page,
+      Object.entries(it.fields || {}).filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join('; ')].map(q).join(',');
+  }));
+  const proj = projects.find(p => p.id === projId) || {};
+  const base = (ftProjectTitle(proj) || 'project').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+  const tag = [F.sch !== 'all' ? F.sch : '', F.status !== 'all' ? ST[F.status].label.replace(/\W+/g, '') : ''].filter(Boolean).map(s => '_' + s).join('');
+  const name = `${base}_schedules${tag}_${new Date().toLocaleDateString('en-CA')}.csv`;
+  try { if (await ftSaveTextFile('﻿' + lines.join('\r\n') + '\r\n', name)) showToast(`Exported ${list.length} item${list.length !== 1 ? 's' : ''}`); }
+  catch (e) { showToast('Export failed: ' + e.message); }
+}
+
+// ── Import ───────────────────────────────────────────────────────────────
+let pdfDoc = null, pdfName = '', cancelled = false, preview = [], busy = false;
+function openImport() {
+  $('importModal').classList.remove('hidden');
+  ['impStep2', 'impStep3'].forEach(i => $(i).classList.add('hidden')); $('impStep1').classList.remove('hidden');
+  ocrStateRefresh();
+}
+function closeImport() { if (busy && !confirm('Stop reading and close?')) return; cancelled = true; $('importModal').classList.add('hidden'); }
+async function ocrStateRefresh() {
+  const can = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
+  const ok = await FTPlans.ocrCached();
+  $('ocrState').textContent = ok ? 'The OCR engine is saved on this device: scanned sets can be read offline.' : can ? 'Scanned sets need the OCR engine (about 11 MB). It downloads the first time it is used, or now with the button, and then works offline.' : 'Scanned sets use the OCR engine (about 11 MB), loaded when needed.';
+  $('ocrGetBtn').classList.toggle('hidden', ok || !can);
+}
+async function getOcr() {
+  const b = $('ocrGetBtn'); b.disabled = true;
+  try { await FTPlans.cacheOcr((n, t) => { $('ocrState').textContent = `Downloading… ${n} of ${t} files`; }); showToast('OCR saved for offline use'); }
+  catch (e) { showToast('Download failed: ' + e.message); }
+  b.disabled = false; ocrStateRefresh();
+}
+function pageRangesText(nums) {
+  const s = [...new Set(nums)].sort((a, b) => a - b), out = [];
+  for (let i = 0; i < s.length; i++) { let j = i; while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++; out.push(j > i ? s[i] + '-' + s[j] : String(s[i])); i = j; }
+  return out.join(', ');
+}
+function parsePageRanges(str, max) {
+  const set = new Set();
+  for (const part of String(str || '').split(/[,;\s]+/)) {
+    const m = part.match(/^(\d+)(?:-(\d+))?$/); if (!m) continue;
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    for (let p = Math.min(a, b); p <= Math.max(a, b) && p <= max; p++) if (p >= 1) set.add(p);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+function setBusy(on) { busy = on; $('cancelBtn').classList.toggle('hidden', !on); $('readBtn').disabled = on; $('ocrSearchBtn').disabled = on; }
+function cancelWork() { cancelled = true; }
+async function pdfPicked(inp) {
+  const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
+  try {
+    const lib = await FTPlans.loadPdfJs();
+    pdfDoc = await lib.getDocument({ data: await f.arrayBuffer() }).promise; pdfName = f.name;
+  } catch (e) { showToast('Could not open the PDF: ' + e.message); return; }
+  $('impStep1').classList.add('hidden'); $('impStep2').classList.remove('hidden');
+  $('impFile').textContent = `${pdfName} · ${pdfDoc.numPages} pages`;
+  $('sheetList').innerHTML = ''; $('pageInput').value = ''; $('ocrSearchBtn').classList.add('hidden');
+  cancelled = false; setBusy(true);
+  try {
+    const r = await S.findSheets(pdfDoc, { onStatus: t => $('impStatus').textContent = t, cancel: () => cancelled });
+    showFound(r.pages);
+    if (r.scanned) {
+      $('impStatus').innerHTML = `This plan set is scanned (no text to read)${r.pages.length ? '' : ''}. Type the schedule sheet pages below, or search every page with OCR (slow: a few seconds a page).`;
+      $('ocrSearchBtn').classList.remove('hidden');
+    } else $('impStatus').textContent = r.pages.length ? `Found ${r.pages.length} schedule sheet${r.pages.length !== 1 ? 's' : ''}. Untick any you don't want, or add pages.` : 'No schedule sheets found. Type the pages to read.';
+  } catch (e) { $('impStatus').textContent = 'Search failed: ' + e.message; }
+  setBusy(false);
+}
+function showFound(pages) {
+  const names = { signalpole: 'signal pole', lightpole: 'luminaire', pole: 'pole', pullbox: 'pull box', conduit: 'conduit', cabinet: 'cabinet', pedestal: 'pedestal', dms: 'DMS', cctv: 'CCTV', rwis: 'RWIS', loop: 'loop detector' };
+  $('sheetList').innerHTML = pages.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages()"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml(p.schedule || '')} ${escHtml([...new Set(p.tables || [])].map(t => names[t] || t).join(', '))}</span></label>`).join('');
+  syncPages();
+}
+function syncPages() { $('pageInput').value = pageRangesText([...$('sheetList').querySelectorAll('input:checked')].map(i => +i.dataset.p)); }
+async function ocrSearch() {
+  cancelled = false; setBusy(true);
+  try {
+    const found = await S.findSheetsOCR(pdfDoc, { onStatus: t => $('impStatus').textContent = t, cancel: () => cancelled });
+    showFound(found);
+    $('impStatus').textContent = found.length ? `Found ${found.length} schedule sheet${found.length !== 1 ? 's' : ''}. Panel schedules may be listed too; they are skipped when read.` : 'No schedule sheets found by OCR. Type the pages to read.';
+  } catch (e) { $('impStatus').textContent = 'OCR search failed: ' + e.message; }
+  setBusy(false); ocrStateRefresh();
+}
+async function readPages() {
+  const pages = parsePageRanges($('pageInput').value, pdfDoc.numPages);
+  if (!pages.length) { showToast('Type the pages to read'); return; }
+  cancelled = false; setBusy(true);
+  try {
+    const t0 = Date.now();
+    const r = await S.readSheets(pdfDoc, pages, { onStatus: t => $('impStatus').textContent = t, cancel: () => cancelled, fileName: pdfName });
+    if (cancelled) { $('impStatus').textContent = 'Stopped.'; setBusy(false); return; }
+    preview = r.items.map((it, i) => ({ ...it, _i: i, _on: true }));
+    const secs = Math.round((Date.now() - t0) / 1000);
+    $('pvSummary').innerHTML = `${preview.length} items from ${r.tables.length} table${r.tables.length !== 1 ? 's' : ''} (${secs} s${r.usedOCR ? ', read with OCR' : ''}). ` +
+      `<b>${preview.filter(i => i.flags.length).length}</b> need a check: they are highlighted, fix them here or later in the list.` +
+      (r.warnings.length ? `<br><span style="color:var(--warn-text)">${escHtml(r.warnings.join(' · '))}</span>` : '');
+    $('impStep2').classList.add('hidden'); $('impStep3').classList.remove('hidden');
+    renderPreview(); renderPvAlignMap();
+  } catch (e) { $('impStatus').textContent = 'Reading failed: ' + e.message; console.error(e); }
+  setBusy(false); ocrStateRefresh();
+}
+function backToPages() { $('impStep3').classList.add('hidden'); $('impStep2').classList.remove('hidden'); }
+const FLAG_CELL = [[/number/i, 'itemNo'], [/station/i, 'sta'], [/offset/i, 'off'], [/LT\/RT|side/i, 'side'], [/From|To/, 'from']];
+function badCells(it) { const s = new Set(); for (const f of it.flags || []) for (const [rx, c] of FLAG_CELL) if (rx.test(f)) s.add(c); return s; }
+function renderPreview() {
+  const only = $('pvFlagOnly').checked;
+  let h = `<thead><tr><th></th><th>Item</th><th>Kind</th><th>Align</th><th>Station</th><th>Offset</th><th>Side</th><th>EX</th><th>Type / From → To</th><th>Check</th></tr></thead><tbody>`;
+  let last = '';
+  for (const it of preview) {
+    if (only && !it.flags.length) continue;
+    if (it.kind === 'head') continue;           // heads follow their pole
+    const g = `${it.schedule} · ${kindPlural(it.kind)}${it.sheet ? ' · sheet ' + it.sheet : ''}`;
+    if (g !== last) { h += `<tr><td class="g" colspan="10">${escHtml(g)}</td></tr>`; last = g; }
+    const bad = badCells(it), inp = (k, v, w) => `<td class="${bad.has(k) ? 'bad' : ''}"><input type="text" style="width:${w}px" value="${escHtml(v ?? '')}" onchange="pvEdit(${it._i},'${k}',this.value)"></td>`;
+    const heads = preview.filter(x => x.kind === 'head' && x.parentNo === it.itemNo && x.schedule === it.schedule).length;
+    h += `<tr class="${it.flags.length ? 'flag' : ''} ${it._on ? '' : 'off'}"><td><input type="checkbox" ${it._on ? 'checked' : ''} onchange="pvOn(${it._i},this.checked)"></td>
+      ${inp('itemNo', it.itemNo, 70)}<td>${escHtml(KINDS[it.kind]?.short || it.kind)}${heads ? ` <span class="muted">+${heads} heads</span>` : ''}</td>
+      ${it.kind === 'conduit' || it.kind === 'loop' ? '<td></td><td></td><td></td><td></td>' : inp('align', it.align, 40) + inp('sta', fmtSta(it.sta), 70) + inp('off', it.offAbs, 44) + inp('side', it.side, 36)}
+      <td><input type="checkbox" ${it.existing ? 'checked' : ''} onchange="pvEdit(${it._i},'existing',this.checked)"></td>
+      ${it.kind === 'conduit' ? `<td class="${bad.has('from') ? 'bad' : ''}">${escHtml((it.from || '?') + ' → ' + (it.to || '?'))}${it.lengthFt ? ' · ' + it.lengthFt + ' ft' : ''}</td>` : `<td>${escHtml(it.type || it.lumType || '')}</td>`}
+      <td>${escHtml(it.flags.join('; '))}</td></tr>`;
+  }
+  $('pvTable').innerHTML = h + '</tbody>';
+}
+function pvOn(i, on) { const it = preview[i]; it._on = on; preview.filter(x => x.kind === 'head' && x.parentNo === it.itemNo && x.schedule === it.schedule).forEach(x => x._on = on); renderPreview(); }
+function pvEdit(i, k, v) {
+  const it = preview[i];
+  if (k === 'sta') { const p = S.parseSta(v); it.sta = p ? p.sta : null; it.flags = it.flags.filter(f => !/station/i.test(f)); }
+  else if (k === 'off') { const n = S.parseOff(v); it.offAbs = n; it.flags = it.flags.filter(f => !/offset/i.test(f)); }
+  else if (k === 'side') { it.side = S.parseSide(v); it.flags = it.flags.filter(f => !/LT\/RT/i.test(f)); }
+  else if (k === 'itemNo') {
+    const old = it.itemNo; it.itemNo = String(v).trim(); it.flags = it.flags.filter(f => !/number/i.test(f));
+    preview.filter(x => x.kind === 'head' && x.parentNo === old && x.schedule === it.schedule).forEach(x => { x.parentNo = it.itemNo; x.itemNo = it.itemNo + x.itemNo.slice(old.length); });
+  }
+  else if (k === 'align') { it.align = String(v).trim().toUpperCase(); renderPvAlignMap(); }
+  else it[k] = v;
+  if (it.offAbs != null) it.off = it.side === 'LT' ? -it.offAbs : it.offAbs;
+  if (it.kind === 'signalpole') preview.filter(x => x.kind === 'head' && x.parentNo === it.itemNo && x.schedule === it.schedule).forEach(x => Object.assign(x, { align: it.align, sta: it.sta, off: it.off, offAbs: it.offAbs, side: it.side }));
+  renderPreview();
+}
+function renderPvAlignMap() {
+  const labels = [...new Set(preview.filter(i => i.sta != null).map(i => i.align || ''))].sort();
+  const map = Object.assign({}, schedProj.alignMap || {});
+  labels.forEach(l => { if (!map[l]) map[l] = guessAlign(l); });
+  $('pvAlignMap').innerHTML = alignMapRows(labels, map, 'pm_');
+}
+async function saveImport() {
+  const keep = preview.filter(i => i._on);
+  if (!keep.length) { showToast('Nothing to save'); return; }
+  $('saveImpBtn').disabled = true;
+  try {
+    const n = await saveItems(keep);
+    const map = Object.assign({}, schedProj.alignMap || {});
+    $('pvAlignMap').querySelectorAll('select').forEach(s => { map[s.id.slice(3)] = s.value; });
+    schedProj.alignMap = map;
+    schedProj.imports = (schedProj.imports || []).concat([{ file: pdfName, at: new Date().toISOString(), pages: $('pageInput').value, items: keep.length }]).slice(-20);
+    await ftSaveScheduleProject(schedProj);
+    $('importModal').classList.add('hidden');
+    await reload();
+    showToast(`Saved: ${n.added} new, ${n.updated} updated${n.missing ? `, ${n.missing} no longer in the plans (flagged)` : ''}`, 4000);
+  } catch (e) { showToast('Save failed: ' + e.message); console.error(e); }
+  $('saveImpBtn').disabled = false;
+}
+// New rows become items; rows already here keep their status, history, note and photos (plan fields are updated)
+async function saveItems(list) {
+  const existing = new Map(items.map(i => [i.id, i])), n = { added: 0, updated: 0, missing: 0 }, seen = new Set(), recs = [];
+  const PLAN = ['schedule', 'kind', 'itemNo', 'align', 'sta', 'off', 'offAbs', 'side', 'existing', 'removeExisting', 'type', 'lumType', 'comments', 'from', 'to', 'lengthFt', 'dirDrill', 'fields', 'sub', 'flags'];
+  for (const it of list) {
+    const id = S.idOf(projId, it); if (seen.has(id)) continue; seen.add(id);
+    const old = existing.get(id), rec = old ? { ...old } : { id, projectId: projId, status: 'not_started', history: [], note: '', photos: 0 };
+    for (const k of PLAN) rec[k] = it[k] ?? (k === 'flags' ? [] : null);
+    rec.source = { file: pdfName, page: it.page, sheet: it.sheet };
+    rec.missing = false;
+    if (old && old.checked) rec.flags = rec.flags.filter(f => !/OCR not sure/.test(f));   // was checked by a person already
+    if (it.kind === 'head') { rec.parentNo = it.parentNo; rec.parentId = S.idOf(projId, { schedule: it.schedule, kind: 'signalpole', itemNo: it.parentNo }); }
+    recs.push(rec); old ? n.updated++ : n.added++;
+  }
+  // conduit runs: link From / To to the items they name (for the map)
+  const pool = [...recs, ...items.filter(i => !seen.has(i.id))];
+  for (const r of recs) if (r.kind === 'conduit') {
+    const a = S.findEndpoint(pool, S.endpointRef(r.from), r.schedule), b = S.findEndpoint(pool, S.endpointRef(r.to), r.schedule);
+    r.fromId = a ? a.id : null; r.toId = b ? b.id : null;
+  }
+  for (const r of recs) await ftSaveScheduleItem(r);
+  // items of the imported schedules that are not in this import: flag, never delete
+  const schs = new Set(recs.map(r => r.schedule + '|' + r.kind));
+  for (const it of items) if (!seen.has(it.id) && schs.has(it.schedule + '|' + it.kind) && !it.missing) { it.missing = true; await ftSaveScheduleItem(it); n.missing++; }
+  return n;
+}
+
+window.addEventListener('ftdesktopchange', () => render());
+init().catch(e => { console.error(e); showToast('Could not load: ' + e.message); });
+</script>
+</body>
+</html>

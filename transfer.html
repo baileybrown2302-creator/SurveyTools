@@ -457,6 +457,7 @@ function buildProjectTreeHtml(proj, manifest, sfx) {
         t => t.nuclearSetNo ? 'Gauge Set #' + t.nuclearSetNo : 'Soil Test', null, sfx);
     html += buildCatHtml(projId, 'bidContracts', 'Bid Items', m.bidContracts, b => b.contractNo || b.id, null, sfx);
     html += buildCatHtml(projId, 'alignments', 'Alignments (LandXML)', m.alignments || [], a => a.name || 'Alignment', null, sfx);
+    html += buildCatHtml(projId, 'scheduleItems', 'Schedules (lighting / signal / ITS)', m.scheduleItems || [], it => (it.itemNo || '') + ' · ' + (it.schedule || '') + ' ' + (it.kind || ''), null, sfx);
     return html + '</div></div>';
 }
 
@@ -501,7 +502,7 @@ function getSelectionFromScope(scopeId) {
         const pid = projCb.dataset.pid;
         const checked = scope.querySelectorAll(`.tree-item-cb[data-pid="${pid}"]:checked`);
         if (checked.length === 0) return;
-        const sel = { projectId: pid, levelLoops: [], controlPoints: [], stakeSessions: [], materialIndices: [], compactionTests: [], soilTests: [], bidContracts: [], alignments: [] };
+        const sel = { projectId: pid, levelLoops: [], controlPoints: [], stakeSessions: [], materialIndices: [], compactionTests: [], soilTests: [], bidContracts: [], alignments: [], scheduleItems: [] };
         checked.forEach(cb => {
             const cat = cb.dataset.cat, id = cb.dataset.id;
             if (cat === 'materials') sel.materialIndices.push(parseInt(id));
@@ -544,6 +545,7 @@ function buildRecvTree(pkg) {
             compactionTests: pd.compactionTests || [], soilTests: pd.soilTests || [],
             bidContracts: pd.bidContracts || [],
             alignments: pd.alignments || [],
+            scheduleItems: pd.scheduleItems || [],
         };
         html += buildProjectTreeHtml(pd.project, manifest, 'recv');
     }
@@ -602,7 +604,7 @@ const PEER_ICE = { iceServers: [
 function countRecords(pkg) {
     let n = 0;
     (pkg.projects || []).forEach(pd => {
-        ['levelLoops','controlPoints','stakeSessions','compactionTests','soilTests','bidContracts','alignments'].forEach(k => n += (pd[k] || []).length);
+        ['levelLoops','controlPoints','stakeSessions','compactionTests','soilTests','bidContracts','alignments','scheduleItems'].forEach(k => n += (pd[k] || []).length);
         if (pd.materials) n += (pd.materials.materials || []).length;
     });
     return n;

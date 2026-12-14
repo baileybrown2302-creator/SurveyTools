@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-v77';
+const CACHE_NAME = 'survey-tool-v78';
 const ASSETS = [
   './',
   './index.html',
@@ -48,6 +48,10 @@ const ASSETS = [
 // doesn't download it again and a slow download can't hold up an update. Refreshed whenever it is opened online.
 const MANUAL_URL = new URL('./manual/Field_Tools_Manual.pdf', self.location).href;
 const MANUAL_CACHE = 'ft-manual';
+// The OCR engine for scanned plan sheets (~11 MB) is saved the first time it is used, in its own cache that survives
+// updates (the files never change under the same name). Not downloaded at install.
+const OCR_PREFIX = new URL('./ocr/', self.location).href;
+const OCR_CACHE = 'ft-ocr';
 
 // Install: cache all assets
 self.addEventListener('install', event => {
@@ -75,6 +79,10 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // map tiles etc. go straight to the network
   if (req.method !== 'GET') return;
+  if (url.href.startsWith(OCR_PREFIX)) {
+    event.respondWith(caches.open(OCR_CACHE).then(async c => (await c.match(req, { ignoreSearch: true })) || fetch(req).then(res => { if (res.ok) c.put(req, res.clone()); return res; })));
+    return;
+  }
   event.respondWith((async () => {
     const cache = await caches.open(url.href.split(/[?#]/)[0] === MANUAL_URL ? MANUAL_CACHE : CACHE_NAME);
     const net = fetch(req, { cache: 'no-cache' }).then(res => { if (res.ok) cache.put(req, res.clone()); return res; });

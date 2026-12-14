@@ -159,7 +159,7 @@
         <!-- Footer + changelog -->
         <div class="home-footer">
             <div>
-            <div class="footer-meta"><span>Last updated Dec 4, 2026</span></div>
+            <div class="footer-meta"><span>Last updated Dec 14, 2026</span></div>
             <div class="update-row">
                 <button class="update-btn" id="updBtn" onclick="checkForUpdates()">⟳ Check for updates</button>
                 <span class="update-ver" id="updVer"></span>
@@ -174,6 +174,19 @@
                 <span id="clToggleLabel">What’s new</span><span id="clChevron"></span>
             </button>
             <div class="changelog" id="changelog">
+
+                <div class="cl-entry">
+                    <div class="cl-date">Dec 14, 2026</div>
+                    <div class="cl-title">Schedules checklist (beta), offline OCR</div>
+                    <ul class="cl-items">
+                        <li>New Schedules tool (Beta): reads the lighting, signal and ITS schedule sheets from a plan PDF and turns every pole, signal head, pull box, conduit run, cabinet, service pedestal, DMS / CCTV / RWIS and loop detector into a checklist for the project</li>
+                        <li>Schedules: each item gets a status (Not started, Staked out, Installed, Inspected, Issue) with the date and your initials, plus a note and photos. Filter by schedule, status and station range, or search an item number like 01c</li>
+                        <li>Schedules: rows the reader wasn't sure about are marked “check”; compare them with the plan sheet. Re-importing a revised plan set keeps your statuses, notes and photos</li>
+                        <li>Station / Offset map: new ◉ button shows the project's schedule items, coloured by status. Tap one to set its status or Navigate to it</li>
+                        <li>Schedules go with the project in Project Manager backups and in Send to crew. Photos are left out unless you tick Include schedule photos</li>
+                        <li>Control Points: reading scanned plan sheets (OCR) now works without signal once it has been used one time on the phone</li>
+                    </ul>
+                </div>
 
                 <div class="cl-entry">
                     <div class="cl-date">Dec 4, 2026</div>
@@ -534,6 +547,7 @@
             { title: 'In the field', wide: true, tools: [
                 { icon: 'compass', name: 'Station / Offset', desc: 'Live station & offset from GPS \u00b7 navigate to a station', href: 'stationing.html' },
                 { icon: 'camera', name: 'Station Photos', desc: 'Photos stamped with station, offset & description', href: 'alignment_photo.html' },
+                { icon: 'bolt', name: 'Schedules', desc: 'Lighting \u00b7 Signal \u00b7 ITS checklist from the plan schedules', href: 'schedules.html', tag: 'Beta' },
             ]},
             { key: 'survey', title: 'Survey', tools: [
                 { icon: 'level', name: 'Differential Leveling', desc: 'Level loops, stadia, misclosure & accuracy', href: 'leveling_home.html' },
