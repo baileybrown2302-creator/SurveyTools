@@ -1,0 +1,25 @@
+<!DOCTYPE html><html><head>
+<!-- Chapter 5, "Reading the screen" page: PDF page 18 (footer number 17). Rebuild with:
+     python3 tools/manual_pages.py manual/pages/ch5_leveling_screen.html 18 --><meta charset="utf-8"><link rel="stylesheet" href="manual.css"></head><body>
+
+<div class="page" style="padding-top:0.62in">
+<div class="row"><div class="txt">
+<h3 style="margin-top:0">Reading the screen</h3>
+<ul>
+<li><b>Top bar:</b> current point, HI during a setup (elevation between setups), number of setups, total stadia and, during a setup, <b>FS Target</b> (the FS distance that would zero stadia). After the closing shot it also shows the misclosure and the order it meets.</li>
+<li><b>Setup panel:</b> the setup you're on, its HI, BS, BS distance and FS target, and what to do next (e.g., <i>Shoot IPs as needed, then FS to a turning point or close on a benchmark</i>).</li>
+<li><b>Level book:</b> shots are listed compactly, grouped by setup — BM, BS, IP, FS and CLOSE tags with elevation/HI and stadia.</li>
+<li><b>Stadia warnings:</b> total stadia turns yellow when it gets over 10, red over 25.</li>
+<li><b>Stadia check</b> (tap Σ Stadia in the top bar): test an FS distance before you shoot it, or use the <b>Setup Balance Calculator</b> — enter the distance from your current TP to the next known point to get where to set the level so total stadia comes out to zero.</li>
+<li><b>Editing a shot:</b> tap it for details with <span class="b">Edit</span> / <span class="b">Void</span>, or swipe right to edit and left to void/unvoid.</li>
+</ul>
+</div><div class="fig"><img src="img/leveling_finished.jpg">Finished loop: top bar with misclosure, level book</div></div>
+<h3>DiNi line leveling</h3>
+<p>On an IP, tick <span class="b">DiNi Line Leveling</span> when the DiNi reports a delta from the BS point elevation instead of a rod reading. The app stores the equivalent rod reading for TBC export, shown in remarks as <code>[Rod: X.XXX]</code>.</p>
+<p><b>Negative readings:</b> the phone's number keypad has no minus key, so the IP reading box has a <span class="b">±</span> button beside it. Tap it to make the reading negative (a point below the BS point), and tap it again to make it positive. You can tap it before or after typing the number, when adding or editing an IP.</p>
+<h3>Editing</h3>
+<p>Every point type can be edited. Changing a reading or distance recalculates everything after it and adds a timestamped note to the remarks; <span class="b">View Edit History</span> shows old → new values. Editing a BM elevation asks for confirmation first.</p>
+<div class="note" style="background:#ecfaf1;border-left-color:#16a34a"><b class="k">CONTROL POINTS</b>IPs and custom-named TPs automatically create or update a record in Control Points with a leveling observation.</div>
+<div class="foot"><span>Field Tools — How-To Manual</span><span>17</span></div>
+</div>
+</body></html>

@@ -197,6 +197,9 @@
         .modal-content h3 { margin:0 0 16px; }
         #modalFieldsContainer .input, #modalFieldsContainer .select-input { background:var(--ui-surface)!important; border-color:var(--ui-line-strong)!important; }
         #modalFieldsContainer input[type="number"] { font-size:1.15em; font-family:var(--ui-mono); min-height:50px; }
+        #modalFieldsContainer input[data-signed] { font-size:1.15em; font-family:var(--ui-mono); min-height:50px; }
+        .sign-toggle { min-width:56px; min-height:50px; border-radius:8px; border:1.5px solid var(--border-primary); background:var(--bg-secondary,transparent); color:var(--text-primary); font-size:1.5em; font-weight:700; cursor:pointer; }
+        .sign-toggle:active { background:var(--accent-blue); color:#fff; }
         .no-data-message { color:var(--ui-muted); text-align:center; padding:28px 16px; font-size:0.92em; }
         .ip-toast { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); padding:14px 22px; font-weight:750; font-size:1.05em; z-index:2000; opacity:0; transition:opacity 0.3s; pointer-events:none; }
         .ip-toast.show { opacity:1; }
@@ -646,9 +649,16 @@ function createFieldElement(field){
     }else{
         const inp=document.createElement('input');inp.type=field.type;inp.id=field.id;inp.name=field.name;inp.className='input';inp.required=field.required!==false;
         if(field.type==='number')inp.inputMode='decimal';
+        // Signed readings: the phone decimal keypad has no minus key, so use a text box plus a +/- button
+        if(field.signed){inp.type='text';inp.inputMode='decimal';inp.autocomplete='off';inp.pattern='\\s*[\\-\u2212]?(\\d+\\.?\\d*|\\.\\d+)\\s*';inp.title='Number, e.g. -1.234';inp.dataset.signed='1';}
         if(field.placeholder)inp.placeholder=field.placeholder;if(field.value!==undefined)inp.value=field.value;if(field.step)inp.step=field.step;if(field.disabled)inp.disabled=true;
         inp.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&(field.type==='number'||field.type==='text')){e.preventDefault();const all=Array.from(modalFieldsContainer.querySelectorAll('input:not([type="hidden"]):not([disabled]):not([type="checkbox"]),select:not([disabled])')).filter(el=>{const g=el.closest('div[id^="group-"]');return g&&g.style.display!=='none';});const idx=all.indexOf(inp);if(idx>=0&&idx<all.length-1){all[idx+1].focus();all[idx+1].select();}else{modalForm.requestSubmit();}}});
-        fg.appendChild(inp);
+        if(field.signed){const wr=document.createElement('div');wr.style.cssText='display:flex;gap:8px;align-items:stretch;';inp.style.flex='1';
+            const sb=document.createElement('button');sb.type='button';sb.className='sign-toggle';sb.textContent='\u00B1';sb.title='Make the reading negative / positive';sb.setAttribute('aria-label','Toggle minus sign');
+            sb.addEventListener('pointerdown',e=>e.preventDefault()); // keep the keypad open
+            sb.addEventListener('click',()=>{const v=inp.value.trim().replace(/^\u2212/,'-');inp.value=v.startsWith('-')?v.slice(1):'-'+v;inp.focus();const n=inp.value.length;try{inp.setSelectionRange(n,n);}catch(e){}});
+            wr.appendChild(inp);wr.appendChild(sb);fg.appendChild(wr);}
+        else fg.appendChild(inp);
     }
     return fg;
 }
@@ -657,7 +667,7 @@ function showModal(title,fieldsConfig,submitHandler,onModalCreateCallback){
     fieldsConfig.forEach(f=>modalFieldsContainer.appendChild(createFieldElement(f)));
     if(onModalCreateCallback)onModalCreateCallback(modalFieldsContainer);
     modalForm.onsubmit=(e)=>{e.preventDefault();const fd=new FormData(modalForm);const data=Object.fromEntries(fd.entries());
-        fieldsConfig.forEach(f=>{if(f.type==='info')return;if(f.type==='number'&&data[f.name]!==undefined&&data[f.name]!=='')data[f.name]=parseFloat(data[f.name]);if(f.type==='checkbox')data[f.name]=fd.has(f.name);if(f.dependentFields&&data[f.name])f.dependentFields.forEach(df=>{if(df.type==='number'&&data[df.name]!==undefined&&data[df.name]!=='')data[df.name]=parseFloat(data[df.name]);});});
+        fieldsConfig.forEach(f=>{if(f.type==='info')return;if(f.type==='number'&&data[f.name]!==undefined&&String(data[f.name]).trim()!=='')data[f.name]=parseFloat(String(data[f.name]).trim().replace(/^\u2212/,'-'));if(f.type==='checkbox')data[f.name]=fd.has(f.name);if(f.dependentFields&&data[f.name])f.dependentFields.forEach(df=>{if(df.type==='number'&&data[df.name]!==undefined&&data[df.name]!=='')data[df.name]=parseFloat(data[df.name]);});});
         if(submitHandler(data))inputModal.classList.add('hidden');
     };
     inputModal.classList.remove('hidden');
@@ -1154,7 +1164,7 @@ function handleEditRow(event){
             } else if(rte.type==='IP'){
                 editFields.push({id:'editPointName',name:'pointName',label:'Point Name:',type:'text',value:rte.pointName});
                 editFields.push({id:'editDiNiLL',name:'isDiNiLineLeveling',label:'',type:'checkbox',checkboxLabel:'DiNi Line Leveling (reading = delta from BS point elev)',checked:!!rte.isDiNiLineLeveling});
-                editFields.push({id:'editIfs',name:'ifs',label:rte.isDiNiLineLeveling?`Delta Reading (${u}):`:`IFS Reading (${u}):`,type:'number',step:'0.001',value:rte.ifs});
+                editFields.push({id:'editIfs',name:'ifs',signed:true,label:rte.isDiNiLineLeveling?`Delta Reading (${u}):`:`IFS Reading (${u}):`,type:'number',step:'0.001',value:rte.ifs});
                 editFields.push({id:'editIfsDist',name:'ifsDist',label:`IFS Distance (${u}):`,type:'number',step:'0.001',value:rte.ifsDist});
             } else {
                 editFields.push({id:'editPointName',name:'pointName',label:'Point Name:',type:'text',value:rte.pointName});
@@ -1324,7 +1334,7 @@ function handleAddIP(){if(!activeSetupData)return;
     const lastIPs=levelRows.filter(r=>r.type==='IP'&&!r.isVoid&&activeSetupData.ips.some(ip=>ip.id===r.id));
     const lastIP=lastIPs.length>0?lastIPs[lastIPs.length-1]:null;
     const lastIPBannerText=lastIP?`Last IP — ${lastIP.pointName}: ${formatNumber(lastIP.elevation)} ${projectDetails.units||'ft'}`:'No IPs recorded yet for this setup.';
-    showModal('Add IP',[{id:'lastIPBanner',name:'lastIPBanner',label:'',type:'info',text:lastIPBannerText},{id:'ipName',name:'ipName',label:'IP Name:',type:'text',placeholder:'e.g., MH-1',required:true},{id:'ipCode',name:'ipCode',label:'Code (CSV):',type:'text',placeholder:'e.g., INV EL',required:false},{id:'isDiNiLL',name:'isDiNiLL',label:'',type:'checkbox',checkboxLabel:'DiNi Line Leveling (reading = delta from BS point elev)',checked:lastDiNiLL},{id:'ifsReading',name:'ifsReading',label:`IFS from ${activeSetupData.setupTPName} (HI: ${formatNumber(activeSetupData.hi)}):`,type:'number',step:'0.001',required:true},{id:'ifsDist',name:'ifsDist',label:`IFS Dist (${projectDetails.units}):`,type:'number',step:'0.001',required:true},{id:'ifsDistMethod',name:'ifsDistMethod',label:'Distance Method:',type:'select',value:'direct',options:[{value:'direct',text:'Direct'},{value:'threeWire',text:'Three-Wire'}],eventListener:(e)=>toggleDistanceFields(document.getElementById('modalFieldsContainer'),e.target.value,'ifs')},{id:'ifsUpperWire',name:'ifsUpperWire',label:'Upper Wire:',type:'number',step:'0.001',required:false},{id:'ifsMiddleWire',name:'ifsMiddleWire',label:'Middle Wire:',type:'number',step:'0.001',required:false},{id:'ifsLowerWire',name:'ifsLowerWire',label:'Lower Wire:',type:'number',step:'0.001',required:false}],(data)=>{
+    showModal('Add IP',[{id:'lastIPBanner',name:'lastIPBanner',label:'',type:'info',text:lastIPBannerText},{id:'ipName',name:'ipName',label:'IP Name:',type:'text',placeholder:'e.g., MH-1',required:true},{id:'ipCode',name:'ipCode',label:'Code (CSV):',type:'text',placeholder:'e.g., INV EL',required:false},{id:'isDiNiLL',name:'isDiNiLL',label:'',type:'checkbox',checkboxLabel:'DiNi Line Leveling (reading = delta from BS point elev)',checked:lastDiNiLL},{id:'ifsReading',name:'ifsReading',signed:true,label:`IFS from ${activeSetupData.setupTPName} (HI: ${formatNumber(activeSetupData.hi)}):`,type:'number',step:'0.001',required:true},{id:'ifsDist',name:'ifsDist',label:`IFS Dist (${projectDetails.units}):`,type:'number',step:'0.001',required:true},{id:'ifsDistMethod',name:'ifsDistMethod',label:'Distance Method:',type:'select',value:'direct',options:[{value:'direct',text:'Direct'},{value:'threeWire',text:'Three-Wire'}],eventListener:(e)=>toggleDistanceFields(document.getElementById('modalFieldsContainer'),e.target.value,'ifs')},{id:'ifsUpperWire',name:'ifsUpperWire',label:'Upper Wire:',type:'number',step:'0.001',required:false},{id:'ifsMiddleWire',name:'ifsMiddleWire',label:'Middle Wire:',type:'number',step:'0.001',required:false},{id:'ifsLowerWire',name:'ifsLowerWire',label:'Lower Wire:',type:'number',step:'0.001',required:false}],(data)=>{
     let fir=data.ifsReading,fid=data.ifsDist;const isDiNi=!!data.isDiNiLL;lastDiNiLL=isDiNi;
     if(data.ifsDistMethod==='threeWire'){if(isNaN(data.ifsUpperWire)||isNaN(data.ifsMiddleWire)||isNaN(data.ifsLowerWire)){alert("Valid three-wire required.");return false;}if(!(data.ifsUpperWire>data.ifsMiddleWire&&data.ifsMiddleWire>data.ifsLowerWire)){alert("Upper>Middle>Lower.");return false;}const i1=data.ifsUpperWire-data.ifsMiddleWire,i2=data.ifsMiddleWire-data.ifsLowerWire;if(Math.abs(i1-i2)>0.02&&!confirm(`Intervals differ. OK?`))return false;fir=(data.ifsUpperWire+data.ifsMiddleWire+data.ifsLowerWire)/3;fid=(data.ifsUpperWire-data.ifsLowerWire)*STADIA_FACTOR;}else{if(isNaN(fir)||isNaN(fid)||!data.ipName){alert("Valid IP data required.");return false;}}
     let ie;
