@@ -295,6 +295,17 @@
     const t = clean(s).replace(/[Oo]/g, '0').replace(/[Il|]/g, '1');
     const m = t.match(/(\d+(?:\.\d+)?)\s*['′`]?/); return m ? +m[1] : null;
   }
+  // Is an OCR'd offset doubtful?  cellText = the reading used, checkText = a second, independent read (null: none).
+  // → null (fine) or { read, alt }: letters in the cell ("Is" → 1), or the two reads give different numbers.
+  function offsetDoubt(cellText, checkText) {
+    const t = clean(cellText); if (!t) return null;
+    const read = parseOff(t);
+    if (/[^0-9'"′`.\s°]/.test(t)) return { read: read == null ? t : read, alt: null };
+    if (checkText == null) return null;
+    const alt = parseOff(checkText);
+    if (alt == null) return { read, alt: null };
+    return alt !== read ? { read, alt } : null;
+  }
   function parseSide(s) { const t = clean(s).toUpperCase().replace(/[^A-Z]/g, ''); return /^L/.test(t) ? 'LT' : /^R/.test(t) ? 'RT' : t === 'CL' ? 'CL' : ''; }
   const alignOf = s => { const m = clean(s).match(/"?\s*([A-Za-z][A-Za-z0-9]{0,4})\s*"?/); return m ? m[1].toUpperCase() : ''; };
   // Item numbers: "03 01" → 0301, "03 a" → 03a, "04 A" → 04A, "CAB 02B" → CAB 02B
@@ -387,7 +398,11 @@
       if (row.cconf) {
         const key = [...R.id, ...R.station, R.offset, R.side].filter(i => i != null && i >= 0);
         const low = key.filter(i => row.cconf[i] != null && row.cconf[i] < 40);
-        if (low.length) it.flags.push('OCR not sure: ' + [...new Set(low.map(i => R.id.includes(i) ? 'number' : R.station.includes(i) ? 'station' : i === R.offset ? 'offset' : 'LT/RT'))].join(', '));
+        const what = [...new Set(low.map(i => R.id.includes(i) ? 'number' : R.station.includes(i) ? 'station' : i === R.offset ? 'offset' : 'LT/RT'))];
+        // offsets are read twice on scanned sheets; two reads that disagree (or letters in the cell) mean "check it"
+        const od = R.offset >= 0 && row.check && R.offset in row.check ? offsetDoubt(cell(row, R.offset), row.check[R.offset]) : (R.offset >= 0 ? offsetDoubt(cell(row, R.offset), null) : null);
+        if (od && !what.includes('offset')) what.push('offset');
+        if (what.length) it.flags.push('OCR not sure: ' + what.join(', ') + (od && od.alt ? ` (read ${od.read} or ${od.alt})` : ''));
       }
       if (/REMOVE|SALVAGE/i.test(it.comments || '') && !/REPLACE/i.test(it.comments || '')) it.remove = true;
       // every other column as a plain field
@@ -634,14 +649,19 @@
         if (!old || conf >= oldConf - 5) { row.cells[job.ci] = txt; row.cconf = row.cconf || {}; row.cconf[job.ci] = conf; }
       }
     }
+    // offsets: a second read, cell by cell with other settings, to compare with (see offsetDoubt)
+    if (R.offset >= 0) await ocrCells(model, worker, tab, R.offset, "0123456789'", '7', false, false, true);
     await worker.setParameters({ tessedit_char_whitelist: '' });
   }
   // OCR each cell of one column on its own (psm 7 = one line, 10 = one character); noQuotes: wipe quote marks first
-  async function ocrCells(model, worker, tab, ci, wl, psm, noQuotes, onlyEmpty) {
+  // checkOnly: keep the cell as read, put this reading in row.check[ci] (a second opinion; '' = nothing readable)
+  async function ocrCells(model, worker, tab, ci, wl, psm, noQuotes, onlyEmpty, checkOnly) {
     const col = tab.cols[ci], s = model.scale, up = 3; if (!col) return;
     await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: wl, preserve_interword_spaces: '0' });
     for (const row of tab.rows) {
       if (onlyEmpty && row.cells[ci]) continue;
+      if (checkOnly && !clean(row.cells[ci])) continue;
+      if (checkOnly) { row.check = row.check || {}; row.check[ci] = ''; }
       const X = Math.floor(col.x0 * s) + 1, Y = Math.floor(row.y0 * s) + 1, Wd = Math.ceil((col.x1 - col.x0) * s) - 2, Ht = Math.ceil((row.y1 - row.y0) * s) - 2;
       if (Wd < 3 || Ht < 3) continue;
       const c = document.createElement('canvas'); c.width = Wd * up + 30; c.height = Ht * up + 30;
@@ -661,6 +681,7 @@
       if (!(data.text || '').trim() && psm === '10') { await worker.setParameters({ tessedit_pageseg_mode: '8' }); data = (await worker.recognize(c)).data; await worker.setParameters({ tessedit_pageseg_mode: psm }); }
       c.width = c.height = 0;
       const t = (data.text || '').replace(/\s+/g, onlyEmpty ? ' ' : '').trim(), conf = data.confidence;
+      if (checkOnly) { row.check[ci] = t; continue; }
       if (!t) continue;
       const oldConf = row.cconf && row.cconf[ci] != null ? row.cconf[ci] : -1;
       if (conf >= oldConf - 10 || !row.cells[ci]) { row.cells[ci] = t; row.cconf = row.cconf || {}; row.cconf[ci] = conf; }
@@ -848,7 +869,7 @@
           tables.push({ page: p, sheet, schedule: sch, kind: tab.kind, rows: tab.rows.length, items: its.length, cols: tab.cols.map(c => c.path) });
           items.push(...its);
         }
-        if (opts.debug) opts.debug.push({ page: p, model: { titles: model.titles, nWords: model.words.length, rulesH: model.rules.h.length, rulesV: model.rules.v.length }, tabs: tabs.map(t => ({ kind: t.kind, box: t.box, cols: t.cols.map(c => c.path), rows: t.rows.map(r => ({ cells: r.cells, sub: r.sub, conf: r.conf, green: r.green })) })) });
+        if (opts.debug) opts.debug.push({ page: p, model: { titles: model.titles, nWords: model.words.length, rulesH: model.rules.h.length, rulesV: model.rules.v.length }, tabs: tabs.map(t => ({ kind: t.kind, box: t.box, cols: t.cols.map(c => c.path), rows: t.rows.map(r => ({ cells: r.cells, sub: r.sub, conf: r.conf, green: r.green, check: r.check })) })) });
         model.canvas.width = model.canvas.height = 0;
       }
     } finally { if (worker) await worker.terminate(); }
@@ -879,7 +900,7 @@
 
   const api = { KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
     parseSta, parseOff, parseSide, itemNoOf, searchKey, fmtSta, idOf, endpointRef, findEndpoint, scheduleOfSheet, sheetNoOf, titlesFromWords, titlesFromOcr,
-    pageModel, findSheets, findSheetsOCR, readSheets };
+    pageModel, findSheets, findSheetsOCR, readSheets, offsetDoubt };
   root.FTSched = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

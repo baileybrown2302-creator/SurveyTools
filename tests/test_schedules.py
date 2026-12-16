@@ -96,6 +96,13 @@ def test_reads_scanned_pdf_with_ocr(new_page):
     got = {(i['kind'], i['itemNo']): (i.get('sta'), i.get('offAbs'), i.get('side')) for i in items if i['kind'] in ('signalpole', 'pullbox')}
     right = [k for k, v in want.items() if got.get(k) == v]
     assert len(right) >= 9, f'only {len(right)} of 10 read right: {got}'
+    # every offset read wrong carries a check mark; and not too many right ones do
+    full = {(i['kind'], i['itemNo']): i for i in items if i['kind'] in ('signalpole', 'pullbox')}
+    off_flag = lambda i: any('offset' in f for f in i['flags'])
+    for k, v in want.items():
+        if k in full and full[k].get('offAbs') != v[1]:
+            assert off_flag(full[k]), f'{k}: offset {full[k].get("offAbs")} (should be {v[1]}) not flagged'
+    assert sum(off_flag(full[k]) for k in want if k in full) <= 3
     assert all(i['schedule'] == 'Signal' for i in items)
     assert by(items, 'signalpole', '01D')['existing']              # green row + X
     # signal heads: one item per vehicle-head line, placed at the pole
@@ -107,6 +114,18 @@ def test_reads_scanned_pdf_with_ocr(new_page):
     runs = sorted(i['itemNo'] for i in items if i['kind'] == 'conduit')
     assert runs == ['0101', '0102', '0103', '0104', '0105', '0106', '0107']
     assert by(items, 'conduit', '0103')['lengthFt'] == 95
+
+
+def test_offset_doubt(new_page):
+    """Scanned sheets: each offset is read twice; different numbers, or letters in the cell, mean "check it"."""
+    pg = new_page(); pg.goto(pg.base + 'beta/schedules.html')
+    d = lambda a, b: pg.evaluate('([a, b]) => FTSched.offsetDoubt(a, b)', [a, b])
+    assert d("55'", '59') == {'read': 55, 'alt': 59}
+    assert d("53'", '53') is None and d('53"', "53'") is None
+    assert d('Is', '77') == {'read': 1, 'alt': None}            # letters turned into a number
+    assert d('11', '111') == {'read': 11, 'alt': 111}           # a dropped digit
+    assert d("60'", '') == {'read': 60, 'alt': None}             # second read found nothing
+    assert d("53'", None) is None and d('', '5') is None
 
 
 # ── Page: import, checklist, status, re-import ───────────────────────────
