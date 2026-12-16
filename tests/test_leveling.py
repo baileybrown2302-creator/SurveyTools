@@ -48,3 +48,40 @@ def test_ip_reading_negative_sign_button(new_page):
     assert abs(ip['elevation'] - 99.5) < 1e-9
     assert abs(ip['diNiRodReading'] - 5.5) < 1e-9
     assert not pg.errors
+
+
+def _submit(pg, values):
+    for k, v in values.items():
+        pg.fill('#' + k, v)
+    pg.evaluate("document.getElementById('modalForm').requestSubmit()"); pg.wait_for_timeout(300)
+
+
+def test_open_setup_survives_reopening_the_loop(new_page):
+    """A loop closed mid-setup (BS shot, no FS yet) reopens with IP / FS active, not BM / Setup."""
+    pg = new_page()
+    open_beta_with_sample(pg)
+    pg.goto(pg.base + 'beta/leveling_home.html'); pg.wait_for_timeout(1200)
+    pg.evaluate("openLoop('beta_test', 'loop_beta_sample')"); pg.wait_for_timeout(2500)
+    pg.evaluate("levelRows=[];tpCounter=0;lastCalculatedElevation=null;lastPointNameForBS=null;activeSetupData=null;currentHI=null;renderTable()")
+    pg.evaluate("handleAddBM()"); pg.wait_for_timeout(200); _submit(pg, {'bmName': 'BM1', 'bmElevation': '100'})
+    pg.evaluate("handleStartSetup()"); pg.wait_for_timeout(200); _submit(pg, {'bsReading': '5', 'bsDist': '50'})
+    pg.evaluate("handleAddIP()"); pg.wait_for_timeout(200)
+    pg.check('#isDiNiLL'); _submit(pg, {'ipName': 'MH-1', 'ifsReading': '-0.5', 'ifsDist': '20'})
+    pg.click('#modalCancelButton')  # quick-repeat opened the next IP
+    pg.wait_for_timeout(500)
+    pg.reload(); pg.wait_for_timeout(2500)
+    st = pg.evaluate("""() => ({bm: addBMButtonMobile.disabled, su: startSetupButtonMobile.disabled,
+        ip: addIPButtonMobile.disabled, fs: addFSButtonMobile.disabled, delIP: deleteLastIPButton.disabled,
+        a: activeSetupData, hi: currentHI, dini: lastDiNiLL})""")
+    assert st['bm'] and st['su'] and not st['ip'] and not st['fs'] and not st['delIP']
+    a = st['a']
+    assert a['hi'] == 105 and a['bsReading'] == 5 and a['prevPointName'] == 'BM1' and a['prevPointElevation'] == 100
+    assert a['setupTPName'] == 'TP1' and [ip['pointName'] for ip in a['ips']] == ['MH-1'] and st['dini']
+    # Finish the setup after reopening: FS on TP1
+    pg.evaluate("handleAddFS()"); pg.wait_for_timeout(200); _submit(pg, {'fsReading': '4', 'fsDist': '50'})
+    fs = pg.evaluate("levelRows.find(r => r.type === 'TP_FS')")
+    assert fs['pointName'] == 'TP1' and abs(fs['elevation'] - 101) < 1e-9 and fs['prevPointNameForM5'] == 'BM1'
+    assert pg.evaluate("activeSetupData") is None and not pg.evaluate("startSetupButtonMobile.disabled")
+    pg.reload(); pg.wait_for_timeout(2500)
+    assert pg.evaluate("activeSetupData") is None and pg.evaluate("addIPButtonMobile.disabled")
+    assert not pg.errors
