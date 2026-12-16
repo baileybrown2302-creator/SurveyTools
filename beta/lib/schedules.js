@@ -791,14 +791,18 @@
       const page = await pdf.getPage(p), tx = await ps.pageTextItems(pdfjs, page, p);
       if (!ps.textLooksUsable(tx.items)) continue;
       textPages++;
-      const words = tx.items;
-      const titles = titlesFromWords(words.flatMap(it => it.str.split(/\s+/).length > 1 ? splitItem(it) : [it]));
-      if (titles.length) {
-        const sheet = sheetNoOf(words, tx.w, tx.h);
-        found.push({ page: p, sheet, schedule: scheduleOfSheet(sheet, words.map(w => w.str).join(' ')), tables: titles.map(t => t.kind) });
-      }
+      const hit = sheetOfPage(tx, p); if (hit) found.push(hit);
     }
     return { pages: found, scanned: textPages < pdf.numPages * 0.3, textPages };
+  }
+  // One page's text (FTPlans.pageTextItems) \u2192 { page, sheet, schedule, tables } if it holds schedule tables, else null.
+  // Also used by Plan Set Import, which looks for every kind of sheet in one pass.
+  function sheetOfPage(tx, p) {
+    const words = tx.items;
+    const titles = titlesFromWords(words.flatMap(it => it.str.split(/\s+/).length > 1 ? splitItem(it) : [it]));
+    if (!titles.length) return null;
+    const sheet = sheetNoOf(words, tx.w, tx.h);
+    return { page: p, sheet, schedule: scheduleOfSheet(sheet, words.map(w => w.str).join(' ')), tables: titles.map(t => t.kind) };
   }
   function splitItem(it) {
     const cw = (it.x1 - it.x0) / Math.max(1, it.str.length), out = []; let pos = 0;
@@ -900,7 +904,7 @@
 
   const api = { KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
     parseSta, parseOff, parseSide, itemNoOf, searchKey, fmtSta, idOf, endpointRef, findEndpoint, scheduleOfSheet, sheetNoOf, titlesFromWords, titlesFromOcr,
-    pageModel, findSheets, findSheetsOCR, readSheets, offsetDoubt };
+    pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt };
   root.FTSched = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
