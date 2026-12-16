@@ -6,7 +6,7 @@ const FT_IS_BETA = typeof location !== 'undefined' && /\/beta\//.test(location.p
 const FT_DB_NAME = 'FieldToolsDemoDB';
 const FT_AP_DB_NAME = 'FieldToolsDemoStationPhotos';
 const FT_BACKUP_LS = FT_IS_BETA ? 'ftLastBackupBeta' : 'ftLastBackup';
-const FT_DB_VERSION = 6;
+const FT_DB_VERSION = 7;
 let _dbPromise = null;
 
 function ftOpenDB() {
@@ -96,6 +96,17 @@ function ftOpenDB() {
         const s = db.createObjectStore('bidContracts', { keyPath: 'id' });
         s.createIndex('created', 'created');
       }
+      // Schedules: lighting / signal / ITS items read from plan schedule sheets (schedules.html)
+      if (!db.objectStoreNames.contains('scheduleItems')) {
+        const s = db.createObjectStore('scheduleItems', { keyPath: 'id' });
+        s.createIndex('projectId', 'projectId');
+      }
+      if (!db.objectStoreNames.contains('scheduleProjects')) db.createObjectStore('scheduleProjects', { keyPath: 'projectId' });
+      if (!db.objectStoreNames.contains('schedulePhotos')) {
+        const s = db.createObjectStore('schedulePhotos', { keyPath: 'id' });
+        s.createIndex('itemId', 'itemId');
+        s.createIndex('projectId', 'projectId');
+      }
     };
     req.onsuccess = e => {
       const db = e.target.result;
@@ -137,7 +148,7 @@ async function ftGetByIndex(store, index, value) {
 // Records in these stores get updatedAt (ms) each time they're saved, so an import can tell which copy
 // is newer (see ftImportSelected). Alignments live in their own database; lib/alignments.js stamps them.
 const FT_STAMPED = new Set(['projects', 'levelProjects', 'levelLoops', 'stakeSessions', 'stakesList', 'stakeRanges',
-  'materials', 'compactionTests', 'soilTests', 'controlProjects', 'controlPoints', 'bidContracts']);
+  'materials', 'compactionTests', 'soilTests', 'controlProjects', 'controlPoints', 'bidContracts', 'scheduleItems', 'scheduleProjects']);
 async function ftPut(store, value, key) {
   if (key === undefined && FT_STAMPED.has(store) && value && typeof value === 'object') value = { ...value, updatedAt: Date.now() };
   return _ftPutRaw(store, value, key);
@@ -323,6 +334,36 @@ async function ftGetBidContractsForProject(projectId) {
   return all.filter(b => ftBidMatchesProject(b, proj || { id: projectId }));
 }
 
+// --- Schedules (lighting / signal / ITS checklist) ---
+async function ftGetScheduleProject(projectId) { return ftGet('scheduleProjects', projectId); }
+async function ftSaveScheduleProject(rec) { return ftPut('scheduleProjects', rec); }
+async function ftGetScheduleItems(projectId) { return ftGetByIndex('scheduleItems', 'projectId', projectId); }
+async function ftGetScheduleItem(id) { return ftGet('scheduleItems', id); }
+async function ftSaveScheduleItem(it) { return ftPut('scheduleItems', it); }
+async function ftDeleteScheduleItem(id) { return ftDelete('scheduleItems', id); }
+async function ftGetSchedulePhotos(itemId) { return ftGetByIndex('schedulePhotos', 'itemId', itemId); }
+async function ftGetSchedulePhotosForProject(projectId) { return ftGetByIndex('schedulePhotos', 'projectId', projectId); }
+async function ftSaveSchedulePhoto(ph) { return _ftPutRaw('schedulePhotos', ph); }
+async function ftDeleteSchedulePhoto(id) { return ftDelete('schedulePhotos', id); }
+async function ftDeleteSchedulesForProject(projectId) {
+  await ftDeleteByIndex('scheduleItems', 'projectId', projectId);
+  await ftDeleteByIndex('schedulePhotos', 'projectId', projectId);
+  await ftDelete('scheduleProjects', projectId);
+}
+// Photos go into an export only when asked (they make the file big): { id, itemId, projectId, at, type, data: base64 }
+async function _ftPhotoToJson(ph) {
+  const buf = new Uint8Array(await ph.blob.arrayBuffer());
+  let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  const { blob, ...rest } = ph;
+  return { ...rest, type: blob.type || 'image/jpeg', data: btoa(bin) };
+}
+function _ftPhotoFromJson(j) {
+  const bin = atob(j.data || ''), buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  const { data, type, ...rest } = j;
+  return { ...rest, blob: new Blob([buf], { type: type || 'image/jpeg' }) };
+}
+
 // --- Stake session context (navigation) ---
 async function ftGetStakeContext() { return ftGet('stakeContext', 'active'); }
 async function ftSetStakeContext(ctx) { return ftPut('stakeContext', ctx, 'active'); }
@@ -371,7 +412,7 @@ async function ftSaveStationingSettingsIfMissing(projectId, ps) {
 // Load all data associated with a project across every store
 async function ftGetProjectManifest(projectId) {
   const [levelProject, controlProject, materials, allBidContracts,
-         loops, controlPts, sessions, sList, sRanges, compTests, soilTests, alignments
+         loops, controlPts, sessions, sList, sRanges, compTests, soilTests, alignments, scheduleProject, scheduleItems
         ] = await Promise.all([
     ftGetLevelProject(projectId),
     ftGetControlProject(projectId),
@@ -385,6 +426,8 @@ async function ftGetProjectManifest(projectId) {
     ftGetCompactionTestsByProject(projectId),
     ftGetSoilTestsByProject(projectId),
     ftGetAlignmentsForProject(projectId),
+    ftGetScheduleProject(projectId),
+    ftGetScheduleItems(projectId),
   ]);
   const projRec = await ftGet('projects', projectId);
   return {
@@ -401,15 +444,18 @@ async function ftGetProjectManifest(projectId) {
     compactionTests: compTests,
     soilTests: soilTests,
     alignments: alignments,
+    scheduleProject: scheduleProject || null,
+    scheduleItems: scheduleItems,
   };
 }
 
 // Build an export package from a selection array.
 // selProjects: [{ projectId, levelLoops: [id,...], controlPoints: [id,...],
 //   stakeSessions: [id,...], materialIndices: [0,1,...], compactionTests: [id,...],
-//   soilTests: [id,...], bidContracts: [id,...] }]
+//   soilTests: [id,...], bidContracts: [id,...], scheduleItems: [id,...] }]
 // Each array is the exact list of IDs (or material indices) to include.
-async function ftExportSelected(selProjects) {
+// opts.schedulePhotos: also include the photos of the selected schedule items (off by default: big files)
+async function ftExportSelected(selProjects, opts = {}) {
   const allProjects = await ftGetAllProjects();
   const pick = (arr, ids) => arr.filter(r => ids.includes(r.id));
   const result = {
@@ -450,6 +496,16 @@ async function ftExportSelected(selProjects) {
       alignments: pick(m.alignments, sel.alignments || []),
       stationingSettings: pick(m.alignments, sel.alignments || []).length ? await ftGetStationingSettings(sel.projectId) : null,
     });
+    const schedItems = pick(m.scheduleItems, sel.scheduleItems || []), pd = result.projects[result.projects.length - 1];
+    if (schedItems.length) {
+      pd.scheduleProject = m.scheduleProject;
+      pd.scheduleItems = schedItems;
+      if (opts.schedulePhotos) {
+        const ids = new Set(schedItems.map(i => i.id));
+        pd.schedulePhotos = [];
+        for (const ph of await ftGetSchedulePhotosForProject(sel.projectId)) if (ids.has(ph.itemId) && ph.blob) pd.schedulePhotos.push(await _ftPhotoToJson(ph));
+      }
+    }
   }
   return result;
 }
@@ -546,6 +602,15 @@ async function ftImportSelected(pkg, selProjects) {
     }
     if (alignsIn.length && pd.stationingSettings) await ftSaveStationingSettingsIfMissing(projId, pd.stationingSettings);
 
+    // Schedules: items merge one by one (newer wins); the label map / imported sheets record too
+    const schedIn = pick(pd.scheduleItems, sel?.scheduleItems);
+    if (schedIn.length && pd.scheduleProject) await merge('scheduleProjects', { ...pd.scheduleProject, projectId: projId }, await ftGetScheduleProject(projId));
+    for (const it of schedIn) await merge('scheduleItems', it, await ftGetScheduleItem(it.id));
+    if (schedIn.length && pd.schedulePhotos) {
+      const ids = new Set(schedIn.map(i => i.id));
+      for (const j of pd.schedulePhotos) if (ids.has(j.itemId) && !(await ftGet('schedulePhotos', j.id))) { await ftSaveSchedulePhoto(_ftPhotoFromJson({ ...j, projectId: projId })); n.added++; }
+    }
+
     summary.push({ projectId: projId, ...n, skipped: n.same + n.kept });
   }
   return summary;
@@ -564,15 +629,15 @@ function ftImportSummaryText(summary) {
 // --- One-tap full backup + reminder ---
 const FT_BACKUP_DAYS = 7;
 // Everything in the app, as a Project Manager backup file (all projects, archived included)
-async function ftBackupEverything() {
+async function ftBackupEverything(opts = {}) {
   const projects = await ftGetAllProjects(), sel = [];
   for (const p of projects) {
     const m = await ftGetProjectManifest(p.id), ids = a => (a || []).map(r => r.id);
     sel.push({ projectId: p.id, levelLoops: ids(m.levelLoops), controlPoints: ids(m.controlPoints), stakeSessions: ids(m.stakeSessions),
       materialIndices: m.materials ? (m.materials.materials || []).map((_, i) => i) : [], compactionTests: ids(m.compactionTests), soilTests: ids(m.soilTests),
-      bidContracts: ids(m.bidContracts), alignments: ids(m.alignments) });
+      bidContracts: ids(m.bidContracts), alignments: ids(m.alignments), scheduleItems: ids(m.scheduleItems) });
   }
-  const pkg = await ftExportSelected(sel);
+  const pkg = await ftExportSelected(sel, opts);
   // stake lists / coordinate settings are kept for every project, even ones without alignments
   for (const pd of pkg.projects) if (!pd.stationingSettings && typeof ftGetStationingSettings === 'function') pd.stationingSettings = await ftGetStationingSettings(pd.project.id);
   return pkg;

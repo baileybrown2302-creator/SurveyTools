@@ -42,13 +42,17 @@ const FTMap = (() => {
     m.on('baselayerchange', e => { G.mapLayer = e.name; saveSettings(); });
     L.control.scale({ imperial: true, metric: false, position: 'bottomleft' }).addTo(m);
     const st = { m, el, follow: true, alKey: '', alLayers: new Map(), tickLayer: L.layerGroup().addTo(m), alGroup: L.layerGroup().addTo(m),
-      cpGroup: L.layerGroup().addTo(m), markGroup: L.layerGroup().addTo(m), perpGroup: L.layerGroup().addTo(m), photoGroup: L.layerGroup().addTo(m), tgtGroup: L.layerGroup().addTo(m), me: null, acc: null, lastTgtKey: '', fitted: false, opts: {} };
+      cpGroup: L.layerGroup().addTo(m), markGroup: L.layerGroup().addTo(m), perpGroup: L.layerGroup().addTo(m), photoGroup: L.layerGroup().addTo(m), schGroup: L.layerGroup().addTo(m), tgtGroup: L.layerGroup().addTo(m), me: null, acc: null, lastTgtKey: '', fitted: false, opts: {} };
     btn('◎', 'Follow my position', b => { st.follow = true; b.parentNode.classList.add('on'); if (pos) m.setView(ll(pos.N, pos.E), Math.max(m.getZoom(), 17)); }).addTo(m);
     btn('⊥', 'Show / hide perpendicular to the alignment', b => { G.mapPerp = !G.mapPerp; saveSettings(); b.parentNode.classList.toggle('on', G.mapPerp); drawPerp(st); }).addTo(m);
     m.getContainer().querySelector('a[title^="Show / hide perp"]').parentNode.classList.toggle('on', G.mapPerp !== false);
     btn('⤢', 'Full screen', () => { el.classList.toggle('ftmap-full'); document.body.style.overflow = el.classList.contains('ftmap-full') ? 'hidden' : ''; setTimeout(() => m.invalidateSize(), 50); }).addTo(m);
     btn('△', 'Show / hide control points', b => { G.mapCP = G.mapCP === false; saveSettings(); b.parentNode.classList.toggle('on', G.mapCP !== false); st.cpKey = ''; drawCPs(st); if (G.mapCP !== false) cpLoad(true).then(() => { st.cpKey = ''; drawCPs(st); }); }).addTo(m);
     m.getContainer().querySelector('a[title^="Show / hide control"]').parentNode.classList.toggle('on', G.mapCP !== false);
+    // Schedules layer (lighting / signal / ITS items); the button shows only when the project has items on the map
+    btn('◉', 'Show / hide schedule items', b => { G.mapSch = G.mapSch === false; saveSettings(); b.parentNode.classList.toggle('on', G.mapSch !== false); st.schKey = ''; drawSched(st); }).addTo(m);
+    st.schBtn = m.getContainer().querySelector('a[title^="Show / hide schedule"]').parentNode;
+    st.schBtn.classList.toggle('on', G.mapSch !== false); st.schBtn.style.display = 'none';
     btn('⛶', 'Zoom to alignment', () => { st.follow = false; const b = alBounds(); if (b) m.fitBounds(b, { padding: [20, 20] }); }).addTo(m);
     m.on('dragstart', () => { st.follow = false; });
     m.on('zoomend moveend', () => drawTicks(st));
@@ -261,6 +265,85 @@ const FTMap = (() => {
         .addTo(st.cpGroup);
     }
   }
+  // ── Schedule items (schedules.html): placed from their alignment label, station and offset ──
+  const SCH = { not_started: ['Not started', '#64748b'], staked: ['Staked out', '#7c3aed'], installed: ['Installed', '#2563eb'], inspected: ['Inspected', '#16a34a'], issue: ['Issue', '#dc2626'] };
+  const SCH_KIND = { lightpole: 'Light pole', signalpole: 'Signal pole', head: 'Signal head', itspole: 'ITS pole', pullbox: 'Pull box', conduit: 'Conduit run', cabinet: 'Cabinet', pedestal: 'Service pedestal', dms: 'DMS sign', cctv: 'CCTV camera', rwis: 'RWIS station', loop: 'Loop detector' };
+  let schCache = { projId: null, at: 0, items: [], map: {} }, schBusy = null;
+  function schLoad(force) {
+    if (typeof ftGetScheduleItems !== 'function') return Promise.resolve();
+    const pid = G.projId || '';
+    if (!force && schCache.projId === pid && Date.now() - schCache.at < 15000) return Promise.resolve();
+    if (schBusy) return schBusy;
+    schBusy = (pid ? Promise.all([ftGetScheduleItems(pid), ftGetScheduleProject(pid)]) : Promise.resolve([[], null])).then(([items, sp]) => {
+      schCache = { projId: pid, at: Date.now(), items: (items || []).filter(i => i.kind !== 'head'), map: (sp && sp.alignMap) || {} };
+    }).catch(() => {}).finally(() => { schBusy = null; maps.forEach(s => { s.schKey = ''; drawSched(s); }); });
+    return schBusy;
+  }
+  // Grid position of a schedule item, or null (no station, alignment not mapped / not loaded)
+  function schWhere(it) {
+    if (it.sta == null || !isFinite(it.sta)) return null;
+    const al = aligns.find(a => a.id === (it.alignId || schCache.map[it.align || ''])); if (!al) return null;
+    const k = PS().units === 'm' ? 1200 / 3937 : 1;
+    try { const r = resolveSta(al, it.sta * k, ''); if (!r) return null; const p = pointAt(al.poly, r.internal, (it.off || 0) * k); return p ? { al, N: p.y, E: p.x, k } : null; } catch (e) { return null; }
+  }
+  function schPopup(it, w) {
+    const s = SCH[it.status] || SCH.not_started, last = (it.history || [])[it.history ? it.history.length - 1 : 0];
+    const away = pos ? Math.hypot(pos.N - w.N, pos.E - w.E) : null;
+    const staTxt = it.sta != null ? (Math.floor(it.sta / 100) + '+' + (it.sta % 100).toFixed(it.sta % 1 ? 2 : 0).padStart(it.sta % 1 ? 5 : 2, '0')) : '';
+    const rows = [
+      `<b style="font-size:1.05em">${esc(it.itemNo)}</b> ${esc(SCH_KIND[it.kind] || it.kind)} <span style="color:${s[1]};font-weight:700">${s[0]}</span>`,
+      `${it.align ? '"' + esc(it.align) + '" ' : ''}Sta ${esc(staTxt)} · ${it.offAbs != null ? esc(it.offAbs) + "' " + esc(it.side || '') : ''}${it.existing ? ' · <b>Existing</b>' : ''}`,
+      it.type ? `Type: ${esc(it.type)}` : '',
+      away != null ? `From you: <b>${away.toFixed(1)} ${PS().units === 'm' ? 'm' : 'ft'}</b>` : '',
+      last && last.status ? `<span style="color:#666">${esc((SCH[last.status] || [''])[0])} ${esc(String(last.at || '').slice(0, 10))} ${esc(last.by || '')}</span>` : '',
+      it.note ? `<span style="color:#666">${esc(it.note)}</span>` : '',
+      typeof ftSaveScheduleItem === 'function' ? `<div class="ftmap-cpstat">${Object.keys(SCH).filter(k => k !== 'not_started').map(k =>
+        `<button data-st="${k}" class="${it.status === k ? 'on' : ''}" style="--c:${SCH[k][1]}">${SCH[k][0]}</button>`).join('')}</div>` : '',
+      typeof window.ftNavigateToStation === 'function' ? `<button class="ftmap-cpnav ftmap-schnav">➤ Navigate here</button>` : ''
+    ].filter(Boolean);
+    return `<div style="min-width:180px;max-width:240px;line-height:1.45;font-size:12.5px">${rows.join('<br>')}</div>`;
+  }
+  async function setSchStatus(it, status, st) {
+    try {
+      const rec = (await ftGetScheduleItem(it.id)) || it;
+      const ns = rec.status === status ? 'not_started' : status;     // tap the current status again to clear it
+      let by = ''; try { by = (await ftGetSetting('ftInitials', '')) || ''; } catch (e) {}
+      rec.status = ns; rec.history = (rec.history || []).concat([{ status: ns, at: new Date().toISOString(), by }]);
+      await ftSaveScheduleItem(rec);
+      st.m.closePopup(); await schLoad(true);
+      if (typeof toast === 'function') toast(`${rec.itemNo}: ${SCH[ns][0]}`);
+    } catch (err) { if (typeof toast === 'function') toast('Could not save: ' + err.message); }
+  }
+  function drawSched(st) {
+    schLoad(false);
+    const placed = [];
+    for (const it of schCache.items) { const w = schWhere(it); if (w) placed.push({ it, w }); }
+    if (st.schBtn) st.schBtn.style.display = placed.length ? '' : 'none';
+    if (G.mapSch === false || !placed.length) { if (st.schKey !== 'off') { st.schGroup.clearLayers(); st.schKey = 'off'; } return; }
+    const key = schCache.projId + '|' + schCache.at + '|' + st.alKey;
+    if (key === st.schKey) return; st.schKey = key;
+    st.schGroup.clearLayers();
+    const byId = new Map(placed.map(p => [p.it.id, p]));
+    // conduit runs: a line between their From / To items
+    for (const c of schCache.items.filter(i => i.kind === 'conduit')) {
+      const a = byId.get(c.fromId), b = byId.get(c.toId); if (!a || !b) continue;
+      L.polyline([ll(a.w.N, a.w.E), ll(b.w.N, b.w.E)], { color: (SCH[c.status] || SCH.not_started)[1], weight: 3, opacity: 0.8, dashArray: c.existing ? '4 6' : null })
+        .bindTooltip(esc('Conduit ' + c.itemNo + (c.lengthFt ? ' · ' + c.lengthFt + ' ft' : '')), { sticky: true }).addTo(st.schGroup);
+    }
+    for (const { it, w } of placed) {
+      const col = (SCH[it.status] || SCH.not_started)[1], sq = it.kind === 'pullbox' || it.kind === 'cabinet' || it.kind === 'pedestal';
+      L.marker(ll(w.N, w.E), { zIndexOffset: 400, icon: L.divIcon({ className: 'ftmap-cp ftmap-sch', iconSize: [18, 18], iconAnchor: [9, 9],
+        html: `<svg viewBox="0 0 18 18" width="18" height="18">${sq ? `<rect x="2" y="2" width="14" height="14" rx="2" fill="${col}" stroke="#fff" stroke-width="2"/>` : `<circle cx="9" cy="9" r="7" fill="${col}" stroke="#fff" stroke-width="2"/>`}${it.existing ? '<circle cx="9" cy="9" r="2.2" fill="#fff"/>' : ''}</svg>` }) })
+        .bindTooltip(esc(it.itemNo), { permanent: true, direction: 'right', offset: [7, 0], className: 'ftmap-cplbl' })
+        .bindPopup(() => schPopup(it, w))
+        .on('popupopen', e => {
+          const pe = e.popup.getElement(), b = pe.querySelector('.ftmap-schnav');
+          if (b) b.onclick = () => { st.m.closePopup(); window.ftNavigateToStation(w.al.id, it.sta * w.k, (it.off || 0) * w.k, it.itemNo); };
+          pe.querySelectorAll('.ftmap-cpstat button').forEach(sb => sb.onclick = () => setSchStatus(it, sb.dataset.st, st));
+        })
+        .addTo(st.schGroup);
+    }
+  }
   let lastRun = 0, pending = null;
   function update(el, opts = {}) {
     if (!el || typeof L === 'undefined') return;
@@ -275,9 +358,9 @@ const FTMap = (() => {
     const now = Date.now();
     if (now - lastRun < 160) { clearTimeout(pending); pending = setTimeout(() => update(el, st.opts), 170); return; }
     lastRun = now;
-    drawMe(st); drawPerp(st); drawTarget(st, opts); drawMarks(st, opts); drawPhotos(st, opts); drawCPs(st);
+    drawMe(st); drawPerp(st); drawTarget(st, opts); drawMarks(st, opts); drawPhotos(st, opts); drawCPs(st); drawSched(st);
   }
   // Tabs hide maps; make them re-measure when shown again
   function hidden() { maps.forEach(st => { st.wasHidden = true; }); }
-  return { update, hidden, refreshTicks, TICK_DEFAULTS };
+  return { update, hidden, refreshTicks, TICK_DEFAULTS, schedWhere: it => { return schWhere(it); }, schedReload: () => schLoad(true) };
 })();

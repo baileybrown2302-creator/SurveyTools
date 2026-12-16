@@ -394,6 +394,7 @@
             <button class="btn btn-secondary btn-xs" onclick="treeExpandAll('selTreeWrap',false)">Collapse All</button>
         </div>
         <div class="tree-wrap" id="selTreeWrap"><div class="tree-empty">Loading projects…</div></div>
+        <label class="tree-item-row hidden" id="schedPhotosRow" style="margin-top:8px;"><input type="checkbox" id="schedPhotosCb"> <span>Include schedule photos (makes the file much bigger)</span></label>
         <div class="modal-btn-row">
             <button class="btn btn-secondary" onclick="closeModal('backupExportModal')">Cancel</button>
             <button class="btn btn-primary" id="backupExportConfirmBtn" onclick="confirmBackupExport()">Download</button>
@@ -968,9 +969,10 @@ async function confirmDelete(projectId) {
     const cpCount = (await ftGetControlPointsByProject(projectId)).length;
     const testCount = (await ftGetCompactionTestsByProject(projectId)).length + (await ftGetSoilTestsByProject(projectId)).length;
     const alCount = (await FTAlign.getForProject(projectId)).length;
+    const schCount = (await ftGetScheduleItems(projectId)).length;
 
-    const dataWarning = (loopCount + matCount + sessCount + cpCount + testCount + alCount) > 0
-        ? `This will also remove ${[loopCount?loopCount+' level loop(s)':'', matCount?matCount+' material(s)':'', sessCount?sessCount+' session(s)':'', cpCount?cpCount+' control point(s)':'', testCount?testCount+' compaction test(s)':'', alCount?alCount+' alignment(s) and station photos':''].filter(Boolean).join(', ')}.`
+    const dataWarning = (loopCount + matCount + sessCount + cpCount + testCount + alCount + schCount) > 0
+        ? `This will also remove ${[loopCount?loopCount+' level loop(s)':'', matCount?matCount+' material(s)':'', sessCount?sessCount+' session(s)':'', cpCount?cpCount+' control point(s)':'', testCount?testCount+' compaction test(s)':'', alCount?alCount+' alignment(s) and station photos':'', schCount?schCount+' schedule item(s) and their photos':''].filter(Boolean).join(', ')}.`
         : 'No associated data found.';
 
     showConfirm(
@@ -988,6 +990,7 @@ async function deleteProject(id) {
     await ftDeleteStakeSessionsForProject(id);
     await ftDeleteMaterials(id);
     await ftDeleteControlPointsForProject(id);
+    await ftDeleteSchedulesForProject(id);
     for (const t of await ftGetCompactionTestsByProject(id)) await ftDeleteCompactionTest(t.id);
     for (const t of await ftGetSoilTestsByProject(id)) await ftDeleteSoilTest(t.id);
     if (currentDetailProjectId === id) closeDetailView();
@@ -1135,6 +1138,7 @@ function buildProjectTreeHtml(proj, manifest, sfx = '') {
         t => t.nuclearSetNo ? 'Gauge Set #' + t.nuclearSetNo : 'Soil Test', null, sfx);
     html += buildCatHtml(projId, 'bidContracts', 'Bid Items', m.bidContracts, b => b.contractNo || b.id, null, sfx);
     html += buildCatHtml(projId, 'alignments', 'Alignments (LandXML)', m.alignments || [], a => a.name || 'Alignment', null, sfx);
+    html += buildCatHtml(projId, 'scheduleItems', 'Schedules (lighting / signal / ITS)', m.scheduleItems || [], it => (it.itemNo || '') + ' · ' + (it.schedule || '') + ' ' + (it.kind || ''), null, sfx);
     return html + '</div></div>';
 }
 
@@ -1163,6 +1167,7 @@ async function buildSelectionTreeFromPkg(pkg) {
             soilTests: pd.soilTests || [],
             bidContracts: pd.bidContracts || [],
             alignments: pd.alignments || [],
+            scheduleItems: pd.scheduleItems || [],
         };
         html += buildProjectTreeHtml(pd.project, manifest, 'Restore');
     }
@@ -1226,7 +1231,7 @@ function getSelectionFromContainer(containerId) {
         const pid = projCb.dataset.pid;
         const checked = scope.querySelectorAll(`.tree-item-cb[data-pid="${pid}"]:checked`);
         if (checked.length === 0) return;
-        const sel = { projectId: pid, levelLoops: [], controlPoints: [], stakeSessions: [], materialIndices: [], compactionTests: [], soilTests: [], bidContracts: [], alignments: [] };
+        const sel = { projectId: pid, levelLoops: [], controlPoints: [], stakeSessions: [], materialIndices: [], compactionTests: [], soilTests: [], bidContracts: [], alignments: [], scheduleItems: [] };
         checked.forEach(cb => {
             const cat = cb.dataset.cat;
             const id = cb.dataset.id;
@@ -1244,6 +1249,8 @@ async function openBackupExport() {
     const allProjects = await ftGetAllProjects();
     allProjects.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
     await buildSelectionTree(allProjects.filter(p => !p.archived));
+    document.getElementById('schedPhotosCb').checked = false;
+    document.getElementById('schedPhotosRow').classList.toggle('hidden', !document.querySelector('#selTreeWrap .tree-item-cb[data-cat="scheduleItems"]'));
 }
 
 async function confirmBackupExport() {
@@ -1252,7 +1259,7 @@ async function confirmBackupExport() {
     const btn = document.getElementById('backupExportConfirmBtn');
     btn.disabled = true; btn.textContent = 'Exporting…';
     try {
-        const pkg = await ftExportSelected(sel);
+        const pkg = await ftExportSelected(sel, { schedulePhotos: document.getElementById('schedPhotosCb').checked });
         const dateStr = new Date().toISOString().slice(0, 10);
         const saved = await ftSaveBackupFile(pkg, `surveytoolsbackup_${dateStr}.json`);
         if (saved === false) return;

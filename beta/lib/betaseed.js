@@ -7,7 +7,7 @@ const FT_BETA_SEED_VER = '1';
 async function ftBetaSeed(force) {
   if (typeof FT_IS_BETA === 'undefined' || !FT_IS_BETA) return false;
   const done = await ftGetSetting('betaSeed', null);
-  if (done && !force) return false;
+  if (done && !force) { await ftBetaSeedSchedules(false); return false; }
   if (!window.FTAlign) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'lib/alignments.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
   const P = FT_BETA_PROJ, now = new Date().toISOString(), today = new Date().toLocaleDateString('en-CA');
 
@@ -16,6 +16,7 @@ async function ftBetaSeed(force) {
     await FTAlign.deleteProjectData(P);
     await ftDeleteLoopsForProject(P);
     try { await ftDeleteBidContract('beta_test_bid'); } catch (e) {}
+    try { await ftDeleteSchedulesForProject(P); } catch (e) {}
   }
 
   // Project
@@ -85,8 +86,43 @@ async function ftBetaSeed(force) {
         it('6180100', 'CONSTRUCTION SIGNS', 1, 'LS', 12500), it('6340200', 'PAINTED PAVEMENT MARKING (4-INCH)', 9800, 'LINFT', 0.35),
         it('6270110', 'PERMANENT SIGNS', 64, 'SQFT', 42)] }] });
 
+  await ftBetaSeedSchedules(true);
   await ftSetSetting('betaSeed', { v: FT_BETA_SEED_VER, at: Date.now() });
   return true;
+}
+
+// Sample lighting / signal schedule items (made-up), on alignment label "S1" = SAMPLE CL
+async function ftBetaSeedSchedules(force) {
+  if (typeof ftSaveScheduleItem !== 'function') return;
+  const P = FT_BETA_PROJ;
+  if (!force && (await ftGetSetting('betaSeedSched', null))) return;
+  if (!(await ftGet('projects', P))) return;
+  if (!window.FTAlign) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'lib/alignments.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+  const al = (await FTAlign.getForProject(P))[0];
+  await ftSaveScheduleProject({ projectId: P, alignMap: al ? { S1: al.id } : {}, imports: [{ file: 'Sample schedules (made up)', at: new Date().toISOString(), pages: '', items: 12 }] });
+  const id = (sch, kind, no) => [P, sch, kind, no].join('|');
+  const base = (sch, kind, itemNo, sta, offAbs, side, extra = {}) => ({ id: id(sch, kind, itemNo), projectId: P, schedule: sch, kind, itemNo, align: sta != null ? 'S1' : null,
+    sta, offAbs, side, off: offAbs == null ? null : side === 'LT' ? -offAbs : offAbs, existing: false, flags: [], fields: {}, sub: [], status: 'not_started', history: [], note: '', photos: 0,
+    source: { file: 'Sample schedules (made up)', page: 1, sheet: sch === 'Signal' ? 'T01' : 'LT01' }, ...extra });
+  const items = [
+    base('Lighting', 'lightpole', '0101', 1150, 38, 'RT', { type: 'TYPE 30-A', fields: { 'POLE TYPE': 'TYPE 30-A', 'ARM LENGTH': "15'" } }),
+    base('Lighting', 'lightpole', '0102', 1400, 38, 'RT', { type: 'TYPE 30-A', status: 'installed', history: [{ status: 'installed', at: new Date(Date.now() - 864e5).toISOString(), by: 'BB' }] }),
+    base('Lighting', 'lightpole', '0103', 1650, 40, 'LT', { type: 'TYPE 30-A' }),
+    base('Lighting', 'pullbox', '01a', 1145, 34, 'RT', { type: 'NO. 3 1/2' }),
+    base('Lighting', 'pullbox', '01b', 1395, 34, 'RT', { type: 'NO. 3 1/2', existing: true, comments: 'PROTECT IN PLACE' }),
+    base('Lighting', 'pullbox', '01c', 1655, 36, 'LT', { type: 'NO. 5', flags: ['OCR not sure: offset'] }),
+    base('Lighting', 'pedestal', 'SP-01a', 1100, 52, 'RT', { type: '120/240V' }),
+    base('Lighting', 'conduit', '0101', null, null, '', { from: 'SP-01a', to: 'PULL BOX (01a)', lengthFt: 60, sub: [{ SIZE: '2"', QTY: '1' }] }),
+    base('Lighting', 'conduit', '0102', null, null, '', { from: 'PULL BOX (01a)', to: 'PULL BOX (01b)', lengthFt: 250 }),
+    base('Signal', 'signalpole', '01A', 2050, 42, 'RT', { type: '35A', fields: { 'POLE TYPE': '35A', 'ARM LENGTH': "40'" } }),
+    base('Signal', 'head', '01A-H1', 2050, 42, 'RT', { parentNo: '01A', parentId: id('Signal', 'signalpole', '01A'), fields: { QUAD: '2', MOUNT: 'MA', TYPE: 'F' } }),
+    base('Signal', 'head', '01A-H2', 2050, 42, 'RT', { parentNo: '01A', parentId: id('Signal', 'signalpole', '01A'), fields: { QUAD: '2', MOUNT: 'MA', TYPE: 'F' } }),
+    base('Signal', 'cabinet', 'CAB 01A', 2080, 55, 'RT', { type: 'TYPE 332' }),
+  ];
+  const ix = no => id('Lighting', no.startsWith('SP') ? 'pedestal' : 'pullbox', no);
+  items[7].fromId = ix('SP-01a'); items[7].toId = ix('01a'); items[8].fromId = ix('01a'); items[8].toId = ix('01b');
+  for (const it of items) await ftSaveScheduleItem(it);
+  await ftSetSetting('betaSeedSched', { at: Date.now() });
 }
 
 // First visit to any Beta page: add the sample, then reload once so the page shows it.

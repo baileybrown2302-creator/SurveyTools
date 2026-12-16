@@ -401,6 +401,21 @@ window.ftNavigateToGrid = (N, E, name) => {
   PS().target = { alignId: best.a.id, sta: Math.round(displaySta(best.a, sta) * 100) / 100, side: staSide(best.a, sta), off: Math.round(off * 100) / 100 };
   PS().stakeActive = ''; saveSettings(); fillTargetForm(); switchTab('nav'); renderStakeList(); notify(); toast('Navigating to ' + name);
 };
+// Navigate to a station / offset on one alignment (schedule items: map popup, or schedules.html via ?sched=<id>)
+window.ftNavigateToStation = (alignId, sta, off, name) => {
+  const al = aligns.find(a => a.id === alignId);
+  if (!al) return toast('That alignment is not loaded for this project');
+  PS().target = { alignId, sta: Math.round(sta * 100) / 100, side: '', off: Math.round((off || 0) * 100) / 100 };
+  PS().stakeActive = ''; saveSettings(); fillTargetForm(); switchTab('nav'); renderStakeList(); notify(); toast('Navigating to ' + name);
+};
+async function navToSchedItem(id) {
+  try {
+    const it = await ftGetScheduleItem(id); if (!it) return toast('Schedule item not found');
+    const w = FTMap.schedWhere ? (await FTMap.schedReload(), FTMap.schedWhere(it)) : null;
+    if (!w) return toast(`${it.itemNo}: no station, or its alignment is not set for this project`);
+    window.ftNavigateToStation(w.al.id, it.sta * w.k, (it.off || 0) * w.k, it.itemNo);
+  } catch (e) { toast('Could not open the item: ' + e.message); }
+}
 function goStake(id) {
   const p = SL().find(x => x.id === id); if (!p) return;
   if (!aligns.find(a => a.id === p.alignId)) return toast('That alignment is not loaded for this project');
@@ -590,7 +605,7 @@ initTabs(['cur', 'nav', 'setup']);
 const _sw = window.switchTab;
 window.switchTab = t => { tab = t; if (t === 'nav') fillTargetForm(); _sw(t); };
 document.querySelectorAll('.mode-tab[data-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'nav') fillTargetForm(); }, true));
-stationingInit().then(() => { if (new URLSearchParams(location.search).get('tab') === 'nav') switchTab('nav'); });
+stationingInit().then(() => { const q = new URLSearchParams(location.search); if (q.get('tab') === 'nav') switchTab('nav'); if (q.get('sched')) navToSchedItem(q.get('sched')); });
 </script>
 </body>
 </html>

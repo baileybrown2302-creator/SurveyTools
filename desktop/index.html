@@ -330,7 +330,7 @@ async function packageFor(ids) {
     const m = await ftGetProjectManifest(id), all = a => (a || []).map(r => r.id);
     sel.push({ projectId: id, levelLoops: all(m.levelLoops), controlPoints: all(m.controlPoints), stakeSessions: all(m.stakeSessions),
       materialIndices: m.materials ? (m.materials.materials || []).map((_, i) => i) : [], compactionTests: all(m.compactionTests),
-      soilTests: all(m.soilTests), bidContracts: all(m.bidContracts), alignments: all(m.alignments) });
+      soilTests: all(m.soilTests), bidContracts: all(m.bidContracts), alignments: all(m.alignments), scheduleItems: all(m.scheduleItems) });
   }
   const pkg = await ftExportSelected(sel);
   // coordinate settings and stake lists go with the project even when it has no alignments yet (as in Back up everything)
