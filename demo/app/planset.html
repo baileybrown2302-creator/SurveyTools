@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en" data-ftd-width="1100">
+<head>
+<script src="../demo_sim.js"></script>
+<script src="lib/ft-ui.js"></script>
+<script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Field Tools">
+  <meta name="theme-color" content="#1a1a2e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <script src="db.js"></script>
+  <script src="lib/alignments.js"></script>
+  <script src="lib/plansheets.js"></script>
+  <script src="lib/schedules.js"></script>
+  <title>Plan Set Import — Field Tools</title>
+  <style>
+    :root {
+      --bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;
+      --text-primary:#111827;--text-secondary:#374151;--text-tertiary:#6b7280;--text-muted:#9ca3af;
+      --border-primary:#e5e7eb;--border-secondary:#d1d5db;
+      --accent-blue:#3b82f6;--accent-blue-hover:#2563eb;--accent-green:#22c55e;--accent-red:#ef4444;--accent-amber:#f59e0b;
+      --input-bg:#ffffff;--input-border:#d1d5db;--modal-overlay:rgba(0,0,0,0.65);
+      --warn-bg:#fffbeb;--warn-border:#fcd34d;--warn-text:#92400e;
+      --ok-text:#15803d;--bad-text:#b91c1c;
+    }
+    [data-theme="high-contrast"] {
+      --bg-primary:#000;--bg-secondary:#0a0a0a;--bg-tertiary:#111;--text-primary:#fff;--text-secondary:#f0f0f0;--text-tertiary:#ccc;--text-muted:#999;
+      --border-primary:#333;--border-secondary:#444;--input-bg:#111;--input-border:#555;--warn-bg:#2a2000;--warn-border:#a16207;--warn-text:#fcd34d;
+      --ok-text:#4ade80;--bad-text:#f87171;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;padding-bottom:60px;}
+    .hidden{display:none!important;}
+    .top-nav{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;background:var(--bg-secondary);border-bottom:1px solid var(--border-primary);position:sticky;top:0;z-index:20;}
+    .nav-back{color:var(--accent-blue);text-decoration:none;font-weight:600;font-size:1em;background:none;border:0;cursor:pointer;}
+    .nav-title{flex:1;font-weight:800;font-size:1.05em;}
+    .theme-btn{background:var(--bg-tertiary);border:1px solid var(--border-primary);border-radius:8px;padding:6px 10px;color:var(--text-secondary);font-size:0.8em;}
+    .content{padding:12px 14px;max-width:1100px;margin:0 auto;}
+    .btn{border:0;border-radius:9px;padding:10px 14px;font-weight:700;font-size:0.92em;cursor:pointer;font-family:inherit;}
+    .btn-primary{background:var(--accent-blue);color:#fff;}
+    .btn-success{background:var(--accent-green);color:#fff;}
+    .btn-secondary{background:var(--bg-tertiary);color:var(--text-primary);border:1px solid var(--border-secondary);}
+    .btn-small{padding:7px 11px;font-size:0.84em;}
+    .btn-full{width:100%;}
+    .btn:disabled{opacity:.5;}
+    .input,select.input{width:100%;padding:9px 10px;border:1.5px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--text-primary);font-size:16px;font-family:inherit;}
+    .label{display:block;font-size:0.78em;font-weight:700;color:var(--text-secondary);margin:10px 0 4px;}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+    .muted{color:var(--text-tertiary);font-size:0.85em;}
+    .intro{font-size:0.88em;color:var(--text-secondary);line-height:1.45;margin-bottom:10px;}
+    .intro ul{margin:6px 0 0 18px;}
+    .card{background:var(--bg-secondary);border:1px solid var(--border-primary);border-radius:12px;padding:12px 14px;margin-bottom:10px;}
+    .card h3{font-size:0.95em;font-weight:800;margin-bottom:6px;display:flex;align-items:center;gap:8px;}
+    .card h3 .n{margin-left:auto;font-size:0.85em;color:var(--text-tertiary);font-weight:700;}
+    .card h3 label{display:flex;align-items:center;gap:8px;cursor:pointer;}
+    .card h3 input{width:20px;height:20px;}
+    .drop{display:block;border:2px dashed var(--border-secondary);border-radius:12px;padding:24px 12px;text-align:center;cursor:pointer;color:var(--text-secondary);font-weight:600;background:var(--bg-secondary);}
+    .status-line{font-size:0.86em;color:var(--text-secondary);margin:8px 0;min-height:1.2em;}
+    .sheet-list label{display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--border-primary);font-size:0.88em;}
+    .sheet-list label:last-child{border-bottom:0;}
+    .sheet-list input{width:18px;height:18px;flex:none;}
+    .sheet-list b{white-space:nowrap;}
+    .none{font-size:0.85em;color:var(--text-tertiary);padding:4px 0;}
+    .chk{display:flex;gap:8px;font-size:0.86em;margin:4px 0;line-height:1.35;}
+    .chk b{flex:none;width:16px;text-align:center;}
+    .ok{color:var(--ok-text);} .warn{color:var(--warn-text);} .bad{color:var(--bad-text);}
+    .tbl-wrap{overflow:auto;max-height:46vh;border:1px solid var(--border-primary);border-radius:8px;margin-top:8px;}
+    table.pv{border-collapse:collapse;font-size:0.8em;width:100%;font-variant-numeric:tabular-nums;}
+    table.pv th{position:sticky;top:0;background:var(--bg-tertiary);text-align:left;padding:6px 6px;color:var(--text-secondary);}
+    table.pv td{padding:5px 6px;border-top:1px solid var(--border-primary);white-space:nowrap;}
+    table.pv tr.flag td{background:var(--warn-bg);}
+    table.pv tr.skip td{opacity:.5;}
+    table.pv td.wrap{white-space:normal;min-width:150px;}
+    .counts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px;}
+    .counts span{background:var(--bg-tertiary);border:1px solid var(--border-secondary);border-radius:999px;padding:3px 10px;font-size:0.8em;font-weight:700;color:var(--text-secondary);}
+    .map-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;font-size:0.9em;margin-top:6px;}
+    .al-item{border-top:1px solid var(--border-primary);padding:8px 0 4px;}
+    .al-item:first-of-type{border-top:0;}
+    .al-item label{display:flex;gap:8px;align-items:center;font-weight:700;font-size:0.92em;}
+    .al-item input{width:18px;height:18px;}
+    .al-item .meta,.al-item .iss{font-size:0.8em;color:var(--text-tertiary);margin:3px 0 0 26px;}
+    .al-item .iss{color:var(--warn-text);}
+    .savebar{position:sticky;bottom:0;background:var(--bg-primary);padding:10px 0 max(10px,env(safe-area-inset-bottom));}
+    .done-list a{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--border-primary);border-radius:10px;margin-bottom:8px;text-decoration:none;color:var(--text-primary);font-weight:700;background:var(--bg-secondary);}
+    .done-list a b{white-space:nowrap;}
+    .done-list a span{font-weight:500;color:var(--text-tertiary);font-size:0.85em;margin-left:auto;text-align:right;}
+    .toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%) translateY(20px);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:0.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;max-width:90vw;}
+    .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+    html.ftd .two-col{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start;}
+  </style>
+<link rel="stylesheet" href="lib/desktop.css">
+<script src="lib/desktop.js"></script>
+<link rel="stylesheet" href="lib/ft-ui.css">
+</head>
+<body>
+<div class="top-nav">
+  <a href="index.html" class="nav-back">‹ Menu</a>
+  <span class="nav-title">Plan Set Import</span>
+  <button class="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
+</div>
+
+<div class="content">
+  <!-- Step 1: project + PDF -->
+  <div id="step1">
+    <div class="intro">Pick the project, then the plan set PDF. Every sheet the app can read is found and read in one go:
+      <ul>
+        <li><b>Location Control</b> sheets: control points, the project alignments, and the datum / grid factor</li>
+        <li><b>Lighting, signal and ITS schedule</b> sheets: the Schedules checklist</li>
+      </ul>
+    </div>
+    <label class="label" for="projSel">Project</label>
+    <select class="input" id="projSel" onchange="projectChanged()"></select>
+    <div id="noProject" class="muted hidden" style="margin-top:6px">No projects yet. Make one in <a href="project_manager.html">Project Manager</a> first.</div>
+    <div style="margin-top:12px">
+      <label class="drop" for="pdfInput" id="dropLbl"><span class="ftd-hide">Tap to choose the plan set PDF</span><span class="ftd-only">Click to choose the plan set PDF</span></label>
+      <input type="file" id="pdfInput" accept="application/pdf,.pdf" class="hidden" onchange="pdfPicked(this)">
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h3>Scanned plan sets (OCR)</h3>
+      <div class="muted" id="ocrState">Scanned sets need the OCR engine (about 11 MB, downloaded once).</div>
+      <button class="btn btn-secondary btn-small hidden" id="ocrGetBtn" style="margin-top:6px" onclick="getOcr()">Download for offline use</button>
+    </div>
+  </div>
+
+  <!-- Step 2: sheets found -->
+  <div id="step2" class="hidden">
+    <div class="muted" id="fileLine"></div>
+    <div class="status-line" id="scanStatus"></div>
+    <div class="two-col">
+      <div class="card">
+        <h3>Location Control <span class="n" id="lcCount"></span></h3>
+        <div class="sheet-list" id="lcList"></div>
+        <label class="label" for="lcPages">Pages to read (PDF page numbers)</label>
+        <input class="input" id="lcPages" placeholder="e.g. 4-6">
+      </div>
+      <div class="card">
+        <h3>Schedules <span class="n" id="schCount"></span></h3>
+        <div class="sheet-list" id="schList"></div>
+        <label class="label" for="schPages">Pages to read (PDF page numbers)</label>
+        <input class="input" id="schPages" placeholder="e.g. 157-159, 178-186">
+      </div>
+    </div>
+    <div class="row" style="margin-top:4px">
+      <button class="btn btn-secondary" onclick="startOver()">‹ Back</button>
+      <button class="btn btn-secondary hidden" id="ocrSearchBtn" onclick="ocrSearch()">Search all pages with OCR (slow)</button>
+      <button class="btn btn-secondary hidden" id="stopBtn" onclick="cancelled = true">Stop</button>
+      <button class="btn btn-primary" id="readBtn" style="margin-left:auto" onclick="readAll()">Read all</button>
+    </div>
+  </div>
+
+  <!-- Step 3: results -->
+  <div id="step3" class="hidden">
+    <div class="status-line" id="readSummary"></div>
+    <div id="results"></div>
+    <div class="savebar row">
+      <button class="btn btn-secondary" onclick="backToPages()">‹ Pages</button>
+      <button class="btn btn-success" id="saveBtn" style="margin-left:auto" onclick="saveAll()">Save to project</button>
+    </div>
+  </div>
+
+  <!-- Step 4: saved -->
+  <div id="step4" class="hidden">
+    <div class="card">
+      <h3>Saved to <span id="doneProj"></span></h3>
+      <div id="doneSummary"></div>
+    </div>
+    <div class="done-list" id="doneLinks"></div>
+    <button class="btn btn-secondary btn-full" onclick="startOver(true)">Import another plan set</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+let _tt; function showToast(m, ms = 2500) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), ms); }
+function toggleTheme() {
+  const hc = document.documentElement.getAttribute('data-theme') === 'high-contrast';
+  document.documentElement.setAttribute('data-theme', hc ? '' : 'high-contrast');
+  localStorage.setItem('ft_theme', hc ? '' : 'high-contrast');
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+function isoDate() { return new Date().toISOString().split('T')[0]; }
+const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
+function show(step) { ['step1', 'step2', 'step3', 'step4'].forEach(s => $(s).classList.toggle('hidden', s !== step)); window.scrollTo(0, 0); }
+
+let projects = [], projId = '', pdfDoc = null, pdfName = '', cancelled = false, busy = false;
+let lcFound = [], schFound = [], res = null;   // res: what was read, see readAll()
+
+// \u2500\u2500 Project \u2500\u2500
+async function init() {
+  const qp = new URLSearchParams(location.search).get('project');
+  const last = await ftGetSetting('ftPlanSet', null);
+  const all = await ftFillProjectSelect($('projSel'), '', '\u2014 Select project \u2014');
+  projects = all;
+  const live = all.filter(p => !p.archived);
+  const want = [qp, last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : '');
+  $('projSel').value = want; projId = want;
+  $('noProject').classList.toggle('hidden', live.length > 0);
+  ocrStateRefresh();
+}
+function projectChanged() { projId = $('projSel').value; ftSetSetting('ftPlanSet', { projId }); }
+const projTitle = () => { const p = projects.find(p => p.id === projId); return p ? ftProjectTitle(p) : ''; };
+
+// \u2500\u2500 OCR engine (same as the Schedules / Control Points imports) \u2500\u2500
+async function ocrStateRefresh() {
+  const can = 'serviceWorker' in navigator && navigator.serviceWorker.controller;
+  const ok = await FTPlans.ocrCached();
+  $('ocrState').textContent = ok ? 'The OCR engine is saved on this device: scanned sets can be read offline.' : can ? 'Scanned sets need the OCR engine (about 11 MB). It downloads the first time it is used, or now with the button, and then works offline.' : 'Scanned sets use the OCR engine (about 11 MB), loaded when needed.';
+  $('ocrGetBtn').classList.toggle('hidden', ok || !can);
+}
+async function getOcr() {
+  const b = $('ocrGetBtn'); b.disabled = true;
+  try { await FTPlans.cacheOcr((n, t) => { $('ocrState').textContent = `Downloading\u2026 ${n} of ${t} files`; }); showToast('OCR saved for offline use'); }
+  catch (e) { showToast('Download failed: ' + e.message); }
+  b.disabled = false; ocrStateRefresh();
+}
+
+// \u2500\u2500 Pages \u2500\u2500
+function pageRangesText(nums) {
+  const s = [...new Set(nums)].sort((a, b) => a - b), out = [];
+  for (let i = 0; i < s.length; i++) { let j = i; while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++; out.push(j > i ? s[i] + '-' + s[j] : String(s[i])); i = j; }
+  return out.join(', ');
+}
+function parsePageRanges(str, max) {
+  const set = new Set();
+  for (const part of String(str || '').split(/[,;\s]+/)) {
+    const m = part.match(/^(\d+)(?:-(\d+))?$/); if (!m) continue;
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    for (let p = Math.min(a, b); p <= Math.max(a, b) && p <= max; p++) if (p >= 1) set.add(p);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+function setBusy(on) { busy = on; $('stopBtn').classList.toggle('hidden', !on); $('readBtn').disabled = on; $('ocrSearchBtn').disabled = on; }
+
+async function pdfPicked(inp) {
+  const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
+  if (!projId) { showToast('Pick the project first'); return; }
+  try {
+    const lib = await FTPlans.loadPdfJs();
+    pdfDoc = await lib.getDocument({ data: await f.arrayBuffer() }).promise; pdfName = f.name;
+  } catch (e) { showToast('Could not open the PDF: ' + e.message); return; }
+  show('step2');
+  $('fileLine').textContent = `${projTitle()} \u00b7 ${pdfName} \u00b7 ${plural(pdfDoc.numPages, 'page')}`;
+  lcFound = []; schFound = []; showFound();
+  $('ocrSearchBtn').classList.add('hidden');
+  cancelled = false; setBusy(true);
+  try {
+    const r = await scanText(pdfDoc);
+    lcFound = r.lc; schFound = r.sch; showFound();
+    if (r.scanned) {
+      $('scanStatus').textContent = 'This plan set is scanned (no text to search). Type the Location Control and schedule sheet pages (the index on the title sheet lists them), or search every page with OCR (slow: a few seconds a page).';
+      $('ocrSearchBtn').classList.remove('hidden');
+    } else if (cancelled) $('scanStatus').textContent = 'Search stopped. Type any pages it did not get to.';
+    else $('scanStatus').textContent = lcFound.length || schFound.length
+      ? `Found ${plural(lcFound.length, 'Location Control sheet')} and ${plural(schFound.length, 'schedule sheet')}. Untick any you don\u2019t want or add pages, then tap Read all.`
+      : 'No Location Control or schedule sheets found. Type the pages to read.';
+  } catch (e) { $('scanStatus').textContent = 'Search failed: ' + e.message; console.error(e); }
+  setBusy(false);
+}
+// One pass over the text of every page: Location Control sheets (FTPlans) and schedule sheets (FTSched)
+async function scanText(pdf) {
+  const pdfjs = await FTPlans.loadPdfJs(), lc = [], sch = [];
+  let textPages = 0;
+  for (let p = 1; p <= pdf.numPages; p++) {
+    if (cancelled) break;
+    if (p % 5 === 1) $('scanStatus').textContent = `Looking through the plan set\u2026 page ${p} of ${pdf.numPages}`;
+    const page = await pdf.getPage(p), tx = await FTPlans.pageTextItems(pdfjs, page, p);
+    if (!FTPlans.textLooksUsable(tx.items)) continue;
+    textPages++;
+    const c = FTPlans.classify(FTPlans.groupLines(tx.items));
+    if (c.control || c.alignment) lc.push({ page: p, control: c.control, alignment: c.alignment });
+    const s = FTSched.sheetOfPage(tx, p); if (s) sch.push(s);
+  }
+  return { lc, sch, scanned: textPages < pdf.numPages * 0.3 };
+}
+// Scanned sets: one OCR read of each page's title block, looking for both kinds of sheet
+async function ocrSearch() {
+  cancelled = false; setBusy(true);
+  const lc = [], sch = [];
+  try {
+    $('scanStatus').textContent = 'Loading OCR engine\u2026';
+    const worker = await FTPlans.createOcrWorker();
+    await worker.setParameters({ tessedit_pageseg_mode: '11' });
+    try {
+      for (let p = 1; p <= pdfDoc.numPages; p++) {
+        if (cancelled) break;
+        const got = [...lc.map(x => x.page), ...sch.map(x => x.page)];
+        $('scanStatus').textContent = `Searching scanned pages\u2026 ${p} of ${pdfDoc.numPages}${got.length ? ' \u00b7 found ' + pageRangesText(got) : ''}`;
+        const page = await pdfDoc.getPage(p), vp = page.getViewport({ scale: 1 }), sc = 1.6;
+        const c = await FTPlans.OcrPage.render(page, sc), op = new FTPlans.OcrPage(worker, c, sc, p);
+        const { data } = await worker.recognize(op.crop({ x0: vp.width * 0.72, x1: vp.width, y0: vp.height * 0.72, y1: vp.height }));
+        const t = (data.words || []).map(w => w.text).join(' ').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (/LOCATIONCONTROL|LOCATI0NCONTROL|OCATIONCONTR/.test(t)) lc.push({ page: p, control: true, alignment: true, ocr: true });
+        else if (/SCHEDULE|SCHEDUL|CHEDULE/.test(t) && !/PANELSCHEDULE/.test(t)) sch.push({ page: p, sheet: '', schedule: /ITS/.test(t) ? 'ITS' : /SIGNAL/.test(t) ? 'Signal' : /LIGHT|LUMIN/.test(t) ? 'Lighting' : '', tables: [] });
+        c.width = c.height = 0;
+      }
+    } finally { await worker.terminate(); }
+    lcFound = lc; schFound = sch; showFound();
+    $('scanStatus').textContent = lc.length || sch.length
+      ? `Found ${plural(lc.length, 'Location Control sheet')} and ${plural(sch.length, 'schedule sheet')}${cancelled ? ' (search stopped)' : ''}. Panel schedules may be listed too; they are skipped when read.`
+      : cancelled ? 'Search stopped.' : 'Nothing found by OCR. Type the pages to read.';
+  } catch (e) { $('scanStatus').textContent = 'OCR search failed: ' + e.message; }
+  setBusy(false); ocrStateRefresh();
+}
+const SCH_NAMES = { signalpole: 'signal pole', lightpole: 'luminaire', pole: 'pole', pullbox: 'pull box', conduit: 'conduit', cabinet: 'cabinet', pedestal: 'pedestal', dms: 'DMS', cctv: 'CCTV', rwis: 'RWIS', loop: 'loop detector' };
+function showFound() {
+  $('lcList').innerHTML = lcFound.length ? lcFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('lc')"> <b>Page ${p.page}</b> <span class="muted">${p.ocr ? 'Location Control' : [p.control && 'control points', p.alignment && 'project alignment'].filter(Boolean).join(', ')}</span></label>`).join('')
+    : '<div class="none">None found.</div>';
+  $('schList').innerHTML = schFound.length ? schFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('sch')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml(p.schedule || '')} ${escHtml([...new Set(p.tables || [])].map(t => SCH_NAMES[t] || t).join(', '))}</span></label>`).join('')
+    : '<div class="none">None found.</div>';
+  $('lcCount').textContent = lcFound.length ? plural(lcFound.length, 'sheet') : '';
+  $('schCount').textContent = schFound.length ? plural(schFound.length, 'sheet') : '';
+  syncPages('lc'); syncPages('sch');
+}
+function syncPages(k) { $(k + 'Pages').value = pageRangesText([...$(k + 'List').querySelectorAll('input:checked')].map(i => +i.dataset.p)); }
+function startOver(keepProject) {
+  if (busy && !confirm('Stop reading and start over?')) return;
+  cancelled = true; pdfDoc = null; res = null; show('step1');
+  if (keepProject) $('projSel').value = projId;
+}
+function backToPages() { show('step2'); }
+
+// \u2500\u2500 Read \u2500\u2500
+async function readAll() {
+  const lcPages = parsePageRanges($('lcPages').value, pdfDoc.numPages), schPages = parsePageRanges($('schPages').value, pdfDoc.numPages);
+  if (!lcPages.length && !schPages.length) { showToast('Type the pages to read'); return; }
+  cancelled = false; setBusy(true);
+  const st = t => { $('scanStatus').textContent = t; };
+  const t0 = Date.now();
+  const r = { lc: null, sch: null, lcPages, schPages, errors: [] };
+  try {
+    if (lcPages.length) {
+      try { r.lc = await FTPlans.readPages(pdfDoc, lcPages, t => st('Location Control: ' + t)); }
+      catch (e) { r.errors.push('Location Control: ' + e.message); console.error(e); }
+    }
+    if (schPages.length && !cancelled) {
+      try { r.sch = await FTSched.readSheets(pdfDoc, schPages, { onStatus: t => st('Schedules: ' + t), cancel: () => cancelled, fileName: pdfName }); }
+      catch (e) { r.errors.push('Schedules: ' + e.message); console.error(e); }
+    }
+    if (cancelled) { st('Stopped.'); setBusy(false); return; }
+    r.secs = Math.round((Date.now() - t0) / 1000);
+    await loadProjectData(r);
+    res = r;
+    renderResults();
+    show('step3');
+    st('');
+  } catch (e) { st('Reading failed: ' + e.message); console.error(e); }
+  setBusy(false); ocrStateRefresh();
+}
+// What the project already has, so the preview can say what is new
+async function loadProjectData(r) {
+  const [points, aligns, schItems, schProj, sta] = await Promise.all([
+    ftGetControlPointsByProject(projId), FTAlign.getForProject(projId).catch(() => []), ftGetScheduleItems(projId), ftGetScheduleProject(projId), ftGetSetting('ftStationing', null)]);
+  const ps = sta && sta.p && sta.p[projId];
+  r.have = { pointNames: new Set(points.map(p => String(p.name).toLowerCase())), aligns, schItems, schProj: schProj || { projectId: projId, alignMap: {}, imports: [] }, cf: ps && +ps.cf, units: (ps && ps.units) || 'usft' };
+  // control points in the app's record format (same as the Control Points plan-sheet import)
+  r.points = r.lc ? r.lc.points.map(planPointToRecord) : [];
+  r.points.forEach(p => { p._exists = r.have.pointNames.has(String(p.name).toLowerCase()); });
+  r.items = r.sch ? r.sch.items : [];
+}
+function planPointToRecord(p) {
+  const staTxt = s => s ? `${s.align ? `"${s.align}" ` : ''}${FTPlans.fmtStation(s.sta)}${s.type ? ' ' + s.type : ''}` : '';
+  const c = p.check || {};
+  const flag = c.status === 'mismatch' ? `Station/offset and coordinates don't agree (coordinates fall at ${c.calc || '?'}) \u2014 check the sheet`
+    : c.status === 'nocheck' ? 'Could not be checked against an alignment' : '';
+  return {
+    id: uid(), projectId: projId, name: p.name,
+    northing: p.northing, easting: p.easting, elevation: p.elevation,
+    oldStation: staTxt(p.oldSta), equation: p.equation || '', distanceOld: p.distanceOld,
+    newStation: staTxt(p.newSta), distanceNew: p.distanceNew,
+    note: p.note || '', status: 'uncategorized', statusNote: '', statusDate: '', created: isoDate(),
+    ...(flag ? { importFlag: flag } : {}),
+    _check: c
+  };
+}
+
+// \u2500\u2500 Results \u2500\u2500
+const chk = (cls, icon, txt) => `<div class="chk"><b class="${cls}">${icon}</b><span>${txt}</span></div>`;
+const fmtN = v => v == null || isNaN(v) ? '' : (+v).toFixed(3);
+function renderResults() {
+  const r = res, h = [];
+  const lcN = r.points.length, alN = r.lc ? r.lc.alignments.length : 0, itN = r.items.filter(i => i.kind !== 'head').length;
+  $('readSummary').innerHTML = `Read ${plural(r.lcPages.length + r.schPages.length, 'page')} in ${r.secs ? r.secs + ' s' : 'under 1 s'}${(r.lc && r.lc.usedOCR) || (r.sch && r.sch.usedOCR) ? ', with OCR' : ''}: `
+    + `<b>${plural(lcN, 'control point')}</b>, <b>${plural(alN, 'alignment')}</b>, <b>${plural(itN, 'schedule item')}</b>. Untick anything you don\u2019t want, then Save.`
+    + r.errors.map(e => `<br><span class="bad">${escHtml(e)}</span>`).join('');
+
+  // Control points
+  if (r.lcPages.length) {
+    const n = s => r.points.filter(p => p._check && p._check.status === s).length;
+    const ok = n('ok'), fixed = n('fixed'), bad = n('mismatch'), noc = lcN - ok - fixed - bad, dup = r.points.filter(p => p._exists).length;
+    let b = '';
+    if (!lcN) b += chk('warn', '\u2013', `No control point table could be read on pages ${escHtml(pageRangesText(r.lcPages))}. If the table is turned sideways on the sheet, use Control Points \u2192 Import for those pages.`);
+    else {
+      if (r.lc.usedOCR) b += chk('warn', '\u26a0', 'Scanned sheets were read with OCR. Values were checked against the alignment and corrected where the check proves it; still look over anything flagged.');
+      if (alN) {
+        b += chk(bad ? 'bad' : 'ok', bad ? '\u2717' : '\u2713', `${ok} of ${lcN} points: coordinates match their station &amp; offset on the alignment (within 0.15')`);
+        if (fixed) b += chk('warn', '\u26a0', `${plural(fixed, 'point')} had a misread value corrected; the corrected values match the alignment`);
+        if (bad) b += chk('bad', '\u2717', `${plural(bad, 'point')} ${bad === 1 ? 'doesn\u2019t' : 'don\u2019t'} match: check against the sheet; ${bad === 1 ? 'it\u2019ll' : 'they\u2019ll'} be marked \u201c\u26a0 check\u201d`);
+        if (noc) b += chk('warn', '\u2013', `${plural(noc, 'point')} couldn\u2019t be checked (no station / offset or alignment)`);
+      } else b += chk('warn', '\u2013', 'No Project Alignment sheet in these pages, so points couldn\u2019t be checked.');
+      if (dup) b += chk('', '\u2139', `${plural(dup, 'point')} with the same name ${dup === 1 ? 'is' : 'are'} already in the project and will be left as ${dup === 1 ? 'it is' : 'they are'} (greyed out).`);
+      b += `<div class="tbl-wrap"><table class="pv"><thead><tr><th>Name</th><th>Northing</th><th>Easting</th><th>Elev</th><th>Station</th><th>Offset</th><th>Check</th></tr></thead><tbody>`
+        + r.points.map(p => { const s = p._check && p._check.status; return `<tr class="${p._exists ? 'skip' : s === 'mismatch' || s === 'fixed' ? 'flag' : ''}"><td><b>${escHtml(p.name)}</b></td><td>${fmtN(p.northing)}</td><td>${fmtN(p.easting)}</td><td>${p.elevation ?? ''}</td><td>${escHtml(p.newStation)}</td><td>${p.distanceNew ?? ''}</td><td class="wrap">${p._exists ? 'already in project' : s === 'ok' ? '<span class="ok">\u2713</span>' : s === 'fixed' ? '<span class="warn">corrected</span>' : s === 'mismatch' ? '<span class="bad">check the sheet</span>' : '\u2013'}</td></tr>`; }).join('')
+        + '</tbody></table></div>';
+    }
+    const nNew = r.points.filter(p => !p._exists).length;
+    h.push(`<div class="card"><h3><label><input type="checkbox" id="incPoints" ${nNew ? 'checked' : 'disabled'}> Control points</label><span class="n">${plural(nNew, 'new point')}</span></h3>${b}</div>`);
+  }
+
+  // Alignments + sheet info
+  if (r.lc && (alN || (r.lc.info && (r.lc.info.datum || r.lc.info.gridFactor)))) {
+    let b = '';
+    for (const [i, a] of r.lc.alignments.entries()) {
+      const iss = a.issues.filter(x => !x.fixed), fx = a.issues.filter(x => x.fixed);
+      const dup = r.have.aligns.find(x => String(x.name).trim().toLowerCase() === String(a.name).trim().toLowerCase());
+      b += `<div class="al-item"><label><input type="checkbox" class="al-cb" data-i="${i}" checked onchange="renderAlignMap()"> Alignment \u201c${escHtml(a.name)}\u201d</label>
+        <div class="meta">${FTPlans.fmtStation(a.start)} to ${FTPlans.fmtStation(a.end)} \u00b7 ${plural(a.els.length, 'piece')}${a.eqs.length ? ' \u00b7 ' + plural(a.eqs.length, 'station equation') : ''} \u00b7 ${iss.length ? `<span class="warn"><b>${plural(iss.length, 'check')} failed</b></span>` : '<span class="ok"><b>all lengths, bearings &amp; curves check</b></span>'}${dup ? ' \u00b7 replaces the one already in the project' : ''}</div>
+        ${fx.map(x => `<div class="meta">\u21bb ${escHtml(x.at)}: ${escHtml(x.msg)}</div>`).join('')}
+        ${iss.slice(0, 6).map(x => `<div class="iss">\u26a0 ${escHtml(x.at)}: ${escHtml(x.msg)}</div>`).join('')}${iss.length > 6 ? `<div class="iss">\u2026 ${iss.length - 6} more</div>` : ''}</div>`;
+    }
+    if (alN) b += '<div class="muted" style="margin-top:6px">Ticked alignments are added to the project for Station / Offset, Station Photos and the schedule items\u2019 map.</div>';
+    const inf = r.lc.info || {};
+    if (inf.datum || inf.gridFactor) {
+      b += `<div style="margin-top:10px">${chk('', '\u2139', `Sheets say: ${escHtml([inf.datum, inf.zone && inf.zone + ' Zone', inf.gridFactor && 'grid factor ' + inf.gridFactor].filter(Boolean).join(', '))}. Check these in Station / Offset \u2192 Setup.`)}</div>`;
+      const gf = inf.gridFactor, cur = r.have.cf;
+      if (gf > 0.9 && gf < 1.1) {
+        if (cur && Math.abs(cur - 1) > 1e-9) { if (Math.abs(cur - gf) > 1e-9) b += chk('warn', '\u26a0', `This project\u2019s factor in Setup is ${cur}, the sheets say ${gf}. Left as is; change it in Station / Offset \u2192 Setup if the sheets are right.`); }
+        else b += `<label class="chk" style="cursor:pointer;margin-top:8px"><input type="checkbox" id="useGf" style="width:18px;height:18px;flex:none"> <span>Use grid factor ${gf} for this project (it has none set yet). Only the factor in Station / Offset \u2192 Setup changes; coordinates stay as printed.</span></label>`;
+      }
+    }
+    h.push(`<div class="card"><h3>Alignments &amp; datum<span class="n">${alN ? plural(alN, 'alignment') : ''}</span></h3>${b}</div>`);
+  }
+
+  // Schedules
+  if (r.schPages.length) {
+    let b = '';
+    const items = r.items.filter(i => i.kind !== 'head'), heads = r.items.length - items.length, flagged = r.items.filter(i => i.flags && i.flags.length);
+    if (!items.length) b += chk('warn', '\u2013', `No schedule tables could be read on pages ${escHtml(pageRangesText(r.schPages))}.`);
+    else {
+      const groups = {};
+      for (const it of items) { const k = `${it.schedule || 'Other'}: ${FTSched.KINDS[it.kind] ? FTSched.KINDS[it.kind].short || it.kind : it.kind}`; groups[k] = (groups[k] || 0) + 1; }
+      b += `<div class="counts">${Object.entries(groups).map(([k, n]) => `<span>${escHtml(k)} \u00d7 ${n}</span>`).join('')}${heads ? `<span>signal heads \u00d7 ${heads}</span>` : ''}</div>`;
+      if (r.sch.warnings && r.sch.warnings.length) b += chk('warn', '\u26a0', escHtml(r.sch.warnings.join(' \u00b7 ')));
+      const ids = new Set(r.have.schItems.map(i => i.id)), upd = r.items.filter(i => ids.has(FTSched.idOf(projId, i))).length;
+      if (upd) b += chk('', '\u2139', `${plural(upd, 'item')} ${upd === 1 ? 'is' : 'are'} already in the project: plan values are updated; statuses, notes and photos are kept.`);
+      b += flagged.length ? chk('warn', '\u26a0', `${plural(flagged.length, 'row')} the reader wasn\u2019t sure about ${flagged.length === 1 ? 'is' : 'are'} marked \u201ccheck\u201d. Compare ${flagged.length === 1 ? 'it' : 'them'} with the plan sheet in Schedules after saving.`) : chk('ok', '\u2713', 'Every row read cleanly.');
+      if (flagged.length) b += `<div class="tbl-wrap" style="max-height:30vh"><table class="pv"><thead><tr><th>Item</th><th>Kind</th><th>Station</th><th>Offset</th><th>Check</th></tr></thead><tbody>`
+        + flagged.slice(0, 200).map(i => `<tr class="flag"><td><b>${escHtml(i.itemNo)}</b></td><td>${escHtml(FTSched.KINDS[i.kind] ? FTSched.KINDS[i.kind].short || i.kind : i.kind)}</td><td>${i.sta != null ? escHtml((i.align ? `"${i.align}" ` : '') + FTSched.fmtSta(i.sta)) : ''}</td><td>${i.offAbs != null ? escHtml(i.offAbs + ' ' + (i.side || '')) : ''}</td><td class="wrap">${escHtml(i.flags.join('; '))}</td></tr>`).join('')
+        + '</tbody></table></div>';
+      b += '<div class="label" style="margin-top:12px">Alignment for each station label</div><div class="map-grid" id="alignMap"></div>';
+    }
+    h.push(`<div class="card"><h3><label><input type="checkbox" id="incSched" ${items.length ? 'checked' : 'disabled'}> Schedules</label><span class="n">${plural(items.length, 'item')}</span></h3>${b}</div>`);
+  }
+  if (!h.length) h.push('<div class="card muted">Nothing was read.</div>');
+  $('results').innerHTML = h.join('');
+  renderAlignMap();
+}
+// Station labels on the schedules ("S1", "L1", \u2026) \u2192 a project alignment: ones already in the project, or the ones being imported
+const normName = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function alignChoices() {
+  const out = res.have.aligns.map(a => ({ v: a.id, name: a.name || 'Alignment' }));
+  for (const cb of document.querySelectorAll('.al-cb:checked')) {
+    const a = res.lc.alignments[+cb.dataset.i];
+    if (!out.some(o => normName(o.name) === normName(a.name))) out.push({ v: 'new:' + a.name, name: a.name + ' (new)' });
+  }
+  return out;
+}
+function guessAlign(label, choices) {
+  const L = normName(label); if (!L) return '';
+  const hit = choices.find(c => normName(c.name.replace(/ \(new\)$/, '')) === L) || choices.find(c => new RegExp('(^|[^A-Z0-9])' + L + '($|[^A-Z0-9])').test(String(c.name).toUpperCase()));
+  return hit ? hit.v : choices.length === 1 ? choices[0].v : '';
+}
+function renderAlignMap() {
+  const box = $('alignMap'); if (!box || !res) return;
+  const prev = Object.fromEntries([...box.querySelectorAll('select')].map(s => [s.dataset.l, s.value]));
+  const labels = [...new Set(res.items.filter(i => i.sta != null).map(i => i.align || ''))].sort();
+  const choices = alignChoices(), saved = res.have.schProj.alignMap || {};
+  if (!labels.length) { box.innerHTML = '<span class="muted" style="grid-column:1/-1">No station labels.</span>'; return; }
+  if (!choices.length) { box.innerHTML = '<span class="muted" style="grid-column:1/-1">No alignments yet, so items won\u2019t show on the map. Add one later in Project Manager or Schedules \u2192 Alignments.</span>'; return; }
+  box.innerHTML = labels.map(l => {
+    let v = prev[l] != null && choices.some(c => c.v === prev[l]) ? prev[l] : choices.some(c => c.v === saved[l]) ? saved[l] : guessAlign(l, choices);
+    return `<b>\u201c${escHtml(l || '(none)')}\u201d</b><select class="input" data-l="${escHtml(l)}"><option value="">\u2014 not set \u2014</option>${choices.map(c => `<option value="${escHtml(c.v)}" ${c.v === v ? 'selected' : ''}>${escHtml(c.name)}</option>`).join('')}</select>`;
+  }).join('');
+}
+
+// \u2500\u2500 Save \u2500\u2500
+async function saveAll() {
+  const r = res; if (!r) return;
+  const wantPts = $('incPoints') && $('incPoints').checked, wantSch = $('incSched') && $('incSched').checked, wantGf = $('useGf') && $('useGf').checked;
+  const alIdx = [...document.querySelectorAll('.al-cb:checked')].map(c => +c.dataset.i);
+  const mapSel = Object.fromEntries([...document.querySelectorAll('#alignMap select')].map(s => [s.dataset.l, s.value]));
+  if (!wantPts && !wantSch && !wantGf && !alIdx.length) { showToast('Nothing ticked to save'); return; }
+  $('saveBtn').disabled = true;
+  const done = [], errs = [];
+  try {
+    // 1. alignments first, so the schedule items can be mapped to them
+    if (alIdx.length) {
+      try { const n = await saveAlignments(alIdx.map(i => r.lc.alignments[i])); done.push(`${plural(n, 'alignment')} added`); }
+      catch (e) { errs.push('Alignments not saved: ' + e.message); }
+    }
+    // 2. control points: new names only (points already in the project are left alone)
+    if (wantPts) {
+      try {
+        let n = 0;
+        for (const p of r.points) { if (p._exists) continue; const { _check, _exists, ...clean } = p; clean.projectId = projId; await ftSaveControlPoint(clean); n++; }
+        done.push(`${plural(n, 'control point')} added`);
+      } catch (e) { errs.push('Control points not saved: ' + e.message); }
+    }
+    // 3. grid factor (only offered while the project has none)
+    if (wantGf) {
+      try {
+        const gf = r.lc.info.gridFactor, set = (await ftGetSetting('ftStationing', null)) || { g: {}, p: {} };
+        set.p = set.p || {}; set.p[projId] = set.p[projId] || {}; set.p[projId].cf = gf;
+        await ftSetSetting('ftStationing', set); done.push(`grid factor ${gf} set`);
+      } catch (e) { errs.push('Grid factor not set: ' + e.message); }
+    }
+    // 4. schedule items
+    if (wantSch) {
+      try {
+        const aligns = await FTAlign.getForProject(projId).catch(() => []);
+        const map = Object.assign({}, r.have.schProj.alignMap || {});
+        for (const [l, v] of Object.entries(mapSel)) {
+          if (v.startsWith('new:')) { const a = aligns.find(x => normName(x.name) === normName(v.slice(4))); map[l] = a ? a.id : ''; }
+          else map[l] = v;
+        }
+        const n = await saveScheduleItems(r.items, r.have.schItems);
+        const sp = r.have.schProj;
+        sp.alignMap = map;
+        sp.imports = (sp.imports || []).concat([{ file: pdfName, at: new Date().toISOString(), pages: pageRangesText(r.schPages), items: r.items.length }]).slice(-20);
+        await ftSaveScheduleProject(sp);
+        done.push(`schedules: ${n.added} new, ${n.updated} updated${n.missing ? `, ${n.missing} no longer in the plans (flagged)` : ''}`);
+      } catch (e) { errs.push('Schedules not saved: ' + e.message); console.error(e); }
+    }
+  } finally { $('saveBtn').disabled = false; }
+  showDone(done, errs, { pts: wantPts, sch: wantSch, al: alIdx.length || wantGf });
+}
+async function saveAlignments(list) {
+  const existing = await FTAlign.getForProject(projId), units = res.have.units;
+  for (const a of list) {
+    let rec = { id: uid().slice(0, 14), projId, name: a.name, file: pdfName || 'Location Control sheets', units: 'usft', staStart: a.staStart, els: a.els, eqs: a.eqs, visible: true, imported: Date.now() };
+    rec = FTAlign.convertAlign(rec, units);
+    const dup = existing.find(x => String(x.name).trim().toLowerCase() === String(a.name).trim().toLowerCase());
+    if (dup) { rec.id = dup.id; rec.visible = dup.visible; }
+    await FTAlign.apPut('alignments', rec);
+  }
+  return list.length;
+}
+// Same rules as the Schedules import: new rows become items; rows already here keep status, history, note and photos
+async function saveScheduleItems(list, items) {
+  const existing = new Map(items.map(i => [i.id, i])), n = { added: 0, updated: 0, missing: 0 }, seen = new Set(), recs = [];
+  const PLAN = ['schedule', 'kind', 'itemNo', 'align', 'sta', 'off', 'offAbs', 'side', 'existing', 'removeExisting', 'type', 'lumType', 'comments', 'from', 'to', 'lengthFt', 'dirDrill', 'fields', 'sub', 'flags'];
+  for (const it of list) {
+    const id = FTSched.idOf(projId, it); if (seen.has(id)) continue; seen.add(id);
+    const old = existing.get(id), rec = old ? { ...old } : { id, projectId: projId, status: 'not_started', history: [], note: '', photos: 0 };
+    for (const k of PLAN) rec[k] = it[k] ?? (k === 'flags' ? [] : null);
+    rec.source = { file: pdfName, page: it.page, sheet: it.sheet };
+    rec.missing = false;
+    if (old && old.checked) rec.flags = rec.flags.filter(f => !/OCR not sure/.test(f));
+    if (it.kind === 'head') { rec.parentNo = it.parentNo; rec.parentId = FTSched.idOf(projId, { schedule: it.schedule, kind: 'signalpole', itemNo: it.parentNo }); }
+    recs.push(rec); old ? n.updated++ : n.added++;
+  }
+  const pool = [...recs, ...items.filter(i => !seen.has(i.id))];
+  for (const r of recs) if (r.kind === 'conduit') {
+    const a = FTSched.findEndpoint(pool, FTSched.endpointRef(r.from), r.schedule), b = FTSched.findEndpoint(pool, FTSched.endpointRef(r.to), r.schedule);
+    r.fromId = a ? a.id : null; r.toId = b ? b.id : null;
+  }
+  for (const r of recs) await ftSaveScheduleItem(r);
+  const schs = new Set(recs.map(r => r.schedule + '|' + r.kind));
+  for (const it of items) if (!seen.has(it.id) && schs.has(it.schedule + '|' + it.kind) && !it.missing) { it.missing = true; await ftSaveScheduleItem(it); n.missing++; }
+  return n;
+}
+function showDone(done, errs, what) {
+  $('doneProj').textContent = projTitle();
+  $('doneSummary').innerHTML = (done.length ? done.map(d => chk('ok', '\u2713', escHtml(d))).join('') : '<div class="muted">Nothing was saved.</div>') + errs.map(e => chk('bad', '\u2717', escHtml(e))).join('');
+  const q = '?project=' + encodeURIComponent(projId), links = [];
+  if (what.pts) links.push(`<a href="controlpoints.html"><b>Control Points</b><span>status of each monument</span></a>`);
+  if (what.al) links.push(`<a href="stationing.html"><b>Station / Offset</b><span>check the alignment on the map, Setup</span></a>`);
+  if (what.sch) links.push(`<a href="schedules.html${q}"><b>Schedules</b><span>fix rows marked \u201ccheck\u201d</span></a>`);
+  $('doneLinks').innerHTML = links.join('');
+  show('step4');
+  showToast(errs.length ? 'Saved, with problems' : 'Saved', 3000);
+}
+
+window.addEventListener('ftdesktopchange', () => {});
+init().catch(e => { console.error(e); showToast('Could not load: ' + e.message); });
+</script>
+</body>
+</html>

@@ -385,7 +385,7 @@ const fmtN = v => v == null || isNaN(v) ? '' : (+v).toFixed(3);
 function renderResults() {
   const r = res, h = [];
   const lcN = r.points.length, alN = r.lc ? r.lc.alignments.length : 0, itN = r.items.filter(i => i.kind !== 'head').length;
-  $('readSummary').innerHTML = `Read ${plural(r.lcPages.length + r.schPages.length, 'page')} in ${r.secs} s${(r.lc && r.lc.usedOCR) || (r.sch && r.sch.usedOCR) ? ', with OCR' : ''}: `
+  $('readSummary').innerHTML = `Read ${plural(r.lcPages.length + r.schPages.length, 'page')} in ${r.secs ? r.secs + ' s' : 'under 1 s'}${(r.lc && r.lc.usedOCR) || (r.sch && r.sch.usedOCR) ? ', with OCR' : ''}: `
     + `<b>${plural(lcN, 'control point')}</b>, <b>${plural(alN, 'alignment')}</b>, <b>${plural(itN, 'schedule item')}</b>. Untick anything you don\u2019t want, then Save.`
     + r.errors.map(e => `<br><span class="bad">${escHtml(e)}</span>`).join('');
 

@@ -162,6 +162,7 @@ const NAV = [
     ['transfer.html', '&#8644;', 'Backup &amp; Transfer'],
   ]],
   ['Project setup', [
+    ['planset.html', '&#128196;', 'Plan Set Import (one plan PDF)'],
     ['stationing.html', '&#129517;', 'Station / Offset &amp; alignments'],
     ['controlpoints.html', '&#9651;', 'Control Points'],
     ['schedules.html', '&#9889;', 'Schedules (lighting / signal / ITS)'],
@@ -304,7 +305,7 @@ function render() {
         <td>${countCell((m.bidContracts || []).length, 'openBids', p.id, (m.bidContracts || []).length === 1 ? 'contract' : 'contracts')}</td>
         <td>${countCell(mats, 'openMaterials', p.id, mats === 1 ? 'material' : 'materials')}</td>
         <td>${field ? `<button class="st ok" onclick="openProject(${a})">${field} record${field === 1 ? '' : 's'}</button>` : '<span class="st no" style="cursor:default">None yet</span>'}</td>
-        <td><div class="acts"><button class="btn btn-xs" onclick="openProject(${a})">Open</button><button class="btn btn-xs btn-primary" onclick="sendToCrew([${a}])">&#11014; Send to crew</button></div></td>
+        <td><div class="acts"><button class="btn btn-xs" onclick="openPlanSet(${a})" title="Read control points, alignments and schedules from the plan set PDF">Plan set&hellip;</button><button class="btn btn-xs" onclick="openProject(${a})">Open</button><button class="btn btn-xs btn-primary" onclick="sendToCrew([${a}])">&#11014; Send to crew</button></div></td>
       </tr>`;
     }).join('') + '</tbody></table>';
 }
@@ -315,6 +316,7 @@ function selectAll(on) { document.querySelectorAll('#list tbody input[data-id]')
 function newProject() { go('project_manager.html', w => w.openProjectModal(), w => typeof w.openProjectModal === 'function' && w.document.readyState === 'complete'); }
 function openProject(id) { go('project_manager.html', w => w.openDetailView(id), w => typeof w.openDetailView === 'function' && w.document.readyState === 'complete'); }
 function openSetup(id) { go('stationing.html?project=' + encodeURIComponent(id), w => w.switchTab('setup'), w => typeof w.switchTab === 'function' && has(w, 'typeof G !== "undefined" && G.projId')); }
+function openPlanSet(id) { go('planset.html?project=' + encodeURIComponent(id)); }
 function openCP(id) { go('controlpoints.html', w => w.openProject(id), w => typeof w.openProject === 'function' && has(w, 'allProjects.length > 0')); }
 function openBids(id) {
   const r = rows.find(x => x.p.id === id), b = r && (r.m.bidContracts || [])[0];

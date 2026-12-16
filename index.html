@@ -177,8 +177,9 @@
 
                 <div class="cl-entry">
                     <div class="cl-date">Dec 16, 2026</div>
-                    <div class="cl-title">Schedules checklist</div>
+                    <div class="cl-title">Schedules checklist, Plan Set Import</div>
                     <ul class="cl-items">
+                        <li>New Plan Set Import (under Projects &amp; data): pick the project and the plan set PDF once, and it finds and reads the Location Control sheets (control points, alignments, grid factor) and the lighting / signal / ITS schedule sheets together. Check the results, untick anything you don’t want, and save it all to the project in one step. The Control Points and Schedules imports still work on their own. See manual chapter 13</li>
                         <li>New Schedules tool: reads the lighting, signal and ITS schedule sheets from a plan PDF and turns every pole, signal head, pull box, conduit run, cabinet, service pedestal, DMS / CCTV / RWIS and loop detector into a checklist for the project</li>
                         <li>Schedules: each item gets a status (Not started, Staked out, Installed, Inspected, Issue) with the date and your initials, plus a note and photos. Filter by schedule, status and station range, or search an item number like 01c</li>
                         <li>Schedules: rows the reader wasn't sure about are marked “check”; compare them with the plan sheet. On scanned plan sets every offset is read twice, and the row is marked if the two reads disagree. Re-importing a revised plan set keeps your statuses, notes and photos</li>
@@ -532,6 +533,7 @@
         const groups = [
             { title: 'Projects & data', wide: true, tools: [
                 { icon: 'folder', name: 'Project Manager', desc: 'View, export & import all project data', href: 'project_manager.html', featured: true },
+                { icon: 'file', name: 'Plan Set Import', desc: 'One plan PDF \u2192 control points, alignments & schedules', href: 'planset.html', tag: 'New' },
                 { icon: 'layers', name: 'Material Reference', desc: 'HMA, concrete, granular & Proctor data by contract', href: 'materials.html' },
             ]},
             { title: 'In the field', wide: true, tools: [

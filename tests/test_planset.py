@@ -89,3 +89,19 @@ def test_desktop_layout(new_page):
     assert pg.evaluate("document.documentElement.classList.contains('ftd')")
     pick_and_read(pg)
     assert pg.locator('#results .card').count() == 3
+
+
+def test_main_home_and_office_open_it(new_page):
+    pg = new_page()
+    pg.goto(pg.base + 'index.html')
+    pg.click('a[href="planset.html"]')
+    pg.wait_for_selector('#pdfInput', state='attached')
+    assert pg.evaluate('FT_DB_NAME') == 'FieldToolsDB'
+    # Office: the project's "Plan set..." button opens the page with that project picked
+    pg = new_page(1440)
+    pg.goto(pg.base + 'project_manager.html')
+    pg.evaluate("ftSaveProject({ id: 'proj_o1', name: 'Office test', contractNumber: '3999', created: '2026-12-01' })")
+    pg.goto(pg.base + 'desktop/index.html')
+    pg.wait_for_function("document.querySelectorAll('#list tbody tr').length === 1")
+    pg.locator('#list tbody tr').first.get_by_role('button', name='Plan set').click()
+    pg.wait_for_function("(() => { const d = document.getElementById('frame').contentDocument; return !!(d && d.getElementById('projSel') && d.getElementById('projSel').value === 'proj_o1'); })()", timeout=10000)
