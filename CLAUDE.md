@@ -51,6 +51,8 @@ https://raw.githack.com/baileybrown2302-creator/SurveyTools/<branch>/<page>.html
   - `leveling_home.html` + `leveling.html` are Differential Leveling.
   - `stationing.html` is Station / Offset and `alignment_photo.html` is Station Photos.
   - `controlpoints.html`, `bidestimate.html` (AEB import) and `materials.html`.
+  - `schedules.html` + `lib/schedules.js` (FTSched: lighting / signal / ITS schedule sheets from a plan PDF → checklist;
+    scanned sets use the bundled OCR in `ocr/`, downloaded on first use into the `ft-ocr` cache).
   - `soilcompaction.html` (T103G), `thinlift.html` (T335), `hma.html`, `grade.html`, `area.html`, `csvconverter.html` (LOIS).
 - `db.js`: all IndexedDB access (`ftSaveProject`, `ftGetSetting`/`ftSetSetting`, backups, `ftSaveTextFile`, project
   manifests for export, `ftBidMatchesProject`, …). Every page loads it.
@@ -99,7 +101,7 @@ https://raw.githack.com/baileybrown2302-creator/SurveyTools/<branch>/<page>.html
 
 ## How-To Manual
 
-`manual/Field_Tools_Manual.pdf` has 32 Letter pages: 11 chapters, one per tool area, with phone screenshots of a
+`manual/Field_Tools_Manual.pdf` has 34 Letter pages: 12 chapters, one per tool area, with phone screenshots of a
 made-up demo project (contract 3999, "US-50 Demo Overlay", alignment "CL DEMO"). Most pages exist **only in the
 PDF**. Read the current text with `pdftotext -layout`, and look at a page with `pdftoppm -r 80 -f N -l N -png`.
 

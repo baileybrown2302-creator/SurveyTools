@@ -1,0 +1,50 @@
+<!DOCTYPE html><html><head>
+<!-- Chapter 12, PDF pages 33-34 (footer numbers 32-33). Added at the end with:
+     python3 tools/manual_pages.py manual/pages/ch12_schedules.html 33 --insert
+     Rebuild later (replace) with:  python3 tools/manual_pages.py manual/pages/ch12_schedules.html 33 --><meta charset="utf-8"><link rel="stylesheet" href="manual.css"></head><body>
+
+<div class="page">
+<div class="chap">CHAPTER 12</div>
+<h1>Schedules</h1>
+<div class="lead">Turns the lighting, signal and ITS schedule sheets in a plan set into a checklist: every pole, signal head, pull box, conduit run, cabinet, service pedestal, DMS / CCTV / RWIS and loop detector, with its station and offset.</div>
+<h2>Import from the plan PDF</h2>
+<div class="row"><div class="txt">
+<ol>
+<li>Home → <span class="b">Schedules</span>, pick the project at the top, then <span class="b">⤴ Import plan PDF</span> and choose the plan set.</li>
+<li>The app finds the schedule sheets by itself and lists them with their sheet numbers. Untick any you don't want or type more page numbers, then <span class="b">Read these pages</span>. Panel (breaker) schedules are skipped.</li>
+<li>The <b>preview</b> lists every row by schedule and sheet. Rows the reader wasn't sure of are marked and the doubtful cell is <b>highlighted</b>: compare it with the sheet and type the right value. <span class="b">Show only rows that need a check</span> hides the rest. Untick a row to leave it out.</li>
+<li>Under <b>Alignment for each station label</b>, pick the project alignment for each label the sheets use (<code>"L1"</code>, <code>"S1"</code> …). It's filled in when the names match or the project has one alignment.</li>
+<li><span class="b">Save to project</span>.</li>
+</ol>
+</div><div class="fig"><img src="img/sched_preview.jpg">Import preview: 01c's offset needs a check</div></div>
+<div class="note"><b class="k">SCANNED PLAN SETS</b>A scanned set has no text, so it's read with OCR. That's slow (a few seconds a page on a computer, longer on a phone), so type the schedule sheet pages from the title-sheet index, or tap <span class="b">Search all pages with OCR (slow)</span>. OCR needs about 11 MB the first time; <span class="b">Download for offline use</span> on the import screen saves it so it works with no signal. Every offset on a scanned sheet is read twice; if the reads disagree the row is marked “check” with both readings (<i>read 80 or 60</i>).</div>
+<p><b>Re-importing</b> a revised plan set updates the plan values and <b>keeps</b> statuses, notes and photos. An item that's no longer in the new set isn't deleted: it's marked <i>Not in latest import</i>.</p>
+<div class="foot"><span>Field Tools — How-To Manual</span><span>32</span></div>
+</div>
+
+<div class="page" style="padding-top:0.62in">
+<h2 style="margin-top:0">The checklist</h2>
+<div class="row"><div class="txt">
+<ul>
+<li><b>Filters:</b> schedule and status chips with counts, a station range, <i>Show existing</i>, <i>Needs a check only</i> and <i>Signal heads</i> (each head row on a signal pole is its own item, at the pole's station).</li>
+<li><b>Search</b> by item number; spaces, dashes and capitals don't matter (<code>01c</code> = <code>01-C</code>).</li>
+<li>Cards show station, offset, type and the status with the date and initials of the last change. <b>EX</b> = existing; <b>check</b> = compare with the sheet.</li>
+<li><span class="b">Select</span> marks many items at once: tick them (or <b>All</b>) and tap a status.</li>
+<li><span class="b">⤓ Export CSV</span> saves the items shown with status, date, initials, note, photo count and the plan values.</li>
+</ul>
+</div><div class="fig"><img src="img/sched_list.jpg">Checklist</div></div>
+<div class="row"><div class="txt">
+<h3 style="margin-top:0">One item</h3>
+<ol>
+<li>Tap a card, then a <b>status</b>: Not started, Staked out, Installed, Inspected or Issue. Each change is saved with the date, time and your <b>initials</b> (asked once) and listed underneath.</li>
+<li>Add a <b>note</b> and <span class="b">+ Photo</span>. Below are the values from the plan schedule.</li>
+<li><span class="b">➤ Navigate / map</span> opens Station / Offset with the item as the target. If its label has no alignment yet, set one with <span class="b">Alignments</span>.</li>
+<li>A <b>check</b> note at the top says what to compare. Once it's right, tap <span class="b">Checked</span>.</li>
+</ol>
+</div><div class="fig"><img src="img/sched_item.jpg">Pull box 01d marked Issue</div></div>
+<h3>Map, backups and the office</h3>
+<p><b>Station / Offset map:</b> the <span class="b">◉</span> button (shown when the project has schedule items) puts them on the map coloured by status: circles for poles, squares for pull boxes, cabinets and pedestals, lines for conduit runs. Tap one to set its status or <b>Navigate here</b>.</p>
+<p><b>Backups and Send to crew</b> include the schedule items. Photos are left out unless you tick <i>Include schedule photos</i> in Project Manager's Backup. In the <b>Office version</b>, Schedules is in the sidebar and shows a sortable table, which is the easiest place to check an import.</p>
+<div class="foot"><span>Field Tools — How-To Manual</span><span>33</span></div>
+</div>
+</body></html>
