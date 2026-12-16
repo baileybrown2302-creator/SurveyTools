@@ -343,6 +343,11 @@ async function ftSaveScheduleItem(it) { return ftPut('scheduleItems', it); }
 async function ftDeleteScheduleItem(id) { return ftDelete('scheduleItems', id); }
 async function ftGetSchedulePhotos(itemId) { return ftGetByIndex('schedulePhotos', 'itemId', itemId); }
 async function ftGetSchedulePhotosForProject(projectId) { return ftGetByIndex('schedulePhotos', 'projectId', projectId); }
+
+// --- Structure lists (roadway / drainage / lighting & ITS lists read from the plan set) ---
+// One record per project in the settings store: { projectId, updatedAt, source: {file, importedAt}, lists: [...] }
+async function ftGetStructureLists(projectId) { return ftGetSetting('ftStructLists:' + projectId, null); }
+async function ftSaveStructureLists(rec) { rec.updatedAt = Date.now(); return ftSetSetting('ftStructLists:' + rec.projectId, rec); }
 async function ftSaveSchedulePhoto(ph) { return _ftPutRaw('schedulePhotos', ph); }
 async function ftDeleteSchedulePhoto(id) { return ftDelete('schedulePhotos', id); }
 async function ftDeleteSchedulesForProject(projectId) {
@@ -497,6 +502,8 @@ async function ftExportSelected(selProjects, opts = {}) {
       stationingSettings: pick(m.alignments, sel.alignments || []).length ? await ftGetStationingSettings(sel.projectId) : null,
     });
     const schedItems = pick(m.scheduleItems, sel.scheduleItems || []), pd = result.projects[result.projects.length - 1];
+    // structure lists travel with the project (they are set up in the office) unless the selection leaves them out
+    if (sel.structureLists !== false) { const sl = await ftGetStructureLists(sel.projectId); if (sl) pd.structureLists = sl; }
     if (schedItems.length) {
       pd.scheduleProject = m.scheduleProject;
       pd.scheduleItems = schedItems;
@@ -604,6 +611,13 @@ async function ftImportSelected(pkg, selProjects) {
 
     // Schedules: items merge one by one (newer wins); the label map / imported sheets record too
     const schedIn = pick(pd.scheduleItems, sel?.scheduleItems);
+    if (pd.structureLists && sel?.structureLists !== false) {
+      const inc = { ...pd.structureLists, projectId: projId }, ex = await ftGetStructureLists(projId);
+      if (!ex) { await ftSetSetting('ftStructLists:' + projId, inc); n.added++; }
+      else if (_ftSameJson(ex) === _ftSameJson(inc)) n.same++;
+      else if ((inc.updatedAt || 0) > (ex.updatedAt || 0)) { await ftSetSetting('ftStructLists:' + projId, inc); n.updated++; }
+      else n.kept++;
+    }
     if (schedIn.length && pd.scheduleProject) await merge('scheduleProjects', { ...pd.scheduleProject, projectId: projId }, await ftGetScheduleProject(projId));
     for (const it of schedIn) await merge('scheduleItems', it, await ftGetScheduleItem(it.id));
     if (schedIn.length && pd.schedulePhotos) {

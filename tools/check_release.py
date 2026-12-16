@@ -18,9 +18,11 @@ os.chdir(ROOT)
 TAG = '<script src="lib/betaseed.js"></script>'
 BETA_DIFFERS = {'index.html', 'project_manager.html', 'sw.js', 'manifest.json', 'README.md'}
 # Beta-first work that is not in main yet. Remove a page from this set when it is promoted (copy beta over main).
-BETA_FIRST = {'soilcompaction.html', 'thinlift.html'}   # Testing tools: start from last test, gauge counts, next location
+BETA_FIRST = {'soilcompaction.html', 'thinlift.html',   # Testing tools: start from last test, gauge counts, next location
+              'planset.html'}                        # Plan Set Import: structure lists
 BETA_DIFFERS = BETA_DIFFERS | BETA_FIRST
-BETA_ONLY = {'lib/betaseed.js', 'lib/sample_alignment.xml'}
+BETA_ONLY = {'lib/betaseed.js', 'lib/sample_alignment.xml',
+             'structures.html', 'lib/structlists.js'}   # Structure Lists (beta-first)
 problems = []
 
 

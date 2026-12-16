@@ -1,0 +1,93 @@
+"""Structure lists (Beta): Plan Set Import reads the roadway / drainage / lighting & ITS structure lists, and the
+Structure Lists page shows each note with its bid items. tests/data/sample_structlists.pdf is MADE UP
+(tools/make_structlist_sample.py): 3 structure list sheets, then a general notes sheet that only mentions them."""
+import os
+from conftest import DATA, open_beta_with_sample
+
+PDF = os.path.join(DATA, 'sample_structlists.pdf')
+P = 'struct_test'
+
+
+def import_sample(pg):
+    open_beta_with_sample(pg)
+    pg.evaluate(f"ftSaveProject({{ id: '{P}', name: 'Structure list test', contractNumber: '3999', created: Date.now() }})")
+    pg.goto(pg.base + f'beta/planset.html?project={P}')
+    pg.wait_for_function(f"document.getElementById('projSel').value === '{P}'")
+    pg.set_input_files('#pdfInput', PDF)
+    pg.wait_for_function("/Found/.test(document.getElementById('scanStatus').textContent)", timeout=60000)
+
+
+def test_finds_reads_and_saves_structure_lists(new_page):
+    pg = new_page(); import_sample(pg)
+    assert pg.input_value('#slPages') == '1-3'          # the general notes page only mentions the lists
+    assert pg.input_value('#lcPages') == '' and pg.input_value('#schPages') == ''
+    assert 'Drainage Structure List' in pg.inner_text('#slList')
+    pg.click('#readBtn')
+    pg.wait_for_selector('#step3:not(.hidden)', timeout=60000)
+    txt = pg.inner_text('#results')
+    assert 'Roadway Structure List × 4' in txt and 'Drainage Structure List × 4' in txt and 'Lighting & ITS Structure List × 2' in txt
+    assert 'Every TOTAL on the sheets matches the notes read' in txt
+    pg.click('#saveBtn')
+    pg.wait_for_selector('#step4:not(.hidden)')
+    assert 'Structure Lists' in pg.inner_text('#doneLinks')
+    rec = pg.evaluate(f"ftGetStructureLists('{P}')")
+    lists = {L['kind']: L for L in rec['lists']}
+    assert list(lists) == ['roadway', 'drainage', 'lighting']
+    rd = lists['roadway']
+    assert [i['no'] for i in rd['items']] == ['623 1820', '623 1300', '406 0010', '613 0110', '201 0100']
+    assert rd['items'][1]['desc'] == 'PULL BOX, TYPE 7' and rd['items'][4]['unit'] == 'LS'
+    n3 = next(r for r in rd['rows'] if r['note'] == '3')
+    assert n3['sheet'] == '5' and n3['q'] == {'4060010': 12.5, '6231820': 13}   # the quantity-only line joins note 3
+    n2 = next(r for r in rd['rows'] if r['note'] == '2')
+    assert n2['sta'] == "'S1' 14+00 TO 'S1' 14+85"                            # two-line station range
+    dr = lists['drainage']
+    d1 = dr['rows'][0]
+    assert (d1['sheet'], d1['note'], d1['county']) == ('6', 'D1', 'LYON')
+    assert d1['desc'] == 'INSTALL 18-INCH RCP WITH FLARED END SECTIONS' and d1['q'] == {'6090220': 64, '2060110': 22}
+    assert [(r['sheet'], r['note'], r['county']) for r in dr['rows'][2:]] == [('6', 'D3', 'LYON'), ('D2', 'D1', 'MINERAL')]
+    assert dr['items'][0]['desc'] == '18-INCH RCP, CLASS III'
+    lt = lists['lighting']
+    assert [(r['sheet'], r['note']) for r in lt['rows']] == [('', 'LT03'), ('', 'ITS05')]
+    assert not any(L['warnings'] for L in rec['lists'])
+
+
+def test_structure_lists_page_and_transfer(new_page):
+    pg = new_page(); import_sample(pg)
+    pg.click('#readBtn'); pg.wait_for_selector('#step3:not(.hidden)', timeout=60000)
+    pg.click('#saveBtn'); pg.wait_for_selector('#step4:not(.hidden)')
+    pg.click('#doneLinks a[href^="structures.html"]')
+    pg.wait_for_selector('.note-card')
+    out = pg.inner_text('#out')
+    for t in ['Roadway Structure List', 'Drainage Structure List', 'Lighting & ITS Structure List', 'SHEET 6', 'LYON COUNTY']:
+        assert t in out.upper() or t in out, t
+    card = pg.locator('.note-card', has_text='Sheet 6 · Note D1')
+    card.locator('.note-header').click()
+    body = card.locator('.note-body').inner_text()
+    assert '609 0220' in body and '64 LINFT' in body and '22 CUYD' in body
+    # search
+    pg.fill('#q', 'riprap')
+    assert pg.locator('.note-card').count() == 1 and '1 found' in pg.inner_text('#qCount')
+    pg.fill('#q', '')
+    # by bid item: 3-inch conduit adds up over the roadway (120 + 13) and lighting (310 + 95) lists
+    pg.click('#viewSeg button[data-v="item"]')
+    c = pg.locator('.note-card', has_text='623 1820')
+    assert '538 LINFT' in c.inner_text()
+    # the lists travel with the project in a backup / Send to crew
+    pkg = pg.evaluate("ftBackupEverything()")
+    pd = next(p for p in pkg['projects'] if p['project']['id'] == P)
+    assert len(pd['structureLists']['lists']) == 3
+    pg.evaluate(f"ftSetSetting('ftStructLists:{P}', null)")
+    pg.evaluate("pkg => ftImportSelected(pkg, null)", pkg)
+    assert len(pg.evaluate(f"ftGetStructureLists('{P}')")['lists']) == 3
+
+
+def test_beta_sample_lists_match_the_aeb(new_page):
+    pg = new_page(1280)
+    open_beta_with_sample(pg)
+    pg.goto(pg.base + 'beta/structures.html?project=beta_test')
+    pg.wait_for_selector('.note-card')
+    pg.click('#viewSeg button[data-v="item"]')
+    c = pg.locator('.note-card', has_text='603 0170')
+    c.locator('.note-header').click()
+    t = c.inner_text()
+    assert '240 LINFT' in t and 'matches the structure lists' in t

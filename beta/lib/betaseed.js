@@ -7,7 +7,7 @@ const FT_BETA_SEED_VER = '1';
 async function ftBetaSeed(force) {
   if (typeof FT_IS_BETA === 'undefined' || !FT_IS_BETA) return false;
   const done = await ftGetSetting('betaSeed', null);
-  if (done && !force) { await ftBetaSeedSchedules(false); return false; }
+  if (done && !force) { await ftBetaSeedSchedules(false); await ftBetaSeedStructLists(false); return false; }
   if (!window.FTAlign) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'lib/alignments.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
   const P = FT_BETA_PROJ, now = new Date().toISOString(), today = new Date().toLocaleDateString('en-CA');
 
@@ -87,6 +87,7 @@ async function ftBetaSeed(force) {
         it('6270110', 'PERMANENT SIGNS', 64, 'SQFT', 42)] }] });
 
   await ftBetaSeedSchedules(true);
+  await ftBetaSeedStructLists(true);
   await ftSetSetting('betaSeed', { v: FT_BETA_SEED_VER, at: Date.now() });
   return true;
 }
@@ -123,6 +124,29 @@ async function ftBetaSeedSchedules(force) {
   items[7].fromId = ix('SP-01a'); items[7].toId = ix('01a'); items[8].fromId = ix('01a'); items[8].toId = ix('01b');
   for (const it of items) await ftSaveScheduleItem(it);
   await ftSetSetting('betaSeedSched', { at: Date.now() });
+}
+
+// Sample structure lists (made-up), using bid items of the sample AEB
+async function ftBetaSeedStructLists(force) {
+  if (typeof ftSaveStructureLists !== 'function') return;
+  const P = FT_BETA_PROJ;
+  if (!force && (await ftGetSetting('betaSeedStruct', null))) return;
+  if (!(await ftGet('projects', P))) return;
+  const src = { file: 'sample (made up)', at: new Date().toISOString(), pages: '1-2' };
+  const row = (kind, n, sheet, note, desc, sta, q, county) => ({ id: kind + '_' + n, sheet, county: county || '', note, desc, sta, q, page: kind === 'roadway' ? 1 : 2, listSheet: kind === 'roadway' ? 'SL1' : 'SL2' });
+  await ftSaveStructureLists({ projectId: P, lists: [
+    { kind: 'roadway', label: 'Roadway Structure List', title: 'STRUCTURE LIST', source: src, pages: [{ page: 1, sheet: 'SL1' }], warnings: [], totals: [], ok: 3,
+      items: [{ key: '2030140', no: '203 0140', desc: 'ROADWAY EXCAVATION', unit: 'CUYD' }, { key: '6270110', no: '627 0110', desc: 'PERMANENT SIGNS', unit: 'SQFT' }],
+      rows: [row('roadway', 1, '3', '1', 'EXCAVATE FOR WIDENING', "'S1' 10+00 TO 'S1' 15+50 RT", { '2030140': 1200 }),
+             row('roadway', 2, '3', '2', 'INSTALL SIGN (R2-1, 65 MPH)', "'S1' 12+40 RT", { '6270110': 24 }),
+             row('roadway', 3, '4', '1', 'EXCAVATE FOR WIDENING', "'S1' 18+00 TO 'S1' 24+00 LT", { '2030140': 1250 }),
+             row('roadway', 4, '4', '3', 'INSTALL SIGNS (W3-1 BOTH DIRECTIONS)', "'S1' 20+10 LT AND RT", { '6270110': 40 })] },
+    { kind: 'drainage', label: 'Drainage Structure List', title: 'DRAINAGE STRUCTURE LIST', source: src, pages: [{ page: 2, sheet: 'SL2' }], warnings: [], totals: [], ok: 2,
+      items: [{ key: '2020285', no: '202 0285', desc: 'REMOVAL OF CULVERT PIPE', unit: 'LINFT' }, { key: '6030170', no: '603 0170', desc: '18-INCH RCP, CLASS III', unit: 'LINFT' }],
+      rows: [row('drainage', 1, '3', 'D1', 'REMOVE AND REPLACE 18-INCH CULVERT', "'S1' 13+20, 60' LT TO 60' RT", { '2020285': 60, '6030170': 120 }, 'CARSON CITY'),
+             row('drainage', 2, '4', 'D1', 'REMOVE AND REPLACE 18-INCH CULVERT', "'S1' 21+75", { '2020285': 60, '6030170': 120 }, 'CARSON CITY')] },
+  ] });
+  await ftSetSetting('betaSeedStruct', { at: Date.now() });
 }
 
 // First visit to any Beta page: add the sample, then reload once so the page shows it.

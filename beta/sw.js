@@ -15,6 +15,8 @@ const ASSETS = [
   './icon.png',
   './controlpoints.html',
   './planset.html',
+  './structures.html',
+  './lib/structlists.js',
   './csvconverter.html',
   './bidestimate.html',
   './transfer.html',

@@ -194,6 +194,8 @@
                         <li>Leveling: the IP reading box now has a ± button, because the phone number keypad has no minus key. Tap it to make a DiNi Line Leveling delta (or any IP reading) negative, and tap again to make it positive. Works when adding or editing an IP</li>
                         <li>Schedules: on scanned plan sets every offset is read twice. If the two reads disagree, or the offset has letters in it, the row is marked “check” and shows both readings, so compare it with the sheet</li>
                         <li>Schedules is now in the main app too (and the Office version)</li>
+                        <li>Beta: Plan Set Import also finds the structure lists (roadway, drainage, lighting &amp; ITS) and reads every note: the plan sheet, note number, description, stations and the bid items with their quantities. The TOTAL rows on the sheets are checked against the notes, and the bid items against the project’s AEB</li>
+                        <li>Beta: new Structure Lists tool shows them like the AEB, one list at a time (Roadway, Drainage, Lighting &amp; ITS), grouped by sheet. Tap a note to see its bid items. “By bid item” adds up each item over all the notes and compares it with the AEB quantity. Search by note, sheet, item number or station. Structure lists go along with the project in Send to crew / Backup</li>
                         <li>Plan Set Import is now in the main app and the Office version (under Projects &amp; data): pick the project and the plan set PDF once, and it finds and reads the Location Control sheets (control points, alignments, grid factor) and the lighting / signal / ITS schedule sheets together. Check the results, untick anything you don’t want, and save it all to the project in one step. The Control Points and Schedules imports still work on their own. See manual chapter 13</li>
                     </ul>
                 </div>
@@ -565,7 +567,7 @@
         const groups = [
             { title: 'Projects & data', wide: true, tools: [
                 { icon: 'folder', name: 'Project Manager', desc: 'View, export & import all project data', href: 'project_manager.html', featured: true },
-                { icon: 'file', name: 'Plan Set Import', desc: 'One plan PDF \u2192 control points, alignments & schedules', href: 'planset.html', tag: 'New' },
+                { icon: 'file', name: 'Plan Set Import', desc: 'One plan PDF \u2192 control points, alignments, schedules & structure lists', href: 'planset.html', tag: 'New' },
                 { icon: 'layers', name: 'Material Reference', desc: 'HMA, concrete, granular & Proctor data by contract', href: 'materials.html' },
             ]},
             { title: 'In the field', wide: true, tools: [
@@ -582,6 +584,7 @@
                 { icon: 'ruler', name: 'Area & Volume', desc: 'Rectangle, triangle, trapezoid, circle & spandrel', href: 'area.html' },
                 { icon: 'road', name: 'HMA Tool', desc: 'Tonnage, yield check & RICE density', href: 'hma.html' },
                 { icon: 'clipboard', name: 'Bid Items', desc: 'Agreement Estimate \u2014 bid items by breakout', href: 'bidestimate.html' },
+                { icon: 'clipboard', name: 'Structure Lists', desc: 'Roadway \u00b7 drainage \u00b7 lighting & ITS notes with their bid items', href: 'structures.html', tag: 'New' },
             ]},
             { key: 'testing', title: 'Testing', tools: [
                 { icon: 'microscope', name: 'Thinlift Compaction', desc: 'Nuclear density \u2014 T335 random-location test', href: 'thinlift.html' },
