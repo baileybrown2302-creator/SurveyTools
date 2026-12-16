@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-beta-v44';
+const CACHE_NAME = 'survey-tool-beta-v45';
 const ASSETS = [
   './',
   './index.html',
@@ -33,6 +33,7 @@ const ASSETS = [
   './lib/sample_alignment.xml',
   './lib/stationfield.js',
   './lib/stationmap.js',
+  './lib/levelmap.js',
   './lib/leaflet/leaflet.js',
   './lib/leaflet/leaflet.css',
   './lib/leaflet/images/layers.png',

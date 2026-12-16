@@ -85,3 +85,35 @@ def test_open_setup_survives_reopening_the_loop(new_page):
     pg.reload(); pg.wait_for_timeout(2500)
     assert pg.evaluate("activeSetupData") is None and pg.evaluate("addIPButtonMobile.disabled")
     assert not pg.errors
+
+
+def test_loop_map_opens_and_closes(new_page):
+    """Beta: the map button in a loop's header shows the project's control points, highlights the loop's, and closes with x."""
+    import os
+    pg = new_page()
+    open_beta_with_sample(pg)
+    pg.goto(pg.base + 'beta/leveling_home.html'); pg.wait_for_timeout(1200)
+    pg.evaluate("openLoop('beta_test', 'loop_beta_sample')"); pg.wait_for_timeout(2500)
+    assert pg.is_visible('#lvMapBtn')
+    shot = os.environ.get('LVMAP_SHOT')
+    if shot:
+        pg.screenshot(path=shot + '_header.png', clip={'x': 0, 'y': 0, 'width': 430, 'height': 140})
+    pg.click('#lvMapBtn')
+    pg.wait_for_selector('.lvmap.open .lvmap-cp', timeout=10000); pg.wait_for_timeout(500)
+    n_cp = pg.locator('.lvmap .lvmap-cp').count()
+    n_loop = pg.locator('.lvmap .lvmap-lbl.inloop').count()
+    loop_names = pg.evaluate("[...new Set(levelRows.filter(r => !r.isVoid && r.pointName).map(r => r.pointName.trim().toLowerCase()))]")
+    cp_names = pg.evaluate("ftGetControlPointsByProject('beta_test').then(a => a.map(p => (p.name || '').trim().toLowerCase()))")
+    assert n_cp == len(cp_names)
+    assert n_loop == len(set(loop_names) & set(cp_names)) and n_loop >= 1
+    if shot:
+        pg.screenshot(path=shot + '_map.png')
+        pg.locator('.lvmap .lvmap-cp').first.click(); pg.wait_for_timeout(400)
+        pg.screenshot(path=shot + '_popup.png')
+    pg.click('.lvmap-close'); pg.wait_for_timeout(200)
+    assert not pg.is_visible('.lvmap')
+    assert pg.evaluate("document.documentElement.style.overflow") == ''
+    pg.click('#lvMapBtn'); pg.wait_for_selector('.lvmap.open .lvmap-cp')   # opens again
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    assert not pg.is_visible('.lvmap')
+    assert not pg.errors
