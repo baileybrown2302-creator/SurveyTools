@@ -96,7 +96,7 @@ def test_tap_on_overlapping_markers_lists_them(new_page):
 def test_structure_note_popup(new_page):
     pg = new_page(); open_map(pg)
     pg.evaluate("""() => { const el = document.querySelector('.ftmap.leaflet-container'), m = FTMap.mapOf(el);
-      m.eachLayer(l => { if (l._ft && /^Note D1 · Sh 3/.test(l._ft.title) && l.getLatLng) { m.setView(l.getLatLng(), 22, { animate: false });
+      m.eachLayer(l => { if (l._ft && l._ft.title === 'SHT3-D1' && l.getLatLng) { m.setView(l.getLatLng(), 22, { animate: false });
         l.fire('click', { latlng: l.getLatLng(), containerPoint: m.latLngToContainerPoint(l.getLatLng()) }); } }); }""")
     pg.wait_for_selector('.leaflet-popup .ftmap-stritems')
     t = pg.inner_text('.leaflet-popup')
@@ -104,3 +104,34 @@ def test_structure_note_popup(new_page):
     assert pg.locator('.leaflet-popup .ftmap-strnav').count() == 2      # 60' LT to 60' RT: start and end
     pg.locator('.leaflet-popup .ftmap-strnav').first.click()
     pg.wait_for_function("PS().target && PS().target.sta === 1320 && PS().target.off === -60")
+
+
+def test_structure_offsets_labels_and_project_wide_notes(new_page):
+    """Notes are labelled SHT<sheet>-<note>; a pipe written FROM one offset TO another is a line across the road;
+    a project-wide note (its stations on two alignments) stays off the map until it is turned on in the filter."""
+    pg = new_page(); open_map(pg)
+    pg.evaluate(f"""async () => {{ const rec = await ftGetStructureLists('{P}'), dr = rec.lists.find(L => L.kind === 'drainage');
+      dr.rows.push({{ id: 'drainage_3', sheet: '3', note: 'D5', county: '', desc: "INSTALL 24-INCH RCP FROM 'S1' 14+00, 30.0' LT TO 'S1' 14+10, 35.0' RT.", sta: "'S1' 14+00", q: {{ '6030170': 66 }} }});
+      dr.rows.push({{ id: 'drainage_4', sheet: '3', note: '9', county: '', desc: 'IF SOFT SUBGRADE IS FOUND, PLACE DRAIN ROCK AS DIRECTED.', sta: "'S1' 10+00 TO 'X' 90+00", q: {{ '6030170': 1 }} }});
+      await ftSaveStructureLists(rec); }}""")
+    pg.reload()
+    pg.wait_for_function("document.querySelectorAll('.ftmap-str').length === 7", timeout=15000)   # 6 + the pipe; not the project-wide note
+    labels = pg.locator('.ftmap-cplbl').all_inner_texts()
+    assert 'SHT3-D5' in labels and 'SHT3-D1' in labels and 'SHT4-D1' in labels and 'SHT3-9' not in labels
+    pipe = pg.evaluate("""() => { const m = FTMap.mapOf(document.querySelector('.ftmap.leaflet-container')); let out = null;
+      m.eachLayer(l => { if (l._ft && l._ft.title === 'SHT3-D5' && l.getLatLngs) out = l.getLatLngs().length; }); return out; }""")
+    assert pipe and pipe >= 2
+    w = pg.evaluate("""() => { const r = { sheet: '3', note: 'D5', sta: "'S1' 14+00", desc: "INSTALL 24-INCH RCP FROM 'S1' 14+00, 30.0' LT TO 'S1' 14+10, 35.0' RT." };
+      const x = FTMap.structWhere(r); return x.pts.map(p => [p.sta, p.off]); }""")
+    assert w == [[1400, -30], [1410, 35]]
+    # the filter has the project-wide notes, off; turning them on shows the note
+    pg.click('a[title^="Map filter"]')
+    pg.click('.ftmap-filt [data-tw="str"]')
+    pg.wait_for_selector('.ftmap-filt input[data-id="str/~wide"]')
+    assert not pg.locator('.ftmap-filt input[data-id="str/~wide"]').is_checked()
+    pg.check('.ftmap-filt input[data-id="str/~wide"]')
+    pg.wait_for_function("document.querySelectorAll('.ftmap-str').length === 8")
+    assert 'SHT3-9' in pg.locator('.ftmap-cplbl').all_inner_texts()
+    assert pg.evaluate("ftGetSetting('ftStationing').then(s => s.g.mapWide)") is True
+    pg.uncheck('.ftmap-filt input[data-id="str/~wide"]')
+    pg.wait_for_function("document.querySelectorAll('.ftmap-str').length === 7")
