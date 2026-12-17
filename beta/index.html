@@ -147,9 +147,17 @@
             <button class="backup-btn" id="backupBtn" onclick="backupNow()">Back up now</button>
         </div>
         <div class="home-groups" id="homeGroups"></div>
+        <div class="manual-card" id="quickCard">
+            <span class="trow-ic" id="quickIc"></span>
+            <div class="manual-txt"><b>Quick Start guide</b><span>New to the app? Start here (PDF, 13 pages)</span></div>
+            <div class="manual-btns">
+                <button class="primary" onclick="openManual(QUICK_URL)">Open</button>
+                <button id="quickSaveBtn" onclick="saveManual(QUICK_URL, 'quickSaveBtn')">Save</button>
+            </div>
+        </div>
         <div class="manual-card" id="manualCard">
             <span class="trow-ic" id="manualIc"></span>
-            <div class="manual-txt"><b>How-To Manual</b><span>Step-by-step guide to every tool (PDF, 32 pages)</span></div>
+            <div class="manual-txt"><b>How-To Manual</b><span>Step-by-step guide to every tool (PDF, 37 pages)</span></div>
             <div class="manual-btns">
                 <button class="primary" onclick="openManual()">Open</button>
                 <button id="manualSaveBtn" onclick="saveManual()">Save</button>
@@ -179,6 +187,7 @@
                     <div class="cl-date">Dec 17, 2026</div>
                     <div class="cl-title">Leveling: map of control points; Structure Lists</div>
                     <ul class="cl-items">
+                        <li>New Quick Start guide on the home screen, just above the How-To Manual: a 13-page PDF for new crew members that walks through installing the app, getting your project, Plan Set Import, Station / Offset, station photos, a level loop, the Schedules checklist, Structure Lists, the testing tools and daily backups. Open reads it, Save puts it in Files. Like the manual, it works with no signal once the app has updated</li>
                         <li>Beta – Station / Offset and Station Photos maps: <b>structure list notes are now on the map</b>, placed from the station on each note (a diamond, coloured by list: roadway orange, drainage blue-green, lighting &amp; ITS gold). A note that runs from one station to another, or across the road (60’ LT to 60’ RT), is drawn as a line. Tap one for its description, bid items and quantities, and ➤ Navigate (Start / End for a line). The note’s alignment label (like “S1”) uses the alignment set in Schedules, or an alignment with that name; with one alignment in the project it just uses that one</li>
                         <li>Beta – map: <b>tapping where icons overlap</b> now shows a list of everything at that spot (“3 items here — pick one”). Tap one to open it; “‹ 3 items here” takes you back to the list</li>
                         <li>Beta – map: <b>new filter button</b> (funnel, top right under the map layers button) replaces the separate control point and schedule buttons. Turn on or off control points (and each status), schedule items (each schedule, then each kind: light poles, pull boxes, …) and structure lists (each list, then each bid item in it). Tap › to open a group. Turning on one bid item while its list is off shows just that item’s notes. Your choice is remembered</li>
@@ -607,21 +616,27 @@
         document.getElementById('clChevron').innerHTML = I('down');
         document.getElementById('manualIc').innerHTML = I('file');
         document.getElementById('manualSaveBtn').innerHTML = I('download') + 'Save';
+        document.getElementById('quickIc').innerHTML = I('phone');
+        document.getElementById('quickSaveBtn').innerHTML = I('download') + 'Save';
 
-        // ── How-To Manual (one copy at the app root, shared by main, beta, demo and the Office version) ──
-        const MANUAL_URL = new URL('manual/Field_Tools_Manual.pdf', location.origin + location.pathname.replace(/\/(beta|demo\/app|desktop\/app)\/[^\/]*$/, '/')).href;
-        function openManual() {
+        // ── How-To Manual and Quick Start guide (one copy of each at the app root, shared by main, beta, demo and the Office version) ──
+        const MANUAL_ROOT = location.origin + location.pathname.replace(/\/(beta|demo\/app|desktop\/app)\/[^\/]*$/, '/');
+        const MANUAL_URL = new URL('manual/Field_Tools_Manual.pdf', MANUAL_ROOT).href;
+        const QUICK_URL = new URL('manual/Field_Tools_Quick_Start.pdf', MANUAL_ROOT).href;
+        function openManual(url) {
+            url = url || MANUAL_URL;
             // A new window opens over the home-screen app on iPhone (Done comes back) and in a new tab on a computer
-            if (!window.open(MANUAL_URL, '_blank')) location.href = MANUAL_URL;
+            if (!window.open(url, '_blank')) location.href = url;
         }
-        async function saveManual() {
-            const b = document.getElementById('manualSaveBtn'), html = b.innerHTML; b.disabled = true; b.textContent = 'Preparing\u2026';
+        async function saveManual(url, btnId) {
+            url = url || MANUAL_URL;
+            const b = document.getElementById(btnId || 'manualSaveBtn'), html = b.innerHTML; b.disabled = true; b.textContent = 'Preparing\u2026';
             try {
-                const res = await fetch(MANUAL_URL);
+                const res = await fetch(url);
                 if (!res.ok) throw new Error('could not download it (' + res.status + ')');
                 // Share sheet on phones (Save to Files, Books, Mail, AirDrop), a download on computers
-                await ftSaveTextFile(await res.blob(), 'Field_Tools_Manual.pdf', 'application/pdf');
-            } catch (e) { alert('Manual: ' + (e.message || e) + '. Connect to the internet once and try again.'); }
+                await ftSaveTextFile(await res.blob(), url.split('/').pop(), 'application/pdf');
+            } catch (e) { alert('Guide: ' + (e.message || e) + '. Connect to the internet once and try again.'); }
             b.disabled = false; b.innerHTML = html;
         }
         window.addEventListener('scroll', () => document.getElementById('homeBar').classList.toggle('scrolled', scrollY > 4), { passive: true });
