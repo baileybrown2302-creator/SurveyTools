@@ -46,6 +46,7 @@ const ASSETS = [
   './lib/html2canvas.min.js',
   './lib/plansheets.js',
   './lib/schedules.js',
+  './lib/xlsxwrite.js',
   './schedules.html',
   './lib/pdfjs/pdf.min.js',
   './lib/pdfjs/pdf.worker.min.js'

@@ -219,18 +219,94 @@ def test_filters_search_and_bulk_status(new_page):
     assert len(its) == 6 and all(i['status'] == 'staked' and i['history'][-1]['by'] == 'BB' for i in its)
 
 
-def test_csv_export(new_page):
+def export(pg, what, fmt):
+    """Open Export, pick 'Plan list only' / 'With inspection markups', save as 'Excel' / 'CSV'; returns the download."""
+    pg.click('#mainArea button:has-text("Export")')
+    pg.wait_for_selector('#exportModal:not(.hidden)')
+    pg.click(f'#exportModal .expopt[data-w="{what}"]')
+    with pg.expect_download() as d:
+        pg.click('#expXlsx' if fmt == 'xlsx' else '#expCsv')
+    pg.wait_for_selector('#exportModal', state='hidden')
+    return d.value
+
+
+def csv_rows(dl):
+    return list(csv.DictReader(io.StringIO(open(dl.path(), encoding='utf-8-sig').read())))
+
+
+def xlsx_sheets(dl):
+    import openpyxl
+    wb = openpyxl.load_workbook(open(dl.path(), 'rb'))
+    return {ws.title: [[c if c is not None else '' for c in r] for r in ws.iter_rows(values_only=True)] for ws in wb.worksheets}
+
+
+APP_COLS = {'Status', 'Status date', 'Initials', 'Note', 'Photos', 'Needs check', 'History'}
+
+
+def test_csv_export_with_markups(new_page):
     pg = new_page(downloads=True); open_schedules(pg)
     pg.click('#statusChips button:has-text("Installed")')
-    with pg.expect_download() as d:
-        pg.click('text=Export CSV')
-    text = open(d.value.path(), encoding='utf-8-sig').read()
-    rows = list(csv.DictReader(io.StringIO(text)))
-    assert d.value.suggested_filename.startswith('0000_TEST_Beta_Sample_schedules_Installed_')
+    dl = export(pg, 'markups', 'csv')
+    rows = csv_rows(dl)
+    assert dl.suggested_filename.startswith('0000_TEST_Beta_Sample_schedules_Installed_markups_') and dl.suggested_filename.endswith('.csv')
     assert [r['Item'] for r in rows] == ['0102']
     r = rows[0]
-    assert (r['Schedule'], r['Kind'], r['Alignment'], r['Station'], r['Offset'], r['Side'], r['Status'], r['Initials']) == ('Lighting', 'Light pole', 'S1', '14+00', '38', 'RT', 'Installed', 'BB')
-    assert r['Type'] == 'TYPE 30-A' and r['Status Date']
+    assert (r['Schedule'], r['Kind'], r['Alignment'], r['Station'], r['Offset'], r['LT/RT'], r['Status'], r['Initials']) == ('Lighting', 'Light pole', 'S1', '14+00', '38', 'RT', 'Installed', 'BB')
+    assert r['Type'] == 'TYPE 30-A' and r['Status date'] and r['History'].startswith('Installed ') and r['History'].endswith(' BB')
+
+
+def test_csv_plan_list_has_no_app_markups(new_page):
+    pg = new_page(downloads=True); open_schedules(pg)
+    dl = export(pg, 'plan', 'csv')
+    rows = csv_rows(dl)
+    assert '_plan_list_' in dl.suggested_filename
+    assert not APP_COLS & set(rows[0].keys()), rows[0].keys()
+    assert len(rows) == 13
+    pb = [r for r in rows if r['Item'] == '01b'][0]
+    assert (pb['Kind'], pb['Station'], pb['Offset'], pb['LT/RT'], pb['Existing'], pb['Type'], pb['Comments']) == ('Pull box', '13+95', '34', 'RT', 'Yes', 'NO. 3 1/2', 'PROTECT IN PLACE')
+    lp = [r for r in rows if r['Item'] == '0101' and r['Kind'] == 'Light pole'][0]
+    assert (lp['POLE TYPE'], lp['ARM LENGTH'], lp['Plan sheet']) == ('TYPE 30-A', "15'", 'LT01')
+
+
+def test_excel_plan_list_one_tab_per_table(new_page):
+    pg = new_page(downloads=True); open_schedules(pg)
+    import_pdf(pg, TEXT_PDF, '1-2'); pg.click('#saveImpBtn'); pg.wait_for_selector('#importModal', state='hidden')
+    pg.click('#schChips button:has-text("Lighting")')
+    dl = export(pg, 'plan', 'xlsx')
+    assert dl.suggested_filename.endswith('.xlsx') and '_Lighting_plan_list_' in dl.suggested_filename
+    sh = xlsx_sheets(dl)
+    assert list(sh) == ['Lighting - Light poles', 'Lighting - Pull boxes', 'Lighting - Conduit runs', 'Lighting - Service pedestals']
+    for rows in sh.values():
+        assert not APP_COLS & set(rows[0])
+    poles = sh['Lighting - Light poles']
+    hd = poles[0]
+    assert hd[:6] == ['Item', 'Alignment', 'Station', 'Offset', 'LT/RT', 'POLE TYPE'] and 'POLE STATION' not in hd
+    p4 = dict(zip(hd, [r for r in poles if r[0] == '0104'][0]))
+    assert (p4['Station'], p4['Offset'], p4['LT/RT'], p4['POLE TYPE'], p4['LUMINAIRE TYPE']) == ('19+05', 40, 'LT', '30-A', 'LED-2')
+    # a conduit run with three conduits: one line per conduit, like the plan sheet
+    cr = sh['Lighting - Conduit runs']; hd = cr[0]
+    run = [dict(zip(hd, r)) for r in cr[1:] if r[0] == '0103']
+    assert len(run) == 3 and run[0]['FROM'] == 'PULL BOX (01a)' and run[0]['TO'] == 'PULL BOX (01b)' and str(run[0]['LENGTH (LF)']) == '250'
+    assert run[1]['FROM'] == '' and all(r['CONDUIT SIZE'] for r in run)
+
+
+def test_excel_with_markups_and_history(new_page):
+    pg = new_page(downloads=True); open_schedules(pg)
+    dl = export(pg, 'markups', 'xlsx')
+    sh = xlsx_sheets(dl)
+    assert list(sh) == ['Lighting - Light poles', 'Lighting - Pull boxes', 'Lighting - Conduit runs', 'Lighting - Service pedestals',
+                        'Signal - Signal poles', 'Signal - Signal heads', 'Signal - Cabinets', 'Status history']
+    poles = sh['Lighting - Light poles']; hd = poles[0]
+    assert hd[-6:] == ['Status', 'Status date', 'Initials', 'Note', 'Photos', 'Needs check']
+    p2 = dict(zip(hd, [r for r in poles if r[0] == '0102'][0]))
+    assert (p2['Status'], p2['Initials']) == ('Installed', 'BB')
+    pb = sh['Lighting - Pull boxes']
+    assert dict(zip(pb[0], [r for r in pb if r[0] == '01c'][0]))['Needs check'] == 'OCR not sure: offset'
+    heads = sh['Signal - Signal heads']
+    assert heads[0][:2] == ['Item', 'Pole'] and heads[1][:2] == ['01A-H1', '01A']
+    hist = sh['Status history']
+    assert hist[0] == ['Schedule', 'Kind', 'Item', 'Status', 'Date', 'Time', 'Initials']
+    assert [(r[2], r[3], r[6]) for r in hist[1:]] == [('0102', 'Installed', 'BB')]
 
 
 def test_desktop_table_view(new_page):
