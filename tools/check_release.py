@@ -7,8 +7,8 @@
 2. Demo and Office versions are current: demo/app/ and desktop/app/ must match what tools/build_demo.py and
    tools/build_desktop.py produce from main (build_desktop.py also fails if desktop/app/ differs from main in
    anything but its few allowed patches, which keeps the Office version's exports identical to main's).
-3. Cache versions were bumped: if any app file changed compared with origin/main (or the ref given
-   as the first argument), sw.js / beta/sw.js must have a new cache version.
+3. Only with --cache: cache versions were bumped compared with origin/main (or the ref given as an argument).
+   Work branches leave this off: GitHub bumps the versions after each push to main (tools/bump_cache.py).
 Exit code 1 if anything fails.
 """
 import filecmp, os, re, shutil, subprocess, sys, tempfile
@@ -18,7 +18,9 @@ os.chdir(ROOT)
 TAG = '<script src="lib/betaseed.js"></script>'
 BETA_DIFFERS = {'index.html', 'project_manager.html', 'sw.js', 'manifest.json', 'README.md'}
 # Beta-first work that is not in main yet. Remove a page from this set when it is promoted (copy beta over main).
-BETA_FIRST = set()
+# One entry per line, so parallel branches don't conflict here.
+BETA_FIRST = {
+}
 BETA_DIFFERS = BETA_DIFFERS | BETA_FIRST
 BETA_ONLY = {'lib/betaseed.js', 'lib/sample_alignment.xml'}
 problems = []
@@ -67,34 +69,19 @@ def check_generated(folder, script):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def cache_ver(text, name):
-    m = re.search(name + r'-v(\d+)', text or '')
-    return int(m.group(1)) if m else None
-
-
 def check_cache(ref):
-    try:
-        changed = subprocess.run(['git', 'diff', '--name-only', ref, '--', '.'], capture_output=True, text=True, check=True).stdout.split()
-        changed += subprocess.run(['git', 'ls-files', '--others', '--exclude-standard'], capture_output=True, text=True).stdout.split()
-    except subprocess.CalledProcessError:
-        print(f'(skipped cache check: could not diff against {ref})'); return
-    def old(path):
-        r = subprocess.run(['git', 'show', f'{ref}:{path}'], capture_output=True, text=True)
-        return r.stdout if r.returncode == 0 else ''
-    app = lambda p: not p.startswith(('tests/', 'tools/', 'demo/', 'desktop/', '.')) and p != 'README.md' and p != 'CLAUDE.md'
-    main_changed = [p for p in changed if app(p) and not p.startswith('beta/')]
-    beta_changed = [p for p in changed if p.startswith('beta/') and p != 'beta/README.md']
-    if main_changed and cache_ver(open('sw.js').read(), 'survey-tool') == cache_ver(old('sw.js'), 'survey-tool'):
-        problems.append("main files changed but sw.js cache 'survey-tool-vN' was not bumped (phones would keep the old version)")
-    if beta_changed and cache_ver(open('beta/sw.js').read(), 'survey-tool-beta') == cache_ver(old('beta/sw.js'), 'survey-tool-beta'):
-        problems.append("beta files changed but beta/sw.js cache 'survey-tool-beta-vN' was not bumped")
+    sys.path.insert(0, os.path.join(ROOT, 'tools'))
+    import bump_cache
+    problems.extend(bump_cache.run(ref, check_only=True))
 
 
 if __name__ == '__main__':
     check_beta()
     check_generated('demo/app', 'tools/build_demo.py')
     check_generated('desktop/app', 'tools/build_desktop.py')
-    check_cache(sys.argv[1] if len(sys.argv) > 1 else 'origin/main')
+    if '--cache' in sys.argv:
+        refs = [a for a in sys.argv[1:] if not a.startswith('--')]
+        check_cache(refs[0] if refs else 'origin/main')
     if problems:
         print('RELEASE CHECK FAILED:'); [print(' -', p) for p in problems]; sys.exit(1)
-    print('Release check OK: beta mirrors main, demo and desktop are current, cache versions bumped.')
+    print('Release check OK: beta mirrors main, demo and desktop are current' + (', cache versions bumped.' if '--cache' in sys.argv else '.'))
