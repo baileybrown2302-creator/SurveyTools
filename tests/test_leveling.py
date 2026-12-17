@@ -117,3 +117,62 @@ def test_loop_map_opens_and_closes(new_page):
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     assert not pg.is_visible('.lvmap')
     assert not pg.errors
+
+
+def _fresh_loop(pg):
+    open_beta_with_sample(pg)
+    pg.goto(pg.base + 'beta/leveling_home.html'); pg.wait_for_timeout(1200)
+    pg.evaluate("openLoop('beta_test', 'loop_beta_sample')"); pg.wait_for_timeout(2500)
+    pg.evaluate("window.alert=()=>{};showConfirmModal=(t,m,ok)=>{if(typeof ok==='function')ok();};")
+    pg.evaluate("levelRows=[];tpCounter=0;lastCalculatedElevation=null;lastPointNameForBS=null;activeSetupData=null;currentHI=null;renderTable()")
+    pg.evaluate("handleAddBM()"); pg.wait_for_timeout(200); _submit(pg, {'bmName': 'BM1', 'bmElevation': '100'})
+    pg.evaluate("handleStartSetup()"); pg.wait_for_timeout(200); _submit(pg, {'bsReading': '5', 'bsDist': '50'})
+    pg.evaluate("handleAddFS()"); pg.wait_for_timeout(200); _submit(pg, {'fsReading': '4', 'fsDist': '50'})   # TP1 = 101
+    pg.evaluate("handleStartSetup()"); pg.wait_for_timeout(200); _submit(pg, {'bsReading': '3', 'bsDist': '40'})  # HI 104
+    pg.evaluate("handleAddFS()"); pg.wait_for_timeout(200)
+    pg.check('#isClosing'); pg.wait_for_timeout(100)
+    _submit(pg, {'fsReading': '3.990', 'fsDist': '40'})   # closes on BM1 at 100.010
+    assert pg.evaluate("levelRows.at(-1).type") == 'CLOSING_FS'
+
+
+def _buttons(pg):
+    return pg.evaluate("""() => ({su: startSetupButtonMobile.disabled, ip: addIPButtonMobile.disabled, fs: addFSButtonMobile.disabled})""")
+
+
+def test_void_closing_then_its_bs_offers_new_setup(new_page):
+    """Voiding the closing FS reopens its setup; voiding that BS too must cancel it and offer New Setup, not IP / FS."""
+    pg = new_page()
+    _fresh_loop(pg)
+    pg.evaluate("triggerVoidToggle(levelRows.at(-1))"); pg.wait_for_timeout(200)
+    b = _buttons(pg)
+    assert b['su'] and not b['ip'] and not b['fs']
+    assert pg.evaluate("activeSetupData.bsRowId") == pg.evaluate("levelRows.at(-2).id")
+    pg.evaluate("triggerVoidToggle(levelRows.at(-2))"); pg.wait_for_timeout(200)
+    b = _buttons(pg)
+    assert not b['su'] and b['ip'] and b['fs']
+    assert pg.evaluate("activeSetupData") is None and pg.evaluate("lastPointNameForBS") == 'TP1'
+    # Re-shoot the setup and the closing: misclosure is from the new readings
+    pg.evaluate("handleStartSetup()"); pg.wait_for_timeout(200); _submit(pg, {'bsReading': '2', 'bsDist': '45'})  # HI 103
+    pg.evaluate("handleAddFS()"); pg.wait_for_timeout(200)
+    pg.check('#isClosing'); pg.wait_for_timeout(100)
+    _submit(pg, {'fsReading': '3.004', 'fsDist': '45'})
+    assert abs(pg.evaluate("levelRows.at(-1).elevation") - 99.996) < 1e-9
+    assert pg.text_content('#misclosureValue').startswith('-0.004')
+    assert not pg.errors
+
+
+def test_reshot_closing_after_bs_edit_uses_current_hi(new_page):
+    """Edit the closing setup's BS, void the closing FS, re-shoot it: the misclosure uses the edited HI right away."""
+    pg = new_page()
+    _fresh_loop(pg)
+    # Edit the BS of the closing setup to 3.010 (HI 104.010) and recalc, as the edit form does
+    pg.evaluate("() => { const b = levelRows.at(-2); b.bs = 3.010; recalculateFullLoop(); renderTable(); }")
+    assert abs(pg.evaluate("levelRows.at(-1).hiFromBSForM5") - 104.010) < 1e-9
+    pg.evaluate("triggerVoidToggle(levelRows.at(-1))"); pg.wait_for_timeout(200)
+    assert abs(pg.evaluate("activeSetupData.hi") - 104.010) < 1e-9
+    pg.evaluate("handleAddFS()"); pg.wait_for_timeout(200)
+    pg.check('#isClosing'); pg.wait_for_timeout(100)
+    _submit(pg, {'fsReading': '4.000', 'fsDist': '40'})
+    assert abs(pg.evaluate("levelRows.at(-1).elevation") - 100.010) < 1e-9
+    assert pg.text_content('#misclosureValue').startswith('0.010')
+    assert not pg.errors

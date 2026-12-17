@@ -1091,15 +1091,21 @@ function showIPToast(n){ipToast.textContent=`✓ ${n} added`;ipToast.classList.a
 // Void side effects
 function applyVoidChangeSideEffects(cr){
     if(cr.isVoid){
-        if(cr.type==='TP_FS'||cr.type==='CLOSING_FS'){alert("FS voided. Re-enter FS for "+cr.pointName);currentHI=cr.hiFromBSForM5;
-            activeSetupData={bsReading:cr.bsOnPrevForM5,bsDist:cr.bsDistForM5,hi:cr.hiFromBSForM5,prevPointName:cr.prevPointNameForM5,setupTPName:cr.pointName,
-            ips:(cr.ipsForM5||[]).filter(ip=>{const f=levelRows.find(lr=>lr.id===ip.id);return f&&!f.isVoid;}),bsRowId:levelRows.find(lr=>lr.type==='SETUP_BS'&&lr.pointName===cr.pointName&&Math.abs(lr.bs-cr.bsOnPrevForM5)<0.0001)?.id||null};
+        if(cr.type==='TP_FS'||cr.type==='CLOSING_FS'){alert("FS voided. Re-enter FS for "+cr.pointName);
+            // The setup's BS is the last valid BS shot before this FS (a closing FS is named after the BM, not the setup's TP)
+            const fi=levelRows.indexOf(cr);const bsRow=fi>0?levelRows.slice(0,fi).reverse().find(lr=>lr.type==='SETUP_BS'&&!lr.isVoid):null;
+            const bsHi=bsRow&&!isNaN(parseFloat(bsRow.hi))?parseFloat(bsRow.hi):cr.hiFromBSForM5,bsRd=bsRow&&!isNaN(parseFloat(bsRow.bs))?parseFloat(bsRow.bs):cr.bsOnPrevForM5;
+            const bsPrev=(bsRow&&(/^BS on (.*)$/.exec(bsRow.remarks||'')||[])[1])||cr.prevPointNameForM5;
+            currentHI=bsHi;
+            activeSetupData={bsReading:bsRd,bsDist:bsRow?bsRow.bsDist:cr.bsDistForM5,hi:bsHi,prevPointName:bsPrev,prevPointElevation:bsHi-bsRd,setupTPName:cr.type==='CLOSING_FS'&&bsRow?bsRow.pointName:cr.pointName,bsPtName:bsPrev,
+            ips:(cr.ipsForM5||[]).filter(ip=>{const f=levelRows.find(lr=>lr.id===ip.id);return f&&!f.isVoid;}),bsRowId:bsRow?bsRow.id:null,fsRowId:cr.id};
             const pp=levelRows.find(lr=>lr.pointName===activeSetupData.prevPointName&&(lr.type==='BM'||lr.type==='TP_FS')&&!lr.isVoid);
             if(pp){lastCalculatedElevation=pp.elevation;lastPointNameForBS=pp.pointName;}else{lastCalculatedElevation=activeSetupData.hi-activeSetupData.bsReading;lastPointNameForBS=activeSetupData.prevPointName;}
             misclosureDisplay.classList.add('hidden');accuracyDetail.style.display='none';
         }else if(cr.type==='SETUP_BS'&&activeSetupData&&activeSetupData.bsRowId===cr.id){alert("BS voided. Setup cancelled.");activeSetupData=null;currentHI=null;tpCounter--;updateLastValidPointForLiveCalcs();}
         else updateLastValidPointForLiveCalcs();
-    }else{updateLastValidPointForLiveCalcs();if((cr.type==='TP_FS'||cr.type==='CLOSING_FS')&&activeSetupData&&activeSetupData.setupTPName===cr.pointName){activeSetupData=null;currentHI=null;}}
+    }else{updateLastValidPointForLiveCalcs();if((cr.type==='TP_FS'||cr.type==='CLOSING_FS')&&activeSetupData&&(activeSetupData.fsRowId===cr.id||activeSetupData.setupTPName===cr.pointName)){activeSetupData=null;currentHI=null;}
+        if(cr.type==='CLOSING_FS')recalculateFullLoop();}
 }
 function updateLastValidPointForLiveCalcs(){const vr=levelRows.filter(r=>!r.isVoid);const lv=[...vr].reverse().find(r=>r.type==='BM'||r.type==='TP_FS'||r.type==='CLOSING_FS');if(lv){if(lv.type==='CLOSING_FS'){lastCalculatedElevation=null;lastPointNameForBS=null;}else{lastCalculatedElevation=lv.elevation;lastPointNameForBS=lv.pointName;}}else{lastCalculatedElevation=null;lastPointNameForBS=null;}}
 
@@ -1272,7 +1278,7 @@ function recalculateChainFromRow(si){
     if(si<0||si>=levelRows.length||levelRows[si].type!=='BM'||levelRows[si].isVoid)return;let cve=levelRows[si].elevation,cvhi=null,lkgepn=levelRows[si].pointName;
     for(let i=si+1;i<levelRows.length;i++){const r=levelRows[i];if(r.isVoid)continue;
         if(r.type==='SETUP_BS'){let ppe=null;const bsn=r.remarks.match(/BS on (.*)/)?.[1];if(bsn===lkgepn)ppe=cve;else{const ap=[...levelRows].slice(0,i).reverse().find(p=>!p.isVoid&&p.pointName===bsn&&(p.type==='BM'||p.type==='TP_FS'||p.type==='CLOSING_FS'));if(ap){ppe=ap.elevation;lkgepn=ap.pointName;cve=ap.elevation;}}
-            if(ppe!==null&&r.bs!=null&&!isNaN(parseFloat(r.bs))){r.hi=ppe+parseFloat(r.bs);cvhi=r.hi;const cf=levelRows.find(f=>!f.isVoid&&(f.type==='TP_FS'||f.type==='CLOSING_FS')&&f.pointName===r.pointName&&f.prevPointNameForM5===bsn);if(cf){cf.hiFromBSForM5=r.hi;cf.bsOnPrevForM5=r.bs;}}else cvhi=null;
+            if(ppe!==null&&r.bs!=null&&!isNaN(parseFloat(r.bs))){r.hi=ppe+parseFloat(r.bs);cvhi=r.hi;let cf=null;for(let j=i+1;j<levelRows.length;j++){const f=levelRows[j];if(f.isVoid)continue;if(f.type==='SETUP_BS')break;if(f.type==='TP_FS'||f.type==='CLOSING_FS'){cf=f;break;}}if(cf){cf.hiFromBSForM5=r.hi;cf.bsOnPrevForM5=r.bs;cf.bsDistForM5=r.bsDist;}}else cvhi=null;
         }else if(r.type==='IP'&&cvhi!==null){
             if(r.isDiNiLineLeveling){
                 const bsn2=levelRows.slice(0,i).reverse().find(p=>!p.isVoid&&p.type==='SETUP_BS');
@@ -1379,7 +1385,8 @@ function handleAddFS(){if(!activeSetupData)return;const dfpn=activeSetupData.set
     const fe=activeSetupData.hi-ffr;const bdf=activeSetupData.bsDist;const psd=(bdf!==null&&ffd!==null)?parseFloat(bdf)-parseFloat(ffd):null;
     levelRows.push({id:`fs-${Date.now()}`,pointName:tpn,uniqueTPName:fsTBCName,fs:ffr,hi:activeSetupData.hi,elevation:fe,fsDist:ffd,bsDist:null,remarks:`FS for ${tpn}${data.isClosing?' (Closing)':''}`,type:data.isClosing?'CLOSING_FS':'TP_FS',...(data.isClosing?{closingKnownElev:data.closingPointKnownElev,runType:RUN_TYPES[data.runType]?data.runType:'loop'}:{}),pointStadia:psd,isVoid:false,isDiNiLineLeveling:false,bsOnPrevForM5:activeSetupData.bsReading,hiFromBSForM5:activeSetupData.hi,bsDistForM5:activeSetupData.bsDist,prevPointNameForM5:activeSetupData.prevPointName,ipsForM5:[...activeSetupData.ips]});
     if(data.isClosing){const mc=fe-data.closingPointKnownElev;misclosureValue.textContent=`${formatNumber(mc)} (Calc: ${formatNumber(fe)}, Known: ${formatNumber(data.closingPointKnownElev)})`;misclosureDisplay.classList.remove('hidden');accuracyDetail.style.display='none';accuracyDetailBtn.textContent='Show Accuracy';currentHI=null;lastCalculatedElevation=null;lastPointNameForBS=null;}else{lastCalculatedElevation=fe;lastPointNameForBS=tpn;currentHI=null;misclosureDisplay.classList.add('hidden');}
-    activeSetupData=null;renderTable();saveStateToLocalStorage();
+    // Re-run the loop from the starting BM so the new shot (and the misclosure) uses current readings, e.g. after a voided shot is re-shot
+    activeSetupData=null;recalculateFullLoop();renderTable();saveStateToLocalStorage();
     if(!data.isClosing && !/^TP\d+$/.test(tpn)){syncCPFromLeveling(tpn,fe,'TP');}
     return true;},(mfc)=>{toggleDistanceFields(mfc,'direct','fs');
     injectCPDatalist(mfc,'tpName');
