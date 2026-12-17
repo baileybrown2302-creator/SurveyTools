@@ -176,3 +176,37 @@ def test_reshot_closing_after_bs_edit_uses_current_hi(new_page):
     assert abs(pg.evaluate("levelRows.at(-1).elevation") - 100.010) < 1e-9
     assert pg.text_content('#misclosureValue').startswith('0.010')
     assert not pg.errors
+
+
+def test_point_name_cp_picker(new_page):
+    """Beta: the list button next to a point name lets you browse / search the project's control points and fills the name."""
+    import os
+    pg = new_page()
+    open_beta_with_sample(pg)
+    pg.goto(pg.base + 'beta/leveling_home.html'); pg.wait_for_timeout(1200)
+    pg.evaluate("openLoop('beta_test', 'loop_beta_sample')"); pg.wait_for_timeout(2500)
+    pg.evaluate("levelRows=[];tpCounter=0;lastCalculatedElevation=null;lastPointNameForBS=null;activeSetupData=null;currentHI=null;renderTable()")
+    pg.evaluate("handleAddBM()"); pg.wait_for_timeout(300)
+    btn = pg.locator('#group-bmName .cp-pick-btn')
+    assert btn.count() == 1
+    btn.click(); pg.wait_for_timeout(200)
+    assert pg.is_visible('#cpPickModal')
+    names = pg.evaluate("ftGetControlPointsByProject('beta_test').then(a => a.filter(p => p.name && p.elevation != null).map(p => p.name.trim()))")
+    assert pg.locator('#cpPickList .cp-pick-item').count() >= len(names) >= 1
+    target = names[0]
+    shot = os.environ.get('CPPICK_SHOT')
+    if shot:
+        pg.screenshot(path=shot + '_list.png')
+    pg.fill('#cpPickSearch', target)
+    items = pg.locator('#cpPickList .cp-pick-item')
+    assert items.count() >= 1 and target in items.first.inner_text()
+    if shot:
+        pg.screenshot(path=shot + '_search.png')
+    pg.fill('#cpPickSearch', 'zzz-no-such-point')
+    assert pg.locator('#cpPickList .cp-pick-item').count() == 0
+    pg.fill('#cpPickSearch', target)
+    items.first.click(); pg.wait_for_timeout(200)
+    assert not pg.is_visible('#cpPickModal')
+    assert pg.input_value('#bmName') == target
+    assert pg.input_value('#bmElevation') != ''   # known elevation filled in by the name's input handler
+    assert not pg.errors

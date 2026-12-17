@@ -101,6 +101,10 @@
     /* Filter tabs */
     .filter-bar{background:var(--bg-secondary);border-bottom:1.5px solid var(--border-primary);padding:0 16px;display:flex;gap:0;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;position:sticky;top:57px;z-index:40;}
     .filter-bar::-webkit-scrollbar{display:none;}
+    .cp-search{position:relative;margin:0 0 12px;}
+    .cp-search input{width:100%;box-sizing:border-box;padding:11px 40px 11px 14px;border-radius:10px;border:1.5px solid var(--border-secondary,var(--border-primary));background:var(--bg-secondary);color:var(--text-primary);font-size:16px;-webkit-appearance:none;appearance:none;}
+    .cp-search input::-webkit-search-cancel-button{display:none;}
+    .cp-search button{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:none;background:none;color:var(--text-muted);font-size:1em;cursor:pointer;}
     .filter-tab{flex-shrink:0;padding:10px 14px;font-size:0.78em;font-weight:700;color:var(--text-muted);cursor:pointer;border-bottom:2.5px solid transparent;white-space:nowrap;transition:all 0.15s;}
     .filter-tab.active{color:var(--accent-blue);border-bottom-color:var(--accent-blue);}
     .filter-count{display:inline-block;background:var(--bg-tertiary);border-radius:10px;padding:1px 6px;font-size:0.85em;margin-left:4px;color:var(--text-muted);}
@@ -252,6 +256,7 @@
         <button class="btn btn-primary btn-small" onclick="openNewPointEditor()">+ Add</button>
       </div>
     </div>
+    <div class="cp-search"><input id="cpQuery" type="search" placeholder="Search name, station or note…" autocomplete="off" oninput="cpFilter(this.value)"><button type="button" id="cpQueryClear" class="hidden" onclick="cpFilter('')" aria-label="Clear search">✕</button></div>
     <div id="pointList"></div>
   </div>
 </div>
@@ -791,7 +796,7 @@ async function openProject(projectId) {
   const proj = allProjects.find(p => p.id === projectId) || {};
   document.getElementById('pointListTitle').textContent = projectLabel(proj) || 'Control Points';
   currentPoints = await ftGetControlPointsByProject(projectId);
-  activeFilter = 'all';
+  activeFilter = 'all'; cpQuery = '';
   renderFilterBar();
   renderPointList();
   showView('pointListView');
@@ -829,13 +834,25 @@ function filteredPoints() {
   if (activeFilter === 'all') return [...currentPoints];
   return currentPoints.filter(pt => pt.status === activeFilter);
 }
+// The search box narrows the list (cards and desktop table) by name, station or note
+function cpMatchesQuery(p, q) { return [p.name, p.note, p.newStation, p.oldStation, p.statusNote].some(v => String(v || '').toLowerCase().includes(q)); }
 function renderPointList() {
-  const pts = filteredPoints().sort((a,b) => (a.name||'').localeCompare(b.name||''));
+  const all = filteredPoints();
+  const q = cpQuery.trim().toLowerCase();
+  const pts = (q ? all.filter(p => cpMatchesQuery(p, q)) : all).sort((a,b) => (a.name||'').localeCompare(b.name||'', undefined, { numeric: true }));
   const el = document.getElementById('pointList');
   const proj = allProjects.find(p => p.id === currentProjectId) || {};
-  document.getElementById('pointListSubtitle').textContent =
-    `${pts.length} point${pts.length!==1?'s':''}`;
+  document.getElementById('pointListSubtitle').textContent = q
+    ? `${pts.length} of ${all.length} point${all.length!==1?'s':''}`
+    : `${pts.length} point${pts.length!==1?'s':''}`;
+  const qi = document.getElementById('cpQuery');
+  if (qi && qi.value !== cpQuery) qi.value = cpQuery;
+  document.getElementById('cpQueryClear').classList.toggle('hidden', !cpQuery);
 
+  if (q && all.length && !pts.length) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">🔍</div><div class="empty-title">No points match “${escHtml(cpQuery.trim())}”</div></div>`;
+    return;
+  }
   if (!pts.length) {
     el.innerHTML = activeFilter === 'all'
       ? `<div class="empty-state"><div class="empty-icon">📍</div><div class="empty-title">No points yet</div><div class="empty-desc">Import a Location Control Sheet PDF or add points manually</div></div>`
@@ -851,10 +868,8 @@ let cpSort = { key: 'name', dir: 1 }, cpQuery = '';
 function setCpView(v) { cpView = v; try { localStorage.setItem('ftCpView', v); } catch (e) {} renderPointList(); }
 function cpStaNum(s) { const m = String(s || '').replace(/[^\d+.\-]/g, '').match(/^(-?\d*)\+?(\d*\.?\d*)$/); if (!m) return NaN; const v = String(s).includes('+') ? (+m[1] || 0) * 100 + (+m[2] || 0) : parseFloat(String(s).replace(/[^\d.\-]/g, '')); return isNaN(v) ? NaN : v; }
 function cpSortBy(k) { cpSort = { key: k, dir: cpSort.key === k ? -cpSort.dir : 1 }; renderPointList(); }
-function cpFilter(v) { cpQuery = v; renderPointList(); const i = document.getElementById('cpQuery'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }
+function cpFilter(v) { cpQuery = v; renderPointList(); }
 function pointTableHtml(pts) {
-  const q = cpQuery.trim().toLowerCase();
-  if (q) pts = pts.filter(p => [p.name, p.note, p.newStation, p.oldStation, p.statusNote].some(v => String(v || '').toLowerCase().includes(q)));
   const val = (p, k) => k === 'sta' ? cpStaNum(p.newStation || p.oldStation) : k === 'off' ? +(p.distanceNew ?? p.distanceOld) : k === 'name' || k === 'note' || k === 'status' ? String(p[k] || '').toLowerCase() : +p[k];
   const k = cpSort.key, d = cpSort.dir;
   pts.sort((a, b) => { const x = val(a, k), y = val(b, k);
@@ -872,8 +887,7 @@ function pointTableHtml(pts) {
       <td class="cp-note" title="${escHtml(pt.note || '')}">${escHtml(pt.note || '')}</td>
       <td onclick="event.stopPropagation()"><select onchange="quickUpdateStatus('${id}', this.value)">${Object.entries(STATUS_CONFIG).map(([k, v]) => `<option value="${k}"${pt.status === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select></td>
     </tr>`; }).join('');
-  return `<div class="cp-tools"><input id="cpQuery" type="search" placeholder="Filter by name, station or note…" value="${escHtml(cpQuery)}" oninput="cpFilter(this.value)">
-      ${q ? `<span style="font-size:0.8em;color:var(--text-muted)">${pts.length} shown</span>` : ''}
+  return `<div class="cp-tools">
       <button class="cp-view" onclick="setCpView('cards')">▦ Card view</button></div>
     <table class="cp-table"><thead><tr>${th('name', 'Point')}${th('sta', 'Station', 'num')}${th('off', 'Offset', 'num')}${th('northing', 'Northing', 'num')}${th('easting', 'Easting', 'num')}${th('elevation', 'Elev', 'num')}${th('note', 'Description')}${th('status', 'Status')}</tr></thead>
     <tbody>${rows || '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:20px">No points match</td></tr>'}</tbody></table>`;

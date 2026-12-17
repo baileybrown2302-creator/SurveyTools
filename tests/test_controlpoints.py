@@ -56,3 +56,28 @@ def test_import_csv_choose_columns(new_page, tmp_path):
     pg.evaluate('parseCsv()'); pg.wait_for_timeout(300)
     p = pg.evaluate('_parsedPoints')[0]
     assert p['name'] == 'CP9' and p['northing'] == 523000.5 and p['easting'] == 14010000.25 and p['note'] == 'TOP PIN'
+
+
+def test_point_list_search(new_page):
+    """The search box above the point list narrows the cards (phone) and the table (desktop)."""
+    import os
+    for width in (430, 1280):
+        pg = new_page(width=width)
+        open_beta_with_sample(pg)
+        pg.goto(pg.base + 'beta/controlpoints.html'); pg.wait_for_timeout(1200)
+        pg.evaluate("openProject('beta_test')"); pg.wait_for_timeout(800)
+        names = pg.evaluate("currentPoints.map(p => p.name)")
+        row = '.point-card' if width < 1000 else '.cp-row'
+        assert pg.locator(row).count() == len(names)
+        target = sorted(names)[-1]
+        pg.fill('#cpQuery', target); pg.wait_for_timeout(150)
+        shown = pg.locator(row)
+        assert 1 <= shown.count() < len(names) and target in shown.first.inner_text()
+        assert pg.input_value('#cpQuery') == target            # typing isn't interrupted by the re-render
+        shot = os.environ.get('CPSEARCH_SHOT')
+        if shot:
+            pg.screenshot(path=f'{shot}_{width}.png')
+        pg.fill('#cpQuery', 'zzz-no-such-point'); pg.wait_for_timeout(150)
+        assert pg.locator(row).count() == 0 and 'No points match' in pg.inner_text('#pointList')
+        pg.click('#cpQueryClear'); pg.wait_for_timeout(150)
+        assert pg.locator(row).count() == len(names) and pg.input_value('#cpQuery') == ''

@@ -199,6 +199,16 @@
         #modalFieldsContainer input[data-signed] { font-size:1.15em; font-family:var(--ui-mono); min-height:50px; }
         .sign-toggle { min-width:56px; min-height:50px; border-radius:8px; border:1.5px solid var(--border-primary); background:var(--bg-secondary,transparent); color:var(--text-primary); font-size:1.5em; font-weight:700; cursor:pointer; }
         .sign-toggle:active { background:var(--accent-blue); color:#fff; }
+        .cp-pick-btn { font-size:1.1em; }
+        #cpPickModal { z-index:1100; }
+        #cpPickModal .modal-content { display:flex; flex-direction:column; }
+        #cpPickList { overflow-y:auto; -webkit-overflow-scrolling:touch; max-height:55vh; margin-top:10px; border:1px solid var(--border-primary); border-radius:8px; }
+        .cp-pick-item { display:flex; justify-content:space-between; gap:10px; width:100%; text-align:left; padding:12px; border:none; border-bottom:1px solid var(--border-primary); background:transparent; color:var(--text-primary); font-size:0.95em; cursor:pointer; }
+        .cp-pick-item:last-child { border-bottom:none; }
+        .cp-pick-item:active, .cp-pick-item.sel { background:rgba(59,130,246,0.12); }
+        .cp-pick-name { font-weight:700; }
+        .cp-pick-sub { display:block; font-size:0.78em; color:var(--text-muted); font-weight:400; margin-top:2px; }
+        .cp-pick-elev { font-size:0.85em; color:var(--text-secondary); white-space:nowrap; align-self:center; }
         .no-data-message { color:var(--ui-muted); text-align:center; padding:28px 16px; font-size:0.92em; }
         .ip-toast { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); padding:14px 22px; font-weight:750; font-size:1.05em; z-index:2000; opacity:0; transition:opacity 0.3s; pointer-events:none; }
         .ip-toast.show { opacity:1; }
@@ -509,6 +519,12 @@
 </div>
 <!-- Modals -->
 <div id="inputModal" class="modal hidden no-print"><div class="modal-content"><h3 id="modalTitle">Modal Title</h3><form id="modalForm"><input type="hidden" id="editingRowId" name="editingRowId"><div id="modalFieldsContainer" style="display:flex;flex-direction:column;gap:12px;"></div><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;"><button type="button" id="modalCancelButton" class="button">Cancel</button><button type="submit" id="modalSubmitButton" class="button button-primary">Submit</button></div></form></div></div>
+<!-- Pick an existing control point for a point-name field -->
+<div id="cpPickModal" class="modal hidden no-print"><div class="modal-content"><h3 style="margin-bottom:10px;">Control Points</h3>
+<input type="search" id="cpPickSearch" class="input" placeholder="Search name, station or note" autocomplete="off" autocapitalize="characters">
+<div id="cpPickCount" style="font-size:0.78em;color:var(--text-muted);margin-top:6px;"></div>
+<div id="cpPickList"></div>
+<div style="display:flex;justify-content:flex-end;margin-top:14px;"><button type="button" id="cpPickCancel" class="button">Cancel</button></div></div></div>
 <div id="confirmModal" class="modal hidden no-print"><div class="modal-content" style="max-width:360px;"><h3 id="confirmModalTitle">Confirm</h3><p id="confirmModalMessage" style="font-size:0.9em;color:var(--text-tertiary);margin-bottom:16px;">Are you sure?</p><div style="display:flex;justify-content:flex-end;gap:10px;"><button type="button" id="confirmModalCancel" class="button">Cancel</button><button type="button" id="confirmModalConfirm" class="button button-danger">Confirm</button></div></div></div>
 <!-- Quick Stadia Check Modal -->
 <div id="stadiaCheckModal" class="modal hidden no-print"><div class="modal-content" style="max-width:360px;">
@@ -698,7 +714,9 @@ async function refreshCPNames() {
     if (!_activeProjectId) { _cpNames = []; return; }
     try {
         const pts = await ftGetControlPointsByProject(_activeProjectId);
-        _cpNames = pts.filter(p => p.name && p.name.trim()).map(p => ({ name: p.name.trim(), elevation: p.elevation ?? null }));
+        _cpNames = pts.filter(p => p.name && p.name.trim()).map(p => ({ name: p.name.trim(), elevation: p.elevation ?? null,
+            station: p.newStation || p.oldStation || '', note: p.note || '' }))
+            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     } catch (e) { _cpNames = []; }
 }
 // Inline preference resolver (mirrors controlpoints.html applyPreferences but self-contained)
@@ -753,8 +771,52 @@ function injectCPDatalist(container, inputId) {
     if (!dl) { dl = document.createElement('datalist'); dl.id = listId; document.body.appendChild(dl); }
     dl.innerHTML = _cpNames.map(p => `<option value="${p.name.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}"></option>`).join('');
     const inp = container.querySelector(`#${inputId}`);
-    if (inp) inp.setAttribute('list', listId);
+    if (inp) { inp.setAttribute('list', listId); addCPPickButton(inp); }
 }
+// A list button next to a point-name box: look through or search the project's control points and fill the name
+function addCPPickButton(inp) {
+    if (!inp || inp.dataset.cpPick) return;
+    inp.dataset.cpPick = '1';
+    const wr = document.createElement('div'); wr.style.cssText = 'display:flex;gap:8px;align-items:stretch;';
+    inp.parentNode.insertBefore(wr, inp); inp.style.flex = '1'; wr.appendChild(inp);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sign-toggle cp-pick-btn';
+    b.innerHTML = '&#9776;'; b.title = 'Pick an existing control point'; b.setAttribute('aria-label', 'Pick an existing control point');
+    b.addEventListener('click', () => openCPPicker(inp));
+    wr.appendChild(b);
+}
+let _cpPickTarget = null, _cpPickShown = [];
+function _cpEsc(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function openCPPicker(inp) {
+    _cpPickTarget = inp;
+    const m = document.getElementById('cpPickModal'), q = document.getElementById('cpPickSearch');
+    q.value = ''; renderCPPicker(); m.classList.remove('hidden');
+    // Don't pop the keyboard on phones: the list is often enough. On a computer, type straight away.
+    if (!window.matchMedia || !matchMedia('(pointer:coarse)').matches) setTimeout(() => q.focus(), 50);
+}
+function renderCPPicker() {
+    const q = document.getElementById('cpPickSearch').value.trim().toLowerCase();
+    const cur = _cpPickTarget ? _cpPickTarget.value.trim().toLowerCase() : '';
+    _cpPickShown = q ? _cpNames.filter(p => [p.name, p.station, p.note].some(v => String(v).toLowerCase().includes(q))) : _cpNames.slice();
+    if (q) _cpPickShown.sort((a, b) => (b.name.toLowerCase().startsWith(q)) - (a.name.toLowerCase().startsWith(q)));
+    document.getElementById('cpPickCount').textContent = _cpNames.length
+        ? `${_cpPickShown.length} of ${_cpNames.length} point${_cpNames.length !== 1 ? 's' : ''}` : '';
+    document.getElementById('cpPickList').innerHTML = _cpPickShown.length ? _cpPickShown.map((p, i) => {
+        const sub = [p.station && 'Sta ' + p.station, p.note].filter(Boolean).join(' \u00B7 ');
+        return `<button type="button" class="cp-pick-item${p.name.toLowerCase() === cur ? ' sel' : ''}" data-i="${i}"><span><span class="cp-pick-name">${_cpEsc(p.name)}</span>${sub ? `<span class="cp-pick-sub">${_cpEsc(sub)}</span>` : ''}</span><span class="cp-pick-elev">${p.elevation != null && p.elevation !== '' ? 'El ' + _cpEsc(p.elevation) : ''}</span></button>`;
+    }).join('') : `<div style="padding:16px;text-align:center;color:var(--text-muted);font-size:0.9em;">${_cpNames.length ? 'No points match' : 'This project has no control points yet'}</div>`;
+}
+function closeCPPicker() { document.getElementById('cpPickModal').classList.add('hidden'); _cpPickTarget = null; }
+function pickCP(i) {
+    const p = _cpPickShown[i], inp = _cpPickTarget; closeCPPicker();
+    if (!p || !inp) return;
+    inp.value = p.name;
+    inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+}
+document.getElementById('cpPickSearch').addEventListener('input', renderCPPicker);
+document.getElementById('cpPickSearch').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (_cpPickShown.length) pickCP(0); } else if (e.key === 'Escape') closeCPPicker(); });
+document.getElementById('cpPickList').addEventListener('click', e => { const b = e.target.closest('.cp-pick-item'); if (b) pickCP(+b.dataset.i); });
+document.getElementById('cpPickCancel').addEventListener('click', closeCPPicker);
+document.getElementById('cpPickModal').addEventListener('click', e => { if (e.target.id === 'cpPickModal') closeCPPicker(); });
 // The open setup (BS shot, no FS yet) is only kept in memory while shooting, so rebuild it from the saved shots
 // when a loop is opened or imported. Otherwise a reopened loop offers BM / Setup instead of IP / FS.
 function restoreActiveSetupFromRows(){
