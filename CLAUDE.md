@@ -67,16 +67,16 @@ https://raw.githack.com/baileybrown2302-creator/SurveyTools/<branch>/<page>.html
   - `ft-ui.css` + `ft-ui.js` (shared look on every page: Light/Dark/Auto themes stored in `ft_ui_theme`, tokens that the
     pages' own `--bg-*`/`--accent-*` variables point at, line icons via `FTUI.icon()`; emoji in pages are swapped for icons)
   - bundled `pdfjs/`, `leaflet/`, jsPDF, html2canvas
-- `sw.js` / `beta/sw.js`: network-first service workers (3 s timeout, then cache).
+- `sw.js` / `beta/sw.js`: network-first service workers (3 s timeout, then cache). Their cache versions are bumped
+  by GitHub after each push to `main` (`.github/workflows/bump-cache.yml` runs `tools/bump_cache.py`).
 - `tools/build_demo.py`: regenerates `demo/app/` from main. `tools/check_release.py`: pre-commit checks.
+  `tools/finish.py`: the last step before a merge (rebuild + check, `--test` for the full suite).
   The demo and Office builds copy only the root `*.html|js|png|json` files and `lib/`. Other folders (such as `manual/`)
   are not copied, so pages reach them by a path from the app root (see `MANUAL_URL` in `index.html`).
 - `manual/Field_Tools_Manual.pdf`: the crew's How-To Manual, opened and saved from the home-screen card in every
-  build. There is one copy. `sw.js` / `beta/sw.js` keep it in its own `ft-manual` cache, which survives updates. See
-  *How-To Manual* below.
-- `manual/Field_Tools_Quick_Start.pdf`: a 13-page Getting Started guide for new crew, built from `manual/pages/quick_start.html`
-  with `python3 tools/manual_pages.py manual/pages/quick_start.html --out manual/Field_Tools_Quick_Start.pdf`. It has its own
-  home-screen card (`QUICK_URL`) and shares the `ft-manual` cache. Update it too when a tool it walks through changes.
+  build. There is one copy. `sw.js` / `beta/sw.js` keep it in its own `ft-manual` cache, which survives updates.
+  `manual/Field_Tools_Quick_Start.pdf` (Getting Started for new crew, `QUICK_URL`) shares that cache. How to read and
+  edit both, with a chapter → page map: **`manual/README.md`**.
 - `demo/index.html` + `demo/demo_sim.js`: demo shell and simulators. **Never edit `demo/app/` by hand.**
 - Office version: `desktop/index.html` (shell: sidebar, Projects dashboard with a setup checklist per project, Send to crew,
   Import from crew) + `desktop/desktop_frame.js` (loaded first in every `desktop/app/` page; hides "‹ Menu", sends the app
@@ -87,39 +87,35 @@ https://raw.githack.com/baileybrown2302-creator/SurveyTools/<branch>/<page>.html
 
 ## Release checklist (every change)
 
-1. Make the change in main (or beta for beta-first work).
+Several branches are often open at once. Shared files (`index.html` changelog, `sw.js`, `beta/sw.js`, `BETA_FIRST`,
+`demo/app/`, `desktop/app/`, the manual PDF) conflict whenever two of them touch the same lines, so **touch them
+once, at the end**, not while iterating.
+
+While working:
+1. Make the change in main (or beta for beta-first work), with its tests.
 2. **Mirror into beta:** beta files are copies of main, with these exceptions.
    - Beta pages that load `db.js` also load `<script src="lib/betaseed.js"></script>` right after it.
      To copy a page: `sed 's#<script src="db.js"></script>#&<script src="lib/betaseed.js"></script>#' x.html > beta/x.html`.
    - `index.html`, `project_manager.html`, `sw.js`, `manifest.json`, `README.md` have Beta-only lines. Patch them, don't copy.
    - `beta/lib/betaseed.js`, `beta/lib/sample_alignment.xml` exist only in beta.
-3. **Bump the cache version** in `sw.js` (`survey-tool-vN`) and/or `beta/sw.js` (`survey-tool-beta-vN`).
-   Without this, installed phones keep the old files. New files the app needs offline go in the `ASSETS` list.
-4. **Changelog:** add a plain-language `<li>` to the newest entry in `index.html` (and `beta/index.html`).
-   Write it for crew members, not developers. On a new day, start a new entry and update `Last updated …` in the footer.
-5. **Manual:** if the change affects anything a crew member sees or does (a button, a step, a default, a
-   tolerance, a new or removed feature), update `manual/Field_Tools_Manual.pdf` in the same commit. See below.
-   Beta-only work goes into the manual when it is promoted to main.
-6. `python3 tools/build_demo.py` and `python3 tools/build_desktop.py` (regenerate `demo/app/` and `desktop/app/`).
-7. `python3 tools/check_release.py` checks steps 2, 3 and 6 against `origin/main`. Then run the tests.
-8. Commit, push the branch, and send the raw.githack preview links (see above) with the list of things to check on a phone.
+3. **Don't bump cache versions.** GitHub does it after the merge (`tools/bump_cache.py`). New files the app needs
+   offline still go in the `ASSETS` list of `sw.js` / `beta/sw.js`.
+4. Keep the crew changelog lines in the PR description (plain language, written for crew members, not developers).
+5. **Manual:** if the change affects anything a crew member sees or does (a button, a step, a default, a tolerance, a
+   new or removed feature), update the How-To Manual in the same branch: see `manual/README.md`. Beta-only work
+   goes into the manual when it is promoted to main.
+6. Push and send the raw.githack preview links (see above) with the list of things to check on a phone. Run only the
+   relevant tests while iterating (see *Testing*).
 
-## How-To Manual
+Finish (once, just before asking the owner to merge):
+1. `git fetch origin main && git merge origin/main`. On conflicts in `demo/app/`, `desktop/app/` or a PDF, don't
+   resolve by hand: take main's copy (`git checkout --theirs <path>`) and rebuild it.
+2. Add the changelog `<li>` lines to the newest entry in `index.html` and `beta/index.html`. On a new day, start a
+   new entry and update `Last updated …` in the footer.
+3. `python3 tools/finish.py --test`: rebuilds `demo/app/` and `desktop/app/`, runs `check_release.py` (beta mirrors
+   main, builds are current) and the full test suite. Commit and push.
 
-`manual/Field_Tools_Manual.pdf` has 37 Letter pages: 13 chapters, one per tool area, with phone screenshots of a
-made-up demo project (contract 3999, "US-50 Demo Overlay", alignment "CL DEMO"). Most pages exist **only in the
-PDF**. Read the current text with `pdftotext -layout`, and look at a page with `pdftoppm -r 80 -f N -l N -png`.
-
-To change a section:
-1. Write its pages as HTML in `manual/pages/`. Copy `ch9_testing.html` as the template: one `<div class="page">`
-   per page, `manual.css` for the look, footer numbers typed by hand.
-2. `python3 tools/manual_pages.py manual/pages/<file>.html <first PDF page>`, or add `--insert` to add pages. PDF
-   page numbers count the cover, so they are **footer number + 1**. The script prints where each page's content
-   ends; anything past about 1000 px runs into the footer.
-3. Keep a section to the same number of pages, or rebuild the pages after it too, because footers aren't
-   renumbered. If chapters move, also rebuild the contents page (PDF page 2).
-4. Check the text in the code (labels, defaults, limits), not in the changelog. Keep the PDF under about 4 MB:
-   the script recompresses new screenshots. New screenshots come from the demo build at phone width.
+`python3 tools/bump_cache.py` (or `check_release.py --cache`) is only for a direct push to `main` without the Action.
 
 ## Data and storage
 
@@ -150,13 +146,30 @@ To change a section:
   Points import only **offers** the sheet's factor.
 - Keep features working offline; CDN libraries need a bundled copy or a graceful fallback.
 
+## Working efficiently (tokens)
+
+- Pages are 90–180 KB (`leveling.html` is ~45k tokens). **Grep for the function or element id first, then read only
+  that line range.** Don't read a whole page unless the change really spans it.
+- Read and edit **main's copy** only. `beta/`, `demo/app/` and `desktop/app/` are copies that `check_release.py`
+  verifies (beta-first pages in `BETA_FIRST` are the exception: work in `beta/` for those).
+- Never open vendored libraries (`lib/*.min.js`, `jsQR.js`, `piexif.js`, `pdfjs/`, `leaflet/`, `ocr/`). They,
+  `demo/app/`, `desktop/app/` and the PDFs are denied for Read in `.claude/settings.json`.
+- Diffs: `git diff --stat` first. `.gitattributes` hides generated and vendored files from `git diff`; for a merge,
+  `git diff origin/main -- . ':!demo/app' ':!desktop/app' ':!beta'` shows each change once.
+- Keep output short: `pytest -q --tb=short`, `--lf` to rerun only failures, `| tail` long logs.
+- Manual: read one page with `pdftotext -f N -l N`; the page map is in `manual/README.md`.
+- Screenshots only Claude looks at: phone width, `device_scale_factor=1`, viewport not full page.
+
 ## Testing
 
 ```
 pip install pytest playwright pypdf     # pypdf only for tools/manual_pages.py
 python -m pytest tests -q               # ~4 min; set CHROME_PATH to use an installed Chrome
-python -m pytest tests/test_manual.py -q   # one file while working
+python -m pytest tests -q -n 4          # faster with pip install pytest-xdist (tools/finish.py --test does this)
 ```
+
+- **While iterating, run only the tests for what you changed**: that area's test file plus the smoke test for the
+  pages you touched (`pytest tests/test_smoke.py -q -k leveling`). Run the full suite once, in the finish step.
 
 - In Claude Code cloud sessions Chromium is already installed. **Don't run `playwright install`.** Starting your own
   web server (`python -m http.server`) is blocked there. For a screenshot or a quick check in a real page, write a

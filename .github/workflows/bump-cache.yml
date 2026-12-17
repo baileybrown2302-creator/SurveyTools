@@ -1,0 +1,30 @@
+# After every push to main (a merged PR), bump sw.js / beta/sw.js cache versions if app files changed,
+# so installed phones pick up the update. Work branches don't bump versions themselves (see CLAUDE.md).
+# A push made with GITHUB_TOKEN does not start this workflow again.
+name: Bump cache versions
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['tests/**', 'tools/**', 'demo/**', 'desktop/**', '**.md', 'manual/pages/**', '.github/**', '.claude/**', '.gitattributes']
+permissions:
+  contents: write
+concurrency:
+  group: bump-cache
+  cancel-in-progress: false
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Bump versions
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 tools/bump_cache.py "$BEFORE"
+          if git diff --quiet -- sw.js beta/sw.js; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "Bump service-worker cache versions" -- sw.js beta/sw.js
+          git push origin HEAD:main
