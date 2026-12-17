@@ -148,9 +148,17 @@
             <button class="backup-btn" id="backupBtn" onclick="backupNow()">Back up now</button>
         </div>
         <div class="home-groups" id="homeGroups"></div>
+        <div class="manual-card" id="quickCard">
+            <span class="trow-ic" id="quickIc"></span>
+            <div class="manual-txt"><b>Quick Start guide</b><span>New to the app? Start here (PDF, 13 pages)</span></div>
+            <div class="manual-btns">
+                <button class="primary" onclick="openManual(QUICK_URL)">Open</button>
+                <button id="quickSaveBtn" onclick="saveManual(QUICK_URL, 'quickSaveBtn')">Save</button>
+            </div>
+        </div>
         <div class="manual-card" id="manualCard">
             <span class="trow-ic" id="manualIc"></span>
-            <div class="manual-txt"><b>How-To Manual</b><span>Step-by-step guide to every tool (PDF, 32 pages)</span></div>
+            <div class="manual-txt"><b>How-To Manual</b><span>Step-by-step guide to every tool (PDF, 37 pages)</span></div>
             <div class="manual-btns">
                 <button class="primary" onclick="openManual()">Open</button>
                 <button id="manualSaveBtn" onclick="saveManual()">Save</button>
@@ -181,6 +189,8 @@
                     <div class="cl-title">Leveling: map of control points; Structure Lists</div>
                     <ul class="cl-items">
                         <li>Structure Lists: new Export Excel button next to Export CSV. In &ldquo;By list&rdquo; each list gets its own tab laid out like the plan sheet: a row for each note (sheet, note, description, station), a column for each bid item with its description and unit at the top, the quantity in each cell, and a TOTAL row at the bottom. A Bid item totals tab adds the AEB quantity and the difference. In &ldquo;By bid item&rdquo; it has one tab with every item. Export CSV now uses the same note-by-item layout. Both save the tab and search you have on screen. See manual chapter 13</li>
+                        <li>New Quick Start guide on the home screen, just above the How-To Manual: a 13-page PDF for new crew members that walks through installing the app, getting your project, Plan Set Import, Station / Offset, station photos, a level loop, the Schedules checklist, Structure Lists, the testing tools and daily backups. Open reads it, Save puts it in Files. Like the manual, it works with no signal once the app has updated</li>
+                        <li>Soil Compaction and Thinlift Compaction (from beta): a new test starts filled in from your last test on that project (gauge, tested by, Proctor or mix design, offsets, material, width and so on). Station and readings start empty; tap Start blank for an empty form. Thinlift only carries RICE over from a test on the same day. Soil Compaction reuses today&rsquo;s standard counts from your other tests with the same gauge, and reminds you if they&rsquo;re missing. Gauge No. and Tested By suggest numbers and names you&rsquo;ve used before. In Thinlift, each location has a Next button that opens the next one ready for readings. See manual chapter 9</li>
                         <li>Structure Lists: each list (roadway, drainage, lighting &amp; ITS) now has its own tab at the top, with All to see them together. In All, tap a list&rsquo;s heading to hide it or show it again; the tool remembers your tab and hidden lists for each project. New Export CSV button: in &ldquo;By list&rdquo; it saves one row per note and bid item (list, county, sheet, note, description, station, item, quantity, unit); in &ldquo;By bid item&rdquo; it saves one row per item with the AEB quantity and the difference. It exports the tab and search you have on screen. See manual chapter 13</li>
                         <li>Structure lists are now in the main app and the Office version. Plan Set Import also finds the structure lists in the plan set (roadway, drainage, lighting &amp; ITS) and reads every note: the plan sheet, note number, description, stations, and the bid items with their quantities. It checks the TOTAL rows on the sheets against the notes, and the bid items against the project’s AEB. The new Structure Lists tool (under Bid Items) shows each list like the AEB, grouped by county and sheet: tap a note to see its bid items. “By bid item” adds up each item over all the notes and compares it with the AEB quantity. Search by note, sheet, item number or station. Structure lists go along with the project in Send to crew and backups. See manual chapter 13</li>
                         <li>Schedules: Export now asks what to export. <b>Plan list only</b> gives the schedule tables as they are on the plans, with no statuses, notes or initials. <b>With inspection markups</b> adds status, date, initials, notes, photo count and items that need a check. Save either one as an Excel file (each schedule table on its own tab, plus a Status history tab for the markups version) or as a CSV. See manual chapter 12</li>
@@ -584,21 +594,27 @@
         document.getElementById('clChevron').innerHTML = I('down');
         document.getElementById('manualIc').innerHTML = I('file');
         document.getElementById('manualSaveBtn').innerHTML = I('download') + 'Save';
+        document.getElementById('quickIc').innerHTML = I('phone');
+        document.getElementById('quickSaveBtn').innerHTML = I('download') + 'Save';
 
-        // ── How-To Manual (one copy at the app root, shared by main, beta, demo and the Office version) ──
-        const MANUAL_URL = new URL('manual/Field_Tools_Manual.pdf', location.origin + location.pathname.replace(/\/(beta|demo\/app|desktop\/app)\/[^\/]*$/, '/')).href;
-        function openManual() {
+        // ── How-To Manual and Quick Start guide (one copy of each at the app root, shared by main, beta, demo and the Office version) ──
+        const MANUAL_ROOT = location.origin + location.pathname.replace(/\/(beta|demo\/app|desktop\/app)\/[^\/]*$/, '/');
+        const MANUAL_URL = new URL('manual/Field_Tools_Manual.pdf', MANUAL_ROOT).href;
+        const QUICK_URL = new URL('manual/Field_Tools_Quick_Start.pdf', MANUAL_ROOT).href;
+        function openManual(url) {
+            url = url || MANUAL_URL;
             // A new window opens over the home-screen app on iPhone (Done comes back) and in a new tab on a computer
-            if (!window.open(MANUAL_URL, '_blank')) location.href = MANUAL_URL;
+            if (!window.open(url, '_blank')) location.href = url;
         }
-        async function saveManual() {
-            const b = document.getElementById('manualSaveBtn'), html = b.innerHTML; b.disabled = true; b.textContent = 'Preparing\u2026';
+        async function saveManual(url, btnId) {
+            url = url || MANUAL_URL;
+            const b = document.getElementById(btnId || 'manualSaveBtn'), html = b.innerHTML; b.disabled = true; b.textContent = 'Preparing\u2026';
             try {
-                const res = await fetch(MANUAL_URL);
+                const res = await fetch(url);
                 if (!res.ok) throw new Error('could not download it (' + res.status + ')');
                 // Share sheet on phones (Save to Files, Books, Mail, AirDrop), a download on computers
-                await ftSaveTextFile(await res.blob(), 'Field_Tools_Manual.pdf', 'application/pdf');
-            } catch (e) { alert('Manual: ' + (e.message || e) + '. Connect to the internet once and try again.'); }
+                await ftSaveTextFile(await res.blob(), url.split('/').pop(), 'application/pdf');
+            } catch (e) { alert('Guide: ' + (e.message || e) + '. Connect to the internet once and try again.'); }
             b.disabled = false; b.innerHTML = html;
         }
         window.addEventListener('scroll', () => document.getElementById('homeBar').classList.toggle('scrolled', scrollY > 4), { passive: true });

@@ -2,7 +2,9 @@
    Field Tools — map view (Leaflet) for Station / Offset and Station Photos
    Streets / Satellite / Satellite + roads / Topo / Blank (works offline),
    alignments with station ticks, your position & heading, Navigate target,
-   point-list markers, control points and photo markers. Pan, pinch-zoom, follow-me, full screen.
+   point-list markers, control points, schedule items, structure-list notes and photo markers.
+   Pan, pinch-zoom, follow-me, full screen. A tap that lands on several markers lists them to pick from;
+   the filter button chooses which layers (and which kinds inside them) are shown.
    Requires lib/leaflet/leaflet.js and lib/stationing.js (gridToLL, aligns, pos, fix …).
    ══════════════════════════════════════════════════════════════ */
 'use strict';
@@ -24,13 +26,13 @@ const FTMap = (() => {
   const ll = (N, E) => { const r = gridToLL(N, E); return [r.lat, r.lon]; };
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-  function btn(html, title, onClick) {
+  function btn(html, title, onClick, position) {
     const C = L.Control.extend({ onAdd() {
       const b = L.DomUtil.create('a', 'ftmap-btn'); b.href = '#'; b.innerHTML = html; b.title = title;
       const wrap = L.DomUtil.create('div', 'leaflet-bar'); wrap.appendChild(b);
       L.DomEvent.on(b, 'click', e => { L.DomEvent.stop(e); onClick(b); }); L.DomEvent.disableClickPropagation(wrap);
       return wrap; } });
-    return new C({ position: 'topleft' });
+    return new C({ position: position || 'topleft' });
   }
 
   function create(el) {
@@ -42,19 +44,18 @@ const FTMap = (() => {
     m.on('baselayerchange', e => { G.mapLayer = e.name; saveSettings(); });
     L.control.scale({ imperial: true, metric: false, position: 'bottomleft' }).addTo(m);
     const st = { m, el, follow: true, alKey: '', alLayers: new Map(), tickLayer: L.layerGroup().addTo(m), alGroup: L.layerGroup().addTo(m),
-      cpGroup: L.layerGroup().addTo(m), markGroup: L.layerGroup().addTo(m), perpGroup: L.layerGroup().addTo(m), photoGroup: L.layerGroup().addTo(m), schGroup: L.layerGroup().addTo(m), tgtGroup: L.layerGroup().addTo(m), me: null, acc: null, lastTgtKey: '', fitted: false, opts: {} };
+      cpGroup: L.layerGroup().addTo(m), markGroup: L.layerGroup().addTo(m), perpGroup: L.layerGroup().addTo(m), photoGroup: L.layerGroup().addTo(m), schGroup: L.layerGroup().addTo(m), strGroup: L.layerGroup().addTo(m), tgtGroup: L.layerGroup().addTo(m), me: null, acc: null, lastTgtKey: '', fitted: false, opts: {} };
     btn('◎', 'Follow my position', b => { st.follow = true; b.parentNode.classList.add('on'); if (pos) m.setView(ll(pos.N, pos.E), Math.max(m.getZoom(), 17)); }).addTo(m);
     btn('⊥', 'Show / hide perpendicular to the alignment', b => { G.mapPerp = !G.mapPerp; saveSettings(); b.parentNode.classList.toggle('on', G.mapPerp); drawPerp(st); }).addTo(m);
     m.getContainer().querySelector('a[title^="Show / hide perp"]').parentNode.classList.toggle('on', G.mapPerp !== false);
     btn('⤢', 'Full screen', () => { el.classList.toggle('ftmap-full'); document.body.style.overflow = el.classList.contains('ftmap-full') ? 'hidden' : ''; setTimeout(() => m.invalidateSize(), 50); }).addTo(m);
-    btn('△', 'Show / hide control points', b => { G.mapCP = G.mapCP === false; saveSettings(); b.parentNode.classList.toggle('on', G.mapCP !== false); st.cpKey = ''; drawCPs(st); if (G.mapCP !== false) cpLoad(true).then(() => { st.cpKey = ''; drawCPs(st); }); }).addTo(m);
-    m.getContainer().querySelector('a[title^="Show / hide control"]').parentNode.classList.toggle('on', G.mapCP !== false);
-    // Schedules layer (lighting / signal / ITS items); the button shows only when the project has items on the map
-    btn('◉', 'Show / hide schedule items', b => { G.mapSch = G.mapSch === false; saveSettings(); b.parentNode.classList.toggle('on', G.mapSch !== false); st.schKey = ''; drawSched(st); }).addTo(m);
-    st.schBtn = m.getContainer().querySelector('a[title^="Show / hide schedule"]').parentNode;
-    st.schBtn.classList.toggle('on', G.mapSch !== false); st.schBtn.style.display = 'none';
+    // Filter: control points / schedule items / structure lists, each with its kinds
+    btn(FILT_ICON, 'Map filter: choose what is shown', b => toggleFilter(st, b), 'topright').addTo(m);
+    st.filtBtn = m.getContainer().querySelector('a[title^="Map filter"]').parentNode;
+    st.filtBtn.classList.toggle('on', hidList().length > 0);
     btn('⛶', 'Zoom to alignment', () => { st.follow = false; const b = alBounds(); if (b) m.fitBounds(b, { padding: [20, 20] }); }).addTo(m);
     m.on('dragstart', () => { st.follow = false; });
+    m.on('click', () => closePick(st));
     m.on('zoomend moveend', () => drawTicks(st));
     const zcls = () => el.classList.toggle('ftmap-far', m.getZoom() < 17); m.on('zoomend', zcls); zcls();
     // start somewhere sensible
@@ -181,9 +182,10 @@ const FTMap = (() => {
     st.markGroup.clearLayers();
     for (const mk of marks) {
       if (mk.active) continue;
-      L.circleMarker(ll(mk.y, mk.x), { radius: 7, color: '#fff', weight: 2, fillColor: mk.done ? '#16a34a' : '#f59e0b', fillOpacity: 1 })
-        .bindTooltip(esc(mk.label || ''), { direction: 'top' })
-        .on('click', () => opts.onMark && opts.onMark(mk.id)).addTo(st.markGroup);
+      const col = mk.done ? '#16a34a' : '#f59e0b';
+      reg(st, L.circleMarker(ll(mk.y, mk.x), { radius: 7, color: '#fff', weight: 2, fillColor: col, fillOpacity: 1 })
+        .bindTooltip(esc(mk.label || ''), { direction: 'top' }), { title: mk.label || 'Point', sub: 'Point list' + (mk.done ? ' · done' : ''), icon: dotSvg(col),
+          act: () => opts.onMark && opts.onMark(mk.id) }).addTo(st.markGroup);
     }
   }
   function drawPhotos(st, opts) {
@@ -191,14 +193,16 @@ const FTMap = (() => {
     if (key === st.photoKey) return; st.photoKey = key;
     st.photoGroup.clearLayers();
     for (const p of ph) {
-      L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'ftmap-photo', html: '📷', iconSize: [26, 26], iconAnchor: [13, 13] }) })
-        .bindPopup(`<div style="width:170px"><img src="${p.thumb}" style="width:100%;border-radius:6px;display:block;margin-bottom:4px;"><b>${esc(p.name || (p.staText ? 'STA ' + p.staText : ''))}</b><br>${esc(p.staText ? p.staText + ' · ' + p.offText : '')}<br>${esc(p.desc || '')}</div>`)
+      reg(st, L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'ftmap-photo', html: '📷', iconSize: [26, 26], iconAnchor: [13, 13] }) }),
+        { title: p.name || (p.staText ? 'STA ' + p.staText : 'Photo'), sub: 'Photo' + (p.staText ? ' · ' + p.staText : ''), icon: '<span style="font-size:15px">📷</span>',
+          popup: () => `<div style="width:170px"><img src="${p.thumb}" style="width:100%;border-radius:6px;display:block;margin-bottom:4px;"><b>${esc(p.name || (p.staText ? 'STA ' + p.staText : ''))}</b><br>${esc(p.staText ? p.staText + ' · ' + p.offText : '')}<br>${esc(p.desc || '')}</div>` })
         .addTo(st.photoGroup);
     }
   }
   // ── Control points (from the Control Points tool, same project) ──
   const CP_COLORS = { undisturbed: '#16a34a', disturbed: '#f59e0b', missing: '#dc2626', could_not_locate: '#ea580c', uncategorized: '#7c3aed' };
   const CP_LABELS = { undisturbed: 'Undisturbed', disturbed: 'Disturbed', missing: 'Missing', could_not_locate: 'Could not locate', uncategorized: 'Uncategorized' };
+  const cpSvg = col => `<svg viewBox="0 0 22 20" width="22" height="20"><path d="M11 1.5 L20.5 18.5 L1.5 18.5 Z" fill="${col}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="11" cy="12.5" r="2" fill="#fff"/></svg>`;
   let cpCache = { projId: null, at: 0, pts: [] }, cpBusy = null;
   function cpLoad(force) {
     if (typeof ftGetControlPointsByProject !== 'function') return Promise.resolve();
@@ -246,22 +250,23 @@ const FTMap = (() => {
     } catch (err) { if (typeof toast === 'function') toast('Could not save: ' + err.message); }
   }
   function drawCPs(st) {
-    if (G.mapCP === false) { if (st.cpKey !== 'off') { st.cpGroup.clearLayers(); st.cpKey = 'off'; } return; }
+    if (!isOn('cp')) { if (st.cpKey !== 'off') { st.cpGroup.clearLayers(); st.cpKey = 'off'; } return; }
     cpLoad(false);
-    const key = cpCache.projId + '|' + cpCache.at + '|' + st.alKey;
+    const key = cpCache.projId + '|' + cpCache.at + '|' + st.alKey + '|' + hidKey();
     if (key === st.cpKey) return; st.cpKey = key;
     st.cpGroup.clearLayers();
     for (const p of cpCache.pts) {
-      const col = CP_COLORS[p.status] || CP_COLORS.uncategorized;
-      L.marker(ll(parseFloat(p.northing), parseFloat(p.easting)), { zIndexOffset: 500, icon: L.divIcon({ className: 'ftmap-cp', iconSize: [22, 20], iconAnchor: [11, 13],
-        html: `<svg viewBox="0 0 22 20" width="22" height="20"><path d="M11 1.5 L20.5 18.5 L1.5 18.5 Z" fill="${col}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="11" cy="12.5" r="2" fill="#fff"/></svg>` }) })
-        .bindTooltip(esc(p.name || ''), { permanent: true, direction: 'right', offset: [8, -3], className: 'ftmap-cplbl' })
-        .bindPopup(() => cpPopup(p))
-        .on('popupopen', e => {
-          const pe = e.popup.getElement(), b = pe.querySelector('.ftmap-cpnav');
-          if (b) b.onclick = () => { st.m.closePopup(); window.ftNavigateToGrid(parseFloat(p.northing), parseFloat(p.easting), p.name || 'control point'); };
-          pe.querySelectorAll('.ftmap-cpstat button').forEach(sb => sb.onclick = () => setCPStatus(p, sb.dataset.st, st));
-        })
+      const stt = CP_LABELS[p.status] ? p.status : 'uncategorized';
+      if (!isOn('cp/' + stt)) continue;
+      const col = CP_COLORS[stt], svg = cpSvg(col);
+      reg(st, L.marker(ll(parseFloat(p.northing), parseFloat(p.easting)), { zIndexOffset: 500, icon: L.divIcon({ className: 'ftmap-cp', iconSize: [22, 20], iconAnchor: [11, 13], html: svg }) })
+        .bindTooltip(esc(p.name || ''), { permanent: true, direction: 'right', offset: [8, -3], className: 'ftmap-cplbl' }),
+        { title: p.name || 'Control point', sub: 'Control point · ' + CP_LABELS[stt], icon: svg, popup: () => cpPopup(p),
+          onOpen: pe => {
+            const b = pe.querySelector('.ftmap-cpnav');
+            if (b) b.onclick = () => { st.m.closePopup(); window.ftNavigateToGrid(parseFloat(p.northing), parseFloat(p.easting), p.name || 'control point'); };
+            pe.querySelectorAll('.ftmap-cpstat button').forEach(sb => sb.onclick = () => setCPStatus(p, sb.dataset.st, st));
+          } })
         .addTo(st.cpGroup);
     }
   }
@@ -276,7 +281,7 @@ const FTMap = (() => {
     if (schBusy) return schBusy;
     schBusy = (pid ? Promise.all([ftGetScheduleItems(pid), ftGetScheduleProject(pid)]) : Promise.resolve([[], null])).then(([items, sp]) => {
       schCache = { projId: pid, at: Date.now(), items: (items || []).filter(i => i.kind !== 'head'), map: (sp && sp.alignMap) || {} };
-    }).catch(() => {}).finally(() => { schBusy = null; maps.forEach(s => { s.schKey = ''; drawSched(s); }); });
+    }).catch(() => {}).finally(() => { schBusy = null; maps.forEach(s => { s.schKey = ''; s.strKey = ''; drawSched(s); drawStruct(s); }); });
     return schBusy;
   }
   // Grid position of a schedule item, or null (no station, alignment not mapped / not loaded)
@@ -318,32 +323,321 @@ const FTMap = (() => {
     schLoad(false);
     const placed = [];
     for (const it of schCache.items) { const w = schWhere(it); if (w) placed.push({ it, w }); }
-    if (st.schBtn) st.schBtn.style.display = placed.length ? '' : 'none';
-    if (G.mapSch === false || !placed.length) { if (st.schKey !== 'off') { st.schGroup.clearLayers(); st.schKey = 'off'; } return; }
-    const key = schCache.projId + '|' + schCache.at + '|' + st.alKey;
+    st.schPlaced = placed.length;
+    if (!isOn('sch') || !placed.length) { if (st.schKey !== 'off') { st.schGroup.clearLayers(); st.schKey = 'off'; } return; }
+    const key = schCache.projId + '|' + schCache.at + '|' + st.alKey + '|' + hidKey();
     if (key === st.schKey) return; st.schKey = key;
     st.schGroup.clearLayers();
     const byId = new Map(placed.map(p => [p.it.id, p]));
     // conduit runs: a line between their From / To items
     for (const c of schCache.items.filter(i => i.kind === 'conduit')) {
+      if (!isOn(schId(c))) continue;
       const a = byId.get(c.fromId), b = byId.get(c.toId); if (!a || !b) continue;
       L.polyline([ll(a.w.N, a.w.E), ll(b.w.N, b.w.E)], { color: (SCH[c.status] || SCH.not_started)[1], weight: 3, opacity: 0.8, dashArray: c.existing ? '4 6' : null })
         .bindTooltip(esc('Conduit ' + c.itemNo + (c.lengthFt ? ' · ' + c.lengthFt + ' ft' : '')), { sticky: true }).addTo(st.schGroup);
     }
     for (const { it, w } of placed) {
+      if (!isOn(schId(it))) continue;
       const col = (SCH[it.status] || SCH.not_started)[1], sq = it.kind === 'pullbox' || it.kind === 'cabinet' || it.kind === 'pedestal';
-      L.marker(ll(w.N, w.E), { zIndexOffset: 400, icon: L.divIcon({ className: 'ftmap-cp ftmap-sch', iconSize: [18, 18], iconAnchor: [9, 9],
-        html: `<svg viewBox="0 0 18 18" width="18" height="18">${sq ? `<rect x="2" y="2" width="14" height="14" rx="2" fill="${col}" stroke="#fff" stroke-width="2"/>` : `<circle cx="9" cy="9" r="7" fill="${col}" stroke="#fff" stroke-width="2"/>`}${it.existing ? '<circle cx="9" cy="9" r="2.2" fill="#fff"/>' : ''}</svg>` }) })
-        .bindTooltip(esc(it.itemNo), { permanent: true, direction: 'right', offset: [7, 0], className: 'ftmap-cplbl' })
-        .bindPopup(() => schPopup(it, w))
-        .on('popupopen', e => {
-          const pe = e.popup.getElement(), b = pe.querySelector('.ftmap-schnav');
-          if (b) b.onclick = () => { st.m.closePopup(); window.ftNavigateToStation(w.al.id, it.sta * w.k, (it.off || 0) * w.k, it.itemNo); };
-          pe.querySelectorAll('.ftmap-cpstat button').forEach(sb => sb.onclick = () => setSchStatus(it, sb.dataset.st, st));
-        })
+      const svg = `<svg viewBox="0 0 18 18" width="18" height="18">${sq ? `<rect x="2" y="2" width="14" height="14" rx="2" fill="${col}" stroke="#fff" stroke-width="2"/>` : `<circle cx="9" cy="9" r="7" fill="${col}" stroke="#fff" stroke-width="2"/>`}${it.existing ? '<circle cx="9" cy="9" r="2.2" fill="#fff"/>' : ''}</svg>`;
+      reg(st, L.marker(ll(w.N, w.E), { zIndexOffset: 400, icon: L.divIcon({ className: 'ftmap-cp ftmap-sch', iconSize: [18, 18], iconAnchor: [9, 9], html: svg }) })
+        .bindTooltip(esc(it.itemNo), { permanent: true, direction: 'right', offset: [7, 0], className: 'ftmap-cplbl' }),
+        { title: it.itemNo, sub: (SCH_KIND[it.kind] || it.kind) + ' · ' + (SCH[it.status] || SCH.not_started)[0], icon: svg, popup: () => schPopup(it, w),
+          onOpen: pe => {
+            const b = pe.querySelector('.ftmap-schnav');
+            if (b) b.onclick = () => { st.m.closePopup(); window.ftNavigateToStation(w.al.id, it.sta * w.k, (it.off || 0) * w.k, it.itemNo); };
+            pe.querySelectorAll('.ftmap-cpstat button').forEach(sb => sb.onclick = () => setSchStatus(it, sb.dataset.st, st));
+          } })
         .addTo(st.schGroup);
     }
   }
+  // ── Structure lists (structures.html): each note placed from its station text ──
+  const STR_COL = { roadway: '#ea580c', drainage: '#0891b2', lighting: '#ca8a04', bridge: '#78716c', other: '#db2777' };
+  let strCache = { projId: null, at: 0, lists: [] }, strBusy = null;
+  const strKey = L0 => L0.kind === 'other' ? 'other:' + L0.title : L0.kind;
+  function strLoad(force) {
+    if (typeof ftGetStructureLists !== 'function') return Promise.resolve();
+    const pid = G.projId || '';
+    if (!force && strCache.projId === pid && Date.now() - strCache.at < 15000) return Promise.resolve();
+    if (strBusy) return strBusy;
+    strBusy = (pid ? ftGetStructureLists(pid) : Promise.resolve(null)).then(rec => {
+      strCache = { projId: pid, at: Date.now(), lists: (rec && rec.lists) || [] };
+    }).catch(() => {}).finally(() => { strBusy = null; maps.forEach(s => { s.strKey = ''; drawStruct(s); }); });
+    return strBusy;
+  }
+  // Station text of a note → { label, pts: [{sta, off, side}], range }
+  //   'S1' 10+00 TO 'S1' 15+50 RT · "LE" 99+45 to "LE" 106+76 · 'S1' 13+20, 60' LT TO 60' RT · 'S1' 20+10 LT AND RT
+  function strParse(text) {
+    const t = String(text || '').toUpperCase().replace(/[\u2018\u2019\u2032]/g, "'").replace(/[\u201c\u201d\u2033]/g, '"');
+    let label = '';
+    const part = s => {
+      const o = {};
+      s = s.replace(/["']\s*([A-Z0-9][A-Z0-9 .-]{0,7}?)\s*["']\s*(?=(?:STA\.?\s*)?\d+\+\d)/g, (m0, l) => { if (!label) label = l.trim(); return ' '; });
+      const stas = [];
+      s = s.replace(/(\d+)\+(\d{2}(?:\.\d+)?)/g, (m0, a, b) => { stas.push(+a * 100 + +b); return ' '; });
+      const om = s.match(/(\d+(?:\.\d+)?)\s*(?:'|FT\.?|FEET)?\s*(LT|RT|LEFT|RIGHT)\b/) || s.match(/\b(LT|RT|LEFT|RIGHT)\.?\s*(\d+(?:\.\d+)?)\s*(?:'|FT|FEET)/);
+      if (om) { const n = /\d/.test(om[1]) ? +om[1] : +om[2], sd = (/\d/.test(om[1]) ? om[2] : om[1])[0] === 'L' ? 'LT' : 'RT'; o.off = sd === 'LT' ? -n : n; o.side = sd; }
+      else { const lt = /\b(LT|LEFT)\b/.test(s), rt = /\b(RT|RIGHT)\b/.test(s); o.side = lt && rt ? 'LT & RT' : lt ? 'LT' : rt ? 'RT' : ''; }
+      o.stas = stas; return o;
+    };
+    const parts = t.split(/\bTO\b/).map(part);
+    const a = parts[0]; if (!a.stas.length) return null;
+    if (parts.length >= 2) {
+      const b = parts[1];
+      if (b.stas.length || b.off != null) {
+        const pa = { sta: a.stas[0], off: a.off, side: a.side || b.side }, pb = { sta: b.stas.length ? b.stas[0] : pa.sta, off: b.off != null ? b.off : a.off, side: b.side || a.side };
+        if (pa.off == null && pb.off != null && pb.sta !== pa.sta) pa.off = pb.off;
+        return { label, pts: [pa, pb], range: true };
+      }
+    }
+    return { label, pts: a.stas.map(sta => ({ sta, off: a.off, side: a.side })), range: false };
+  }
+  // Alignment for a label: the Schedules alignment map, else an alignment named like it, else the only alignment
+  function strAlign(label) {
+    const vis = aligns.filter(a => a.visible !== false);
+    if (label) {
+      const id = schCache.map[label]; if (id) { const a = aligns.find(x => x.id === id); if (a) return a; }
+      const L1 = label.toUpperCase().replace(/\s+/g, ' ');
+      const hit = vis.filter(a => { const n = String(a.name || '').toUpperCase(); return n === L1 || n.split(/[^A-Z0-9]+/).includes(L1.replace(/[^A-Z0-9]/g, '')); });
+      if (hit.length === 1) return hit[0];
+    }
+    return vis.length === 1 ? vis[0] : null;
+  }
+  // Grid points of a note: { al, k, pts: [{N, E, sta, off, side, internal}], line: [[lat, lon] …] } or null
+  function strWhere(r) {
+    const ps = strParse(r.sta); if (!ps) return null;
+    const al = strAlign(ps.label); if (!al) return null;
+    const k = PS().units === 'm' ? 1200 / 3937 : 1, out = [];
+    for (const p of ps.pts) {
+      let rs = null; try { rs = resolveSta(al, p.sta * k, ''); } catch (e) {}
+      if (!rs || !isFinite(rs.internal)) continue;
+      const q = pointAt(al.poly, rs.internal, (p.off || 0) * k); if (!q) continue;
+      out.push({ N: q.y, E: q.x, sta: p.sta, off: p.off, side: p.side, internal: rs.internal });
+    }
+    if (!out.length) return null;
+    let line = null;
+    if (ps.range && out.length === 2) {
+      const [a, b] = out, n = Math.max(2, Math.min(200, Math.ceil(Math.abs(b.internal - a.internal) / 10)));
+      line = [];
+      for (let i = 0; i <= n; i++) {
+        const f = i / n, q = pointAt(al.poly, a.internal + (b.internal - a.internal) * f, ((a.off || 0) + ((b.off || 0) - (a.off || 0)) * f) * k);
+        if (q) line.push(ll(q.y, q.x));
+      }
+    }
+    return { al, k, pts: out, line, range: !!line };
+  }
+  // Every note of the project's lists with its place (cached until the lists, alignments or alignment map change)
+  let strPl = { key: null, placed: [], notPlaced: 0 };
+  function strPlaced() {
+    const key = strCache.projId + '|' + strCache.at + '|' + schCache.at + '|' + alignKey();
+    if (key === strPl.key) return strPl;
+    const placed = []; let notPlaced = 0;
+    for (const L0 of strCache.lists) for (const r of L0.rows || []) { const w = strWhere(r); if (w) placed.push({ L0, r, w }); else notPlaced++; }
+    return (strPl = { key, placed, notPlaced });
+  }
+  const fmtQ = v => v === 'LS' ? 'LS' : (+v).toLocaleString('en-US', { maximumFractionDigits: 3 });
+  function strPopup(L0, r, w) {
+    const items = new Map(L0.items.map(i => [i.key, i])), keys = Object.keys(r.q || {}), u = PS().units;
+    const away = pos ? Math.min(...w.pts.map(p => Math.hypot(pos.N - p.N, pos.E - p.E))) : null;
+    const rows = [
+      `<b style="font-size:1.05em">Note ${esc(r.note || '–')}</b>${r.sheet ? ' · Sheet ' + esc(r.sheet) : ''} <span style="color:${STR_COL[L0.kind] || STR_COL.other};font-weight:700">${esc(L0.label)}</span>`,
+      r.desc ? `<b>${esc(r.desc)}</b>` : '',
+      `Sta. ${esc(r.sta)}`,
+      `<span style="color:#666">On map: ${w.pts.map(p => fmtStaEq(w.al, p.internal) + (p.off ? ' · ' + fmtOff(p.off * w.k, unitsOf(w.al)) : p.side ? ' · ' + esc(p.side) : '')).join(w.range ? ' to ' : ', ')} (${esc(w.al.name)})</span>`,
+      keys.length ? `<div class="ftmap-stritems">${keys.map(k2 => { const it = items.get(k2) || {}, v = r.q[k2];
+        return `<div><b>${esc(it.no || k2)}</b> ${esc(it.desc || '')} <span style="white-space:nowrap">— ${fmtQ(v)}${v === 'LS' ? '' : ' ' + esc(it.unit || '')}</span></div>`; }).join('')}</div>` : '',
+      r.county ? `<span style="color:#666">${esc(r.county)} County</span>` : '',
+      away != null ? `From you: <b>${away.toFixed(1)} ${u === 'm' ? 'm' : 'ft'}</b>` : '',
+      typeof window.ftNavigateToStation === 'function' ? (w.range ? `<div class="ftmap-navpair"><button class="ftmap-cpnav ftmap-strnav" data-i="0">➤ Start</button><button class="ftmap-cpnav ftmap-strnav" data-i="1">➤ End</button></div>`
+        : w.pts.map((p, i) => `<button class="ftmap-cpnav ftmap-strnav" data-i="${i}">➤ Navigate here${w.pts.length > 1 ? ' (' + (Math.floor(p.sta / 100) + '+' + String(Math.round(p.sta % 100)).padStart(2, '0')) + ')' : ''}</button>`).join('')) : ''
+    ].filter(Boolean);
+    return `<div style="min-width:180px;max-width:230px;line-height:1.45;font-size:12.5px">${rows.join('<br>')}</div>`;
+  }
+  const diaSvg = col => `<svg viewBox="0 0 20 20" width="20" height="20"><path d="M10 1.5 L18.5 10 L10 18.5 L1.5 10 Z" fill="${col}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
+  // a note shows when its list is on and at least one of its bid items is (notes with no quantities: the "no bid item" entry)
+  const strNoteOn = (lk, r) => { const ks = Object.keys(r.q || {}); return isOn('str/' + enc(lk)) && (ks.length ? ks.some(k2 => isOn('str/' + enc(lk) + '/' + k2)) : isOn('str/' + enc(lk) + '/-')); };
+  function drawStruct(st) {
+    strLoad(false);
+    const placed = strPlaced().placed;
+    st.strPlaced = placed.length;
+    if (!isOn('str') || !placed.length) { if (st.strKey !== 'off') { st.strGroup.clearLayers(); st.strKey = 'off'; } return; }
+    const key = strCache.projId + '|' + strCache.at + '|' + st.alKey + '|' + schCache.at + '|' + hidKey();
+    if (key === st.strKey) return; st.strKey = key;
+    st.strGroup.clearLayers();
+    for (const { L0, r, w } of placed) {
+      const lk = strKey(L0); if (!strNoteOn(lk, r)) continue;
+      const col = STR_COL[L0.kind] || STR_COL.other, svg = diaSvg(col), nm = 'Note ' + (r.note || '–') + (r.sheet ? ' · Sh ' + r.sheet : '');
+      const info = { title: nm, sub: L0.label.replace(/ Structure List$/, '') + (r.desc ? ' · ' + r.desc : ''), icon: svg, popup: () => strPopup(L0, r, w),
+        onOpen: pe => pe.querySelectorAll('.ftmap-strnav').forEach(b => b.onclick = () => {
+          const p = w.pts[+b.dataset.i] || w.pts[0]; st.m.closePopup();
+          window.ftNavigateToStation(w.al.id, p.sta * w.k, (p.off || 0) * w.k, (r.sheet ? 'Sh ' + r.sheet + ' ' : '') + 'note ' + (r.note || ''));
+        }) };
+      if (w.line && w.line.length > 1) reg(st, L.polyline(w.line, { color: col, weight: 5, opacity: 0.7, lineCap: 'round' }), info).addTo(st.strGroup);
+      for (const p of (w.range ? w.pts.slice(0, 1) : w.pts))
+        reg(st, L.marker(ll(p.N, p.E), { zIndexOffset: 300, icon: L.divIcon({ className: 'ftmap-cp ftmap-str', iconSize: [20, 20], iconAnchor: [10, 10], html: svg }) })
+          .bindTooltip(esc(r.note || ''), { permanent: true, direction: 'right', offset: [8, 0], className: 'ftmap-cplbl' }), info).addTo(st.strGroup);
+    }
+  }
+
+  // ── Tap handling: one marker → its popup; several close together → a list to pick from ──
+  const dotSvg = col => `<svg viewBox="0 0 18 18" width="16" height="16"><circle cx="9" cy="9" r="7" fill="${col}" stroke="#fff" stroke-width="2"/></svg>`;
+  const HIT_PX = 22;
+  // keep popups clear of the button columns on both sides
+  const POP = { maxWidth: 240, autoPanPaddingTopLeft: L.point(48, 10), autoPanPaddingBottomRight: L.point(48, 24) };
+  function reg(st, layer, info) {
+    layer._ft = info;
+    layer.on('click', e => { L.DomEvent.stopPropagation(e); tapAt(st, e, layer); });   // not on to the map (its click closes the list)
+    return layer;
+  }
+  function hitDist(st, l, cp) {
+    if (l.getLatLngs) {     // a line: distance to its nearest segment
+      const pts = l.getLatLngs().flat(2).map(x => st.m.latLngToContainerPoint(x)); let d = Infinity;
+      for (let i = 0; i < pts.length - 1; i++) d = Math.min(d, L.LineUtil.pointToSegmentDistance(cp, pts[i], pts[i + 1]));
+      return d + 6;          // markers win over the lines under them
+    }
+    return cp.distanceTo(st.m.latLngToContainerPoint(l.getLatLng()));
+  }
+  function tapAt(st, e, layer) {
+    const cp = e.containerPoint || st.m.latLngToContainerPoint(e.latlng), at = e.latlng, hits = [];
+    for (const g of [st.cpGroup, st.schGroup, st.strGroup, st.markGroup, st.photoGroup])
+      g.eachLayer(l => { if (!l._ft) return; const d = hitDist(st, l, cp); if (d <= HIT_PX || l === layer) hits.push({ l, d: l === layer ? Math.min(d, 0) : d }); });
+    hits.sort((a, b) => a.d - b.d);
+    // one entry per thing (a structure-list range has a line and a marker with the same info)
+    const seen = new Set(), list = hits.filter(h => !seen.has(h.l._ft) && seen.add(h.l._ft)).map(h => h.l);
+    if (list.length <= 1) return openItem(st, layer, null, at);
+    openPick(st, list, at);
+  }
+  function openItem(st, l, back, at) {
+    const f = l._ft; closePick(st);
+    if (f.act) { st.m.closePopup(); f.act(); return; }
+    const where = l.getLatLng ? l.getLatLng() : at;
+    const html = (back ? `<a href="#" class="ftmap-back">‹ ${back.length} items here</a>` : '') + f.popup();
+    const pp = L.popup(POP).setLatLng(where).setContent(html).openOn(st.m), pe = pp.getElement();
+    if (!pe) return;
+    const bk = pe.querySelector('.ftmap-back'); if (bk) bk.onclick = ev => { ev.preventDefault(); st.m.closePopup(); openPick(st, back, at); };
+    if (f.onOpen) f.onOpen(pe);
+  }
+  // The list is a panel over the map (above the buttons), so it fits on a phone-width map
+  function closePick(st) { const pn = st.el.querySelector('.ftmap-pickpn'); if (pn) pn.remove(); }
+  function openPick(st, list, at) {
+    closePick(st); st.m.closePopup();
+    const fp = st.el.querySelector('.ftmap-filt'); if (fp) fp.remove();
+    const pn = L.DomUtil.create('div', 'ftmap-filt ftmap-pickpn', st.m.getContainer());
+    L.DomEvent.disableClickPropagation(pn); L.DomEvent.disableScrollPropagation(pn);
+    pn.innerHTML = `<div class="ftf-head"><b>${list.length} items here — pick one</b><button class="ftf-x" aria-label="Close">✕</button></div>
+      <div class="ftf-body ftmap-pick">${list.map((l, i) =>
+      `<button data-i="${i}"><span class="ic">${l._ft.icon || ''}</span><span class="tx"><b>${esc(l._ft.title)}</b><small>${esc(l._ft.sub || '')}</small></span><span class="ch">›</span></button>`).join('')}</div>`;
+    pn.querySelector('.ftf-x').onclick = () => closePick(st);
+    pn.querySelectorAll('.ftmap-pick button').forEach(b => b.onclick = () => openItem(st, list[+b.dataset.i], list, at));
+    void at;
+  }
+
+  // ── Filter: what the map shows. G.mapHide lists the hidden ids; an id is shown when neither it nor any id above it is hidden.
+  //    cp · cp/<status>   sch · sch/<schedule> · sch/<schedule>/<kind>   str · str/<list> · str/<list>/<bid item key | ->
+  const FILT_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" style="vertical-align:-3px" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 4.5h18l-7 8.2V19l-4 1.8v-8.1z"/></svg>';
+  const enc = s => encodeURIComponent(String(s || ''));
+  const schId = it => 'sch/' + enc(it.schedule || 'Schedule') + '/' + enc(it.kind);
+  function hidList() {
+    if (!Array.isArray(G.mapHide)) {     // first run: carry over the old on/off buttons
+      G.mapHide = [];
+      if (G.mapCP === false) G.mapHide.push('cp');
+      if (G.mapSch === false) G.mapHide.push('sch');
+    }
+    return G.mapHide;
+  }
+  const hidKey = () => hidList().join(',');
+  function isOn(id) {
+    const h = hidList(); if (!h.length) return true;
+    const segs = id.split('/');
+    for (let i = 1; i <= segs.length; i++) if (h.includes(segs.slice(0, i).join('/'))) return false;
+    return true;
+  }
+  // The tree, from what is loaded for the project (counts = things on the map)
+  function filtTree(st) {
+    const tree = [];
+    const cpKids = Object.keys(CP_LABELS).map(k => ({ id: 'cp/' + k, label: CP_LABELS[k], icon: cpSvg(CP_COLORS[k]), n: cpCache.pts.filter(p => (CP_LABELS[p.status] ? p.status : 'uncategorized') === k).length })).filter(x => x.n);
+    tree.push({ id: 'cp', label: 'Control points', icon: cpSvg(CP_COLORS.undisturbed), n: cpCache.pts.length, kids: cpKids });
+    const sch = new Map();
+    for (const it of schCache.items) {
+      if (!schWhere(it)) continue;
+      const sk = it.schedule || 'Schedule'; if (!sch.has(sk)) sch.set(sk, new Map());
+      const m2 = sch.get(sk); m2.set(it.kind, (m2.get(it.kind) || 0) + 1);
+    }
+    for (const c of schCache.items) if (c.kind === 'conduit' && c.fromId && c.toId) { const sk = c.schedule || 'Schedule'; if (sch.has(sk)) { const m2 = sch.get(sk); m2.set('conduit', (m2.get('conduit') || 0) + 1); } }
+    if (sch.size) tree.push({ id: 'sch', label: 'Schedule items', icon: dotSvg('#64748b'), n: [...sch.values()].reduce((s2, m2) => s2 + [...m2.values()].reduce((a, b) => a + b, 0), 0),
+      kids: [...sch].map(([sk, m2]) => ({ id: 'sch/' + enc(sk), label: sk, n: [...m2.values()].reduce((a, b) => a + b, 0),
+        kids: [...m2].map(([kd, n]) => ({ id: 'sch/' + enc(sk) + '/' + enc(kd), label: SCH_KIND[kd] || kd, n })) })) });
+    const lists = [], SP = strPlaced(), notPlaced = SP.notPlaced;
+    for (const L0 of strCache.lists) {
+      const lk = strKey(L0), its = new Map(); let n = 0;
+      for (const { r } of SP.placed.filter(x => x.L0 === L0)) {
+        n++;
+        const ks = Object.keys(r.q || {}); (ks.length ? ks : ['-']).forEach(k2 => its.set(k2, (its.get(k2) || 0) + 1));
+      }
+      if (!n) continue;
+      const items = new Map(L0.items.map(i => [i.key, i]));
+      lists.push({ id: 'str/' + enc(lk), label: L0.label, icon: diaSvg(STR_COL[L0.kind] || STR_COL.other), n,
+        kids: [...its].sort((a, b) => a[0].localeCompare(b[0])).map(([k2, c]) => { const it = items.get(k2) || {};
+          return { id: 'str/' + enc(lk) + '/' + k2, label: k2 === '-' ? 'No bid item' : (it.no || k2) + (it.desc ? ' ' + it.desc : ''), n: c }; }) });
+    }
+    if (lists.length) tree.push({ id: 'str', label: 'Structure lists', icon: diaSvg(STR_COL.roadway), n: lists.reduce((s2, x) => s2 + x.n, 0), kids: lists, note: notPlaced ? `${notPlaced} note${notPlaced === 1 ? '' : 's'} with no station or alignment are not on the map` : '' });
+    return tree;
+  }
+  // checkbox state: on (and every item under it on), some, off
+  function nodeState(nd) {
+    if (!isOn(nd.id)) return 'off';
+    if (!nd.kids || !nd.kids.length) return 'on';
+    const ks = nd.kids.map(nodeState);
+    return ks.every(x => x === 'on') ? 'on' : ks.every(x => x === 'off') ? 'off' : 'some';
+  }
+  function setNode(tree, id, on) {
+    const h = hidList(), all = []; (function walk(ns) { ns.forEach(n => { all.push(n); if (n.kids) walk(n.kids); }); })(tree);
+    const nd = all.find(n => n.id === id); if (!nd) return;
+    const under = x => x === id || x.startsWith(id + '/');
+    if (!on) { G.mapHide = h.filter(x => !under(x)).concat([id]); return; }
+    // turning on: show it and everything under it; if something above it was off, show only this branch there
+    let H = h.filter(x => !under(x));
+    const segs = id.split('/');
+    for (let i = 1; i < segs.length; i++) {
+      const anc = segs.slice(0, i).join('/');
+      if (!H.includes(anc)) continue;
+      H = H.filter(x => x !== anc);
+      const an = all.find(n => n.id === anc), next = segs.slice(0, i + 1).join('/');
+      (an && an.kids || []).forEach(k => { if (k.id !== next && !H.includes(k.id)) H.push(k.id); });
+    }
+    G.mapHide = H;
+  }
+  function toggleFilter(st, b) {
+    let pn = st.el.querySelector('.ftmap-filt:not(.ftmap-pickpn)');
+    closePick(st);
+    if (pn) { pn.remove(); return; }
+    pn = L.DomUtil.create('div', 'ftmap-filt', st.m.getContainer());
+    L.DomEvent.disableClickPropagation(pn); L.DomEvent.disableScrollPropagation(pn);
+    st.filtOpen = new Set(st.filtOpen || []);
+    Promise.all([cpLoad(false), schLoad(false), strLoad(false)]).then(() => renderFilter(st, pn));
+    renderFilter(st, pn);
+    void b;
+  }
+  function renderFilter(st, pn) {
+    if (!pn.isConnected) return;
+    const tree = filtTree(st), open = st.filtOpen;
+    const row = (nd, lvl) => {
+      const s2 = nodeState(nd), kids = nd.kids && nd.kids.length, op = open.has(nd.id);
+      return `<div class="ftf-row" style="padding-left:${4 + lvl * 18}px">${kids ? `<button class="ftf-tw${op ? ' op' : ''}" data-tw="${esc(nd.id)}" aria-label="Show the kinds">›</button>` : '<span class="ftf-tw"></span>'}
+        <label><input type="checkbox" data-id="${esc(nd.id)}"${s2 === 'off' ? '' : ' checked'}${s2 === 'some' ? ' data-some="1"' : ''}>${nd.icon ? `<span class="ic">${nd.icon}</span>` : ''}<span class="lb">${esc(nd.label)}</span><span class="n">${nd.n}</span></label></div>`
+        + (kids && op ? nd.kids.map(k => row(k, lvl + 1)).join('') + (nd.note ? `<div class="ftf-note" style="padding-left:${26 + lvl * 18}px">${esc(nd.note)}</div>` : '') : '');
+    };
+    pn.innerHTML = `<div class="ftf-head"><b>Show on map</b><button class="ftf-x" aria-label="Close">✕</button></div>
+      <div class="ftf-body">${tree.map(n => row(n, 0)).join('') || '<div class="ftf-note">Nothing to filter for this project yet.</div>'}</div>
+      <div class="ftf-foot"><button data-all="1">Show all</button><button data-all="0">Hide all</button></div>`;
+    pn.querySelectorAll('input[data-some]').forEach(c => { c.indeterminate = true; });
+    const apply = () => { saveSettings(); st.filtBtn.classList.toggle('on', hidList().length > 0); maps.forEach(s => { s.cpKey = ''; s.schKey = ''; s.strKey = ''; drawCPs(s); drawSched(s); drawStruct(s); }); renderFilter(st, pn); };
+    pn.querySelector('.ftf-x').onclick = () => pn.remove();
+    pn.querySelectorAll('[data-tw]').forEach(b => b.onclick = () => { const id = b.dataset.tw; open.has(id) ? open.delete(id) : open.add(id); renderFilter(st, pn); });
+    pn.querySelectorAll('input[data-id]').forEach(c => c.onchange = () => { setNode(tree, c.dataset.id, c.dataset.some ? true : c.checked); apply(); });
+    pn.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { G.mapHide = b.dataset.all === '1' ? [] : tree.map(n => n.id); apply(); });
+  }
+
   let lastRun = 0, pending = null;
   function update(el, opts = {}) {
     if (!el || typeof L === 'undefined') return;
@@ -358,9 +652,9 @@ const FTMap = (() => {
     const now = Date.now();
     if (now - lastRun < 160) { clearTimeout(pending); pending = setTimeout(() => update(el, st.opts), 170); return; }
     lastRun = now;
-    drawMe(st); drawPerp(st); drawTarget(st, opts); drawMarks(st, opts); drawPhotos(st, opts); drawCPs(st); drawSched(st);
+    drawMe(st); drawPerp(st); drawTarget(st, opts); drawMarks(st, opts); drawPhotos(st, opts); drawCPs(st); drawSched(st); drawStruct(st);
   }
   // Tabs hide maps; make them re-measure when shown again
   function hidden() { maps.forEach(st => { st.wasHidden = true; }); }
-  return { update, hidden, refreshTicks, TICK_DEFAULTS, schedWhere: it => { return schWhere(it); }, schedReload: () => schLoad(true) };
+  return { update, hidden, refreshTicks, TICK_DEFAULTS, schedWhere: it => { return schWhere(it); }, schedReload: () => schLoad(true), mapOf: el => (maps.get(el) || {}).m, structParse: strParse, structWhere: (r, L) => strWhere(r, L) };
 })();

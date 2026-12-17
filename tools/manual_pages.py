@@ -7,6 +7,8 @@ numbers by hand), then:
 
     python3 tools/manual_pages.py manual/pages/ch9_testing.html 28          # replace PDF pages 28.. with the HTML's pages
     python3 tools/manual_pages.py manual/pages/new.html 28 --insert         # insert before PDF page 28 instead
+    python3 tools/manual_pages.py manual/pages/quick_start.html --out manual/Field_Tools_Quick_Start.pdf
+                                                                             # a separate PDF of just the HTML's pages
 
 PDF page numbers count the cover as 1, so they are one more than the footer number printed on a page.
 If the HTML has more pages than it replaces, later footers are NOT renumbered: keep a section to the same page
@@ -42,10 +44,19 @@ def render(html):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('html')
-    ap.add_argument('page', type=int, help='first PDF page (cover = 1) to replace, or to insert before')
+    ap.add_argument('page', type=int, nargs='?', help='first PDF page (cover = 1) to replace, or to insert before')
     ap.add_argument('--insert', action='store_true')
+    ap.add_argument('--out', help='write the HTML\'s pages to this PDF on their own instead of changing the manual')
     a = ap.parse_args()
+    if (a.page is None) == (a.out is None):
+        ap.error('give either a PDF page of the manual or --out')
     new = render(a.html)
+    if a.out:
+        w = PdfWriter()
+        for np_ in new.pages:
+            w.add_page(np_)
+        save(w, 0, len(new.pages), a.out, 'Field Tools — Getting Started')
+        return
     old = PdfReader(PDF)
     n, start = len(new.pages), a.page - 1
     if not 0 <= start <= len(old.pages) or (not a.insert and start + n > len(old.pages)):
@@ -60,6 +71,11 @@ def main():
     if start == len(old.pages):
         for np_ in new.pages:
             w.add_page(np_)
+    save(w, start, n, PDF, 'Field Tools — How-To Manual')
+    print(f'{"Inserted" if a.insert else "Replaced"} {n} page(s) at PDF page {a.page}')
+
+
+def save(w, start, n, path, title):
     # keep the file small: screenshots at most 1400 px, JPEG quality 72 (only the new pages; old ones are done already)
     for k in range(start, start + n):
         for img in w.pages[k].images:
@@ -68,13 +84,12 @@ def main():
                 s = 1400 / max(im.size)
                 im = im.resize((round(im.width * s), round(im.height * s)), Image.LANCZOS)
             img.replace(im, quality=72)
-    w.add_metadata({'/Title': 'Field Tools — How-To Manual', '/Author': 'Field Tools'})
+    w.add_metadata({'/Title': title, '/Author': 'Field Tools'})
     w.compress_identical_objects()
     for pg in w.pages:
         pg.compress_content_streams()
-    w.write(PDF)
-    print(f'{"Inserted" if a.insert else "Replaced"} {n} page(s) at PDF page {a.page}: {PDF} '
-          f'({len(w.pages)} pages, {os.path.getsize(PDF) / 1e6:.1f} MB)')
+    w.write(path)
+    print(f'Wrote {path} ({len(w.pages)} pages, {os.path.getsize(path) / 1e6:.1f} MB)')
 
 
 if __name__ == '__main__':
