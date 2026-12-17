@@ -16,6 +16,7 @@
   <script src="lib/alignments.js"></script>
   <script src="lib/plansheets.js"></script>
   <script src="lib/schedules.js"></script>
+  <script src="lib/xlsxwrite.js"></script>
   <title>Schedules — Field Tools</title>
   <style>
     :root {
@@ -82,6 +83,10 @@
     .modal-sheet{background:var(--bg-secondary);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 16px max(18px,env(safe-area-inset-bottom));}
     .modal-title{font-weight:800;font-size:1.1em;margin-bottom:8px;display:flex;align-items:center;gap:8px;}
     .modal-title .x{margin-left:auto;background:none;border:0;font-size:1.4em;color:var(--text-tertiary);cursor:pointer;}
+    .expopt{display:block;width:100%;text-align:left;background:var(--bg-tertiary);color:var(--text-primary);border:2px solid var(--border-secondary);border-radius:11px;padding:10px 12px;margin-bottom:8px;cursor:pointer;font-family:inherit;font-size:0.92em;}
+    .expopt b{display:block;margin-bottom:2px;}
+    .expopt span{color:var(--text-secondary);font-size:0.9em;}
+    .expopt.on{border-color:var(--accent-blue);box-shadow:0 0 0 1px var(--accent-blue) inset;}
     .sec{border-top:1px solid var(--border-primary);margin-top:12px;padding-top:10px;}
     .sec h4{font-size:0.8em;text-transform:uppercase;letter-spacing:.04em;color:var(--text-tertiary);margin-bottom:6px;}
     .kv{width:100%;border-collapse:collapse;font-size:0.84em;}
@@ -150,7 +155,7 @@
   <div id="mainArea" class="hidden">
     <div class="toolbar">
       <button class="btn btn-primary btn-small" onclick="openImport()">⤴ Import plan PDF</button>
-      <button class="btn btn-secondary btn-small" onclick="exportCsv()" title="Export the items shown (current filter) as a CSV">⤓ Export CSV</button>
+      <button class="btn btn-secondary btn-small" onclick="openExport()" title="Export the items shown (current filters) to Excel or CSV">⤓ Export</button>
       <button class="btn btn-secondary btn-small" onclick="openAlignMap()">Alignments</button>
       <button class="btn btn-secondary btn-small" id="selectBtn" onclick="toggleSelect()">Select</button>
     </div>
@@ -226,6 +231,21 @@
     <p class="muted" style="margin-bottom:8px">The schedules give stations on labelled alignments ("L1", "S1", …). Pick the project alignment for each label so items show on the Station / Offset map and can be navigated to.</p>
     <div class="map-grid" id="alignMapGrid"></div>
     <div class="row" style="margin-top:12px"><button class="btn btn-primary" style="margin-left:auto" onclick="saveAlignMap()">Save</button></div>
+  </div>
+</div>
+
+<!-- Export -->
+<div class="modal-overlay hidden" id="exportModal" onclick="if(event.target===this)closeModal('exportModal')">
+  <div class="modal-sheet">
+    <div class="modal-title">Export schedules <button class="x" onclick="closeModal('exportModal')">×</button></div>
+    <p class="muted" id="expCount" style="margin-bottom:10px"></p>
+    <button type="button" class="expopt" data-w="plan" onclick="setExpWhat('plan')"><b>Plan list only</b><span>The schedule tables as they are on the plans: item numbers, stations, offsets and the plan columns. No statuses, notes, initials or check flags.</span></button>
+    <button type="button" class="expopt" data-w="markups" onclick="setExpWhat('markups')"><b>With inspection markups</b><span>The same list plus status, status date, initials, notes, photo count and items that need a check. Excel also gets a Status history tab with every change.</span></button>
+    <div class="row" style="margin-top:12px">
+      <button class="btn btn-primary" id="expXlsx" onclick="doExport('xlsx')">Excel (.xlsx)</button>
+      <button class="btn btn-secondary" id="expCsv" onclick="doExport('csv')">CSV</button>
+    </div>
+    <p class="muted" style="margin-top:10px">Excel puts each schedule table (pull boxes, poles, conduit runs, …) on its own tab. CSV puts everything in one table.</p>
   </div>
 </div>
 
@@ -522,24 +542,128 @@ async function saveAlignMap() {
   closeModal('alignModal'); showToast('Alignments saved'); reload();
 }
 
-// ── CSV export ───────────────────────────────────────────────────────────
-async function exportCsv() {
-  const list = sorted(baseFiltered());
-  if (!list.length) { showToast('No items to export'); return; }
-  const q = v => { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const head = ['Schedule', 'Kind', 'Item', 'Alignment', 'Station', 'Offset', 'Side', 'Existing', 'Type', 'From', 'To', 'Length (ft)', 'Status', 'Status Date', 'Initials', 'Note', 'Photos', 'Needs Check', 'Sheet', 'PDF Page', 'Plan Fields'];
-  const lines = [head.join(',')].concat(list.map(it => {
-    const lh = lastHist(it), st = it.status || 'not_started';
-    return [it.schedule, kindLabel(it.kind), it.itemNo, it.align, it.sta != null ? fmtSta(it.sta) : '', it.offAbs, it.side, it.existing ? 'Yes' : '', it.type || it.lumType || '',
-      it.from, it.to, it.lengthFt, ST[st].label, lh && st !== 'not_started' ? String(lh.at).slice(0, 10) : '', lh && st !== 'not_started' ? lh.by : '', it.note, it.photos || 0,
-      [...(it.flags || []), it.missing ? 'Not in latest import' : ''].filter(Boolean).join('; '), it.source && it.source.sheet, it.source && it.source.page,
-      Object.entries(it.fields || {}).filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join('; ')].map(q).join(',');
-  }));
+// ── Export (Excel / CSV) ────────────────────────────────────────────────
+// Two kinds of file, both for the items shown (current filters):
+//   'plan'    the schedule tables as printed on the plans (no statuses, notes, initials or "check" flags)
+//   'markups' the same tables plus what the crew entered in the app, and (Excel) a Status history tab
+let expWhat = 'plan';
+const plural = l => l + (/x$/.test(l) ? 'es' : 's');
+// Plan headers that the location columns already cover (station / offset / side / existing mark)
+const LOC_RX = /STA(TION)?\.?$|OFFSET$|OFF\.?$|LT\s*\/?\s*RT$|^SIDE$|^EX\.?$/;
+const tint = (hex, k = 0.78) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + 255 * k).toString(16).padStart(2, '0')).join('');
+
+function openExport() {
+  const n = baseFiltered().length;
+  if (!n) { showToast('No items to export'); return; }
+  $('expCount').textContent = `${n} item${n !== 1 ? 's' : ''} shown${F.sch !== 'all' || F.status !== 'all' || F.q || F.from || F.to || !F.existing || !F.heads ? ' (current filters)' : ''}.`;
+  setExpWhat(expWhat);
+  $('exportModal').classList.remove('hidden');
+}
+function setExpWhat(w) { expWhat = w; document.querySelectorAll('#exportModal .expopt').forEach(b => b.classList.toggle('on', b.dataset.w === w)); }
+
+// One table per schedule + kind, in schedule order then kind order, items in the list's current order.
+// Returns [{ schedule, kind, name, cols: [..], rows: [{ col: value, _it, _first }] }]
+function exportTables(list, markups) {
+  const groups = new Map();
+  for (const it of list) { const k = it.schedule + '|' + it.kind; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
+  const keyOrd = k => { const [s, kd] = k.split('|'), si = S.SCHEDULES.indexOf(s), ki = KIND_ORDER.indexOf(kd); return (si < 0 ? 9 : si) * 100 + (ki < 0 ? 99 : ki); };
+  return [...groups.keys()].sort((a, b) => keyOrd(a) - keyOrd(b)).map(k => {
+    const items = groups.get(k), [schedule, kind] = k.split('|');
+    const any = f => items.some(f);
+    // Plan columns, in the order the plans have them (headers kept as printed)
+    const planCols = [];
+    for (const it of items) {
+      for (const h of Object.keys(it.fields || {})) if (!LOC_RX.test(h) && !planCols.includes(h)) planCols.push(h);
+      for (const s of it.sub || []) for (const h of Object.keys(s)) if (!LOC_RX.test(h) && !planCols.includes(h)) planCols.push(h);
+    }
+    const has = rx => planCols.some(h => rx.test(h));
+    // Values the app read from the plans but has no plan column for (e.g. older imports)
+    const extra = [
+      ['Type', /TYPE/, it => it.type || it.lumType || ''],
+      ['From', /^FROM$/, it => it.from || ''],
+      ['To', /^TO$/, it => it.to || ''],
+      ['Length (ft)', /LENGTH/, it => it.lengthFt ?? ''],
+      ['Comments', /COMMENT|REMARK|NOTE/, it => it.comments || ''],
+    ].filter(([, rx, get]) => !has(rx) && any(it => get(it) !== ''));
+    const cols = ['Item'];
+    if (kind === 'head') cols.push('Pole');
+    if (any(it => it.align)) cols.push('Alignment');
+    if (any(it => it.sta != null)) cols.push('Station');
+    if (any(it => it.offAbs != null)) cols.push('Offset');
+    if (any(it => it.side)) cols.push('LT/RT');
+    if (any(it => it.existing)) cols.push('Existing');
+    cols.push(...extra.map(e => e[0]), ...planCols, 'Plan sheet');
+    if (markups) cols.push('Status', 'Status date', 'Initials', 'Note', 'Photos', 'Needs check');
+    const rows = [];
+    for (const it of items) {
+      const sub = (it.sub || []).filter(s => Object.keys(s).length), split = !markups && sub.length > 1;
+      const subKeys = new Set(sub.flatMap(s => Object.keys(s)));
+      const r = { _it: it, _first: true, Item: it.itemNo, Pole: it.parentNo || '', Alignment: it.align || '', Station: it.sta != null ? fmtSta(it.sta) : '',
+        Offset: it.offAbs ?? '', 'LT/RT': it.side || '', Existing: it.existing ? 'Yes' : '', 'Plan sheet': (it.source && it.source.sheet) || '' };
+      for (const [c, , get] of extra) r[c] = get(it);
+      for (const h of planCols) {
+        if (subKeys.has(h) && sub.length > 1) r[h] = split ? (sub[0][h] || '') : sub.map(s => s[h] || '').join(' / ');
+        else r[h] = (it.fields || {})[h] ?? (sub.length === 1 ? sub[0][h] : '') ?? '';
+      }
+      if (markups) {
+        const lh = lastHist(it), st = it.status || 'not_started', done = lh && st !== 'not_started';
+        Object.assign(r, { Status: ST[st].label, 'Status date': done ? String(lh.at).slice(0, 10) : '', Initials: done ? lh.by || '' : '', Note: it.note || '', Photos: it.photos || 0,
+          'Needs check': [...(it.flags || []), it.missing ? 'Not in latest import' : ''].filter(Boolean).join('; ') });
+      }
+      rows.push(r);
+      // Plan list: one line per conduit / circuit under a run, like the plan sheet
+      if (split) for (const s of sub.slice(1)) { const r2 = { _it: it, _first: false, Item: it.itemNo }; for (const h of subKeys) r2[h] = s[h] || ''; rows.push(r2); }
+    }
+    const label = (KINDS[kind] || { label: kind }).label;
+    return { schedule, kind, name: `${schedule} - ${plural(label)}`, cols, rows };
+  });
+}
+
+function exportFileName(ext) {
   const proj = projects.find(p => p.id === projId) || {};
   const base = (ftProjectTitle(proj) || 'project').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
   const tag = [F.sch !== 'all' ? F.sch : '', F.status !== 'all' ? ST[F.status].label.replace(/\W+/g, '') : ''].filter(Boolean).map(s => '_' + s).join('');
-  const name = `${base}_schedules${tag}_${new Date().toLocaleDateString('en-CA')}.csv`;
-  try { if (await ftSaveTextFile('﻿' + lines.join('\r\n') + '\r\n', name)) showToast(`Exported ${list.length} item${list.length !== 1 ? 's' : ''}`); }
+  return `${base}_schedules${tag}_${expWhat === 'plan' ? 'plan_list' : 'markups'}_${new Date().toLocaleDateString('en-CA')}.${ext}`;
+}
+
+async function doExport(fmt) {
+  const list = sorted(baseFiltered());
+  if (!list.length) { showToast('No items to export'); return; }
+  const markups = expWhat === 'markups', tables = exportTables(list, markups);
+  let data, type, name;
+  if (fmt === 'xlsx') {
+    const sheets = tables.map(t => ({ name: t.name, rows: [t.cols].concat(t.rows.map(r => t.cols.map(c => {
+      const v = r[c] ?? '';
+      if (c === 'Status' && r._first) { const s = ST[r._it.status || 'not_started']; return { v, fill: tint(s.color) }; }
+      if (c === 'Item' && r._first) return { v, bold: true };
+      // Plain numbers (lengths, quantities, watts) as numbers so Excel can add them; item numbers like 0101 stay text
+      if (c !== 'Item' && c !== 'Pole' && typeof v === 'string' && /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v.trim())) return +v;
+      return v;
+    }))) }));
+    if (markups) {
+      const hist = [['Schedule', 'Kind', 'Item', 'Status', 'Date', 'Time', 'Initials']];
+      for (const t of tables) for (const r of t.rows) if (r._first) for (const h of r._it.history || []) {
+        const d = new Date(h.at), s = ST[h.status] || { label: h.status, color: '#64748b' };
+        hist.push([t.schedule, kindLabel(t.kind), r._it.itemNo, { v: s.label, fill: tint(s.color) }, isNaN(d) ? String(h.at) : d.toLocaleDateString('en-CA'), isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), h.by || '']);
+      }
+      sheets.push({ name: 'Status history', rows: hist });
+    }
+    data = FTXlsx.build(sheets); type = FTXlsx.MIME; name = exportFileName('xlsx');
+  } else {
+    // CSV: one table; Schedule and Kind first, then every column any table has
+    const cols = ['Schedule', 'Kind'];
+    for (const t of tables) for (const c of t.cols) if (!cols.includes(c)) cols.push(c);
+    if (markups) { const m = ['Status', 'Status date', 'Initials', 'Note', 'Photos', 'Needs check']; cols.splice(0, cols.length, ...cols.filter(c => !m.includes(c)), ...m, 'History'); }
+    const q = v => { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const lines = [cols.map(q).join(',')];
+    for (const t of tables) for (const r of t.rows) {
+      const row = { ...r, Schedule: t.schedule, Kind: kindLabel(t.kind) };
+      if (markups) row.History = (r._it.history || []).map(h => `${(ST[h.status] || { label: h.status }).label} ${String(h.at).slice(0, 10)}${h.by ? ' ' + h.by : ''}`).join('; ');
+      lines.push(cols.map(c => q(row[c])).join(','));
+    }
+    data = '\ufeff' + lines.join('\r\n') + '\r\n'; type = 'text/csv'; name = exportFileName('csv');
+  }
+  try { if (await ftSaveTextFile(data, name, type)) { closeModal('exportModal'); showToast(`Exported ${list.length} item${list.length !== 1 ? 's' : ''}`); } }
   catch (e) { showToast('Export failed: ' + e.message); }
 }
 

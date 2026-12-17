@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-v87';
+const CACHE_NAME = 'survey-tool-v89';
 const ASSETS = [
   './',
   './index.html',
@@ -46,6 +46,7 @@ const ASSETS = [
   './lib/html2canvas.min.js',
   './lib/plansheets.js',
   './lib/schedules.js',
+  './lib/xlsxwrite.js',
   './schedules.html',
   './lib/pdfjs/pdf.min.js',
   './lib/pdfjs/pdf.worker.min.js'
