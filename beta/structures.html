@@ -14,6 +14,7 @@
   <link rel="apple-touch-icon" href="icon.png">
   <script src="db.js"></script><script src="lib/betaseed.js"></script>
   <script src="lib/structlists.js"></script>
+  <script src="lib/xlsxwrite.js"></script>
   <title>Structure Lists — Field Tools</title>
   <style>
     :root {
@@ -56,6 +57,12 @@
     .tab.on .c{color:rgba(255,255,255,0.8);}
     .list-head{display:flex;align-items:baseline;gap:8px;margin:16px 2px 8px;}
     .list-head.fold{cursor:pointer;user-select:none;background:var(--bg-secondary);border:1px solid var(--border-primary);border-radius:10px;padding:9px 12px;align-items:center;}
+    .exp-wrap{position:relative;}
+    .exp-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:var(--bg-secondary);border:1px solid var(--border-secondary);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,0.18);min-width:240px;overflow:hidden;}
+    .exp-menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:11px 14px;font-family:inherit;color:var(--text-primary);cursor:pointer;border-bottom:1px solid var(--border-primary);}
+    .exp-menu button:last-child{border-bottom:0;}
+    .exp-menu button b{display:block;font-size:0.92em;}
+    .exp-menu button span{display:block;font-size:0.75em;color:var(--text-tertiary);margin-top:2px;}
     .list-head .lh-txt{flex:1;min-width:0;}
     .list-head .lh-txt .n{margin-top:2px;font-weight:600;}
     .list-head .lh-txt .n b{color:var(--accent-blue);}
@@ -121,7 +128,13 @@
   </div>
   <div class="tabs hidden" id="tabs"></div>
   <div class="row hidden" id="listBar" style="justify-content:flex-end">
-    <button class="btn btn-secondary" id="csvBtn" onclick="exportCsv()">Export CSV</button>
+    <div class="exp-wrap">
+      <button class="btn btn-secondary" id="expBtn" onclick="toggleExpMenu(event)">Export ▾</button>
+      <div class="exp-menu hidden" id="expMenu">
+        <button id="xlsxBtn" onclick="exportFile('xlsx')"><b>Excel</b><span>A sheet per list + bid item totals</span></button>
+        <button id="csvBtn" onclick="exportFile('csv')"><b>CSV</b><span id="csvSub">The view on screen</span></button>
+      </div>
+    </div>
     <button class="btn btn-secondary" id="expandBtn" onclick="expandAll()">Expand all</button>
   </div>
   <div id="out"></div>
@@ -294,50 +307,73 @@ function renderItems(q) {
   return { h: n ? h + '</div>' : '', n };
 }
 
-// ── CSV export: what the current tab and search show (hidden lists included) ──
-function csvCell(v) { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
-async function exportCsv() {
-  if (!rec || !(rec.lists || []).length) return;
-  const q = $('q').value.trim().toUpperCase(), lists = tabLists(), lines = [];
-  let n = 0;
-  if (view === 'item') {
-    lines.push(['Bid Item', 'Description', 'Unit', 'Structure List Qty', 'Notes', 'Lists', 'AEB Qty', 'AEB Breakouts', 'Difference'].join(','));
-    const tot = FTStruct.itemTotals(lists).sort((a, b) => a.key.localeCompare(b.key));
-    for (const t of tot) {
-      if (q) {
-        const hit = `${t.no} ${t.key} ${itemDesc(t.key, t)}`.toUpperCase().includes(q)
-          || lists.some(L => L.rows.some(r => r.q[t.key] !== undefined && matches(L, r, q)));
-        if (!hit) continue;
-      }
-      const a = aeb.get(t.key), qty = t.unit === 'LS' && t.qty === 1 ? 'LS' : +t.qty.toFixed(3);
-      lines.push([t.no || t.key, itemDesc(t.key, t), t.unit, qty, t.rows, t.lists.join('; '),
-        a ? +a.qty.toFixed(3) : '', a ? a.breakouts.join('; ') : '', a ? +(t.qty - a.qty).toFixed(3) : ''].map(csvCell).join(','));
-      n++;
-    }
-  } else {
-    lines.push(['List', 'County', 'Sheet', 'Group', 'Note', 'Description', 'Station', 'Bid Item', 'Item Description', 'Quantity', 'Unit'].join(','));
-    for (const L of lists) {
-      const items = new Map(L.items.map(i => [i.key, i]));
-      for (const r of L.rows) {
-        if (!matches(L, r, q)) continue;
-        const base = [L.label, r.county ? titleCase(r.county) : '', r.sheet, r.group ? groupName(r.group) : '', r.note, r.desc, r.sta];
-        const keys = Object.keys(r.q);
-        if (!keys.length) lines.push([...base, '', '', '', ''].map(csvCell).join(','));
-        for (const k of keys) {
-          const it = items.get(k) || {}, v = r.q[k];
-          lines.push([...base, it.no || k, itemDesc(k, it), v === 'LS' ? 'LS' : v, v === 'LS' ? '' : it.unit].map(csvCell).join(','));
-        }
-        n++;
-      }
-    }
+// ── Export: the current tab and search (hidden lists included) ──
+// By list: one row per note and bid item. By bid item: one row per item, with the AEB.
+const LIST_HEAD = ['List', 'County', 'Sheet', 'Group', 'Note', 'Description', 'Station', 'Bid Item', 'Item Description', 'Quantity', 'Unit'];
+const ITEM_HEAD = ['Bid Item', 'Description', 'Unit', 'Structure List Qty', 'Notes', 'Lists', 'AEB Qty', 'AEB Breakouts', 'Difference'];
+function noteRows(L, q) {
+  const items = new Map(L.items.map(i => [i.key, i])), out = [];
+  for (const r of L.rows) {
+    if (!matches(L, r, q)) continue;
+    const base = [L.label, r.county ? titleCase(r.county) : '', r.sheet || '', r.group ? groupName(r.group) : '', r.note || '', r.desc || '', r.sta || ''];
+    const keys = Object.keys(r.q);
+    if (!keys.length) out.push({ first: true, cells: [...base, '', '', '', ''] });
+    keys.forEach((k, i) => {
+      const it = items.get(k) || {}, v = r.q[k];
+      out.push({ first: i === 0, cells: [...base, it.no || k, itemDesc(k, it), v === 'LS' ? 'LS' : +v, v === 'LS' ? '' : it.unit || ''] });
+    });
   }
-  if (!n) { alert('Nothing to export.'); return; }
+  return out;
+}
+function itemRows(lists, q) {
+  const out = [];
+  for (const t of FTStruct.itemTotals(lists).sort((a, b) => a.key.localeCompare(b.key))) {
+    if (q && !`${t.no} ${t.key} ${itemDesc(t.key, t)}`.toUpperCase().includes(q)
+      && !lists.some(L => L.rows.some(r => r.q[t.key] !== undefined && matches(L, r, q)))) continue;
+    const a = aeb.get(t.key), d = a ? +(t.qty - a.qty).toFixed(3) : null;
+    out.push({ diff: d, cells: [t.no || t.key, itemDesc(t.key, t), t.unit || '', t.unit === 'LS' && t.qty === 1 ? 'LS' : +t.qty.toFixed(3), t.rows, t.lists.join('; '),
+      a ? +a.qty.toFixed(3) : '', a ? a.breakouts.join('; ') : '', d === null ? '' : d] });
+  }
+  return out;
+}
+function csvCell(v) { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+function toggleExpMenu(ev) {
+  ev.stopPropagation();
+  $('csvSub').textContent = view === 'item' ? 'By bid item: one row per item' : 'By list: one row per note and bid item';
+  $('expMenu').classList.toggle('hidden');
+}
+document.addEventListener('click', e => { if (!e.target.closest('.exp-wrap')) $('expMenu').classList.add('hidden'); });
+
+async function exportFile(fmt) {
+  $('expMenu').classList.add('hidden');
+  if (!rec || !(rec.lists || []).length) return;
+  const q = $('q').value.trim().toUpperCase(), lists = tabLists();
+  let data, type, n = 0;
+  if (fmt === 'xlsx') {
+    const sheets = [];
+    for (const L of lists) {
+      const rows = noteRows(L, q); if (!rows.length) continue;
+      n += rows.length;
+      // item numbers like 202 0285 stay text; quantities are numbers so Excel can add them
+      sheets.push({ name: shortLabel(L), rows: [LIST_HEAD, ...rows.map(r => r.first ? r.cells.map((c, i) => i === 4 ? { v: c, bold: true } : c) : r.cells)] });
+    }
+    const items = itemRows(lists, q);
+    if (items.length) sheets.push({ name: 'Bid item totals', rows: [ITEM_HEAD, ...items.map(r => r.cells.map((c, i) =>
+      i === 8 && r.diff !== null ? { v: c, fill: Math.abs(r.diff) < 0.001 ? '#dcfce7' : '#fef3c7' } : c))] });
+    if (!n && !items.length) { alert('Nothing to export.'); return; }
+    data = FTXlsx.build(sheets); type = FTXlsx.MIME;
+  } else {
+    const rows = view === 'item' ? itemRows(lists, q) : lists.flatMap(L => noteRows(L, q));
+    if (!rows.length) { alert('Nothing to export.'); return; }
+    data = '\uFEFF' + [view === 'item' ? ITEM_HEAD : LIST_HEAD, ...rows.map(r => r.cells)].map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+    type = 'text/csv';
+  }
   const proj = (await ftGetAllProjects().catch(() => [])).find(p => p.id === projId) || {};
   const safe = s => String(s || '').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
   const tl = tab === 'all' ? '' : '_' + safe(shortLabel(lists[0] || {}));
-  const name = `${safe(ftProjectTitle(proj)) || 'project'}_structures${tl}${view === 'item' ? '_by_item' : ''}_${new Date().toLocaleDateString('en-CA')}.csv`;
-  try { await ftSaveTextFile('\uFEFF' + lines.join('\r\n') + '\r\n', name); }
-  catch (e) { console.error('[csv]', e); alert('Export failed: ' + e.message); }
+  const name = `${safe(ftProjectTitle(proj)) || 'project'}_structures${tl}${fmt === 'csv' && view === 'item' ? '_by_item' : ''}_${new Date().toLocaleDateString('en-CA')}.${fmt}`;
+  try { await ftSaveTextFile(data, name, type); }
+  catch (e) { console.error('[export]', e); alert('Export failed: ' + e.message); }
 }
 
 function toggleCard(hd) {

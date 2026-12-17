@@ -115,7 +115,7 @@ def test_list_tabs_hide_and_csv_export(new_page):
     pg.click('#tabs .tab[data-tab="drainage"]')
     assert pg.locator('.list-head h2').all_inner_texts() == ['Drainage Structure List']
     with pg.expect_download() as dl:
-        pg.click('#csvBtn')
+        pg.click('#expBtn'); pg.click('#csvBtn')
     d = dl.value
     assert '_structures_Drainage_' in d.suggested_filename and d.suggested_filename.endswith('.csv')
     rows = open(d.path(), encoding='utf-8-sig').read().splitlines()
@@ -125,8 +125,20 @@ def test_list_tabs_hide_and_csv_export(new_page):
     pg.click('#viewSeg button[data-v="item"]')
     pg.click('#tabs .tab[data-tab="all"]')
     with pg.expect_download() as dl:
-        pg.click('#csvBtn')
+        pg.click('#expBtn'); pg.click('#csvBtn')
     rows = open(dl.value.path(), encoding='utf-8-sig').read().splitlines()
     assert rows[0].startswith('Bid Item,Description,Unit,Structure List Qty')
     r = next(r for r in rows if r.startswith('603 0170') or '6030170' in r.replace(' ', '')[:8])
     assert ',240,' in r
+
+    # Excel: a sheet per list in the tab, then the bid item totals
+    import zipfile, re
+    with pg.expect_download() as dl:
+        pg.click('#expBtn'); pg.click('#xlsxBtn')
+    assert dl.value.suggested_filename.endswith('.xlsx')
+    z = zipfile.ZipFile(dl.value.path())
+    names = re.findall(r'<sheet name="([^"]+)"', z.read('xl/workbook.xml').decode())
+    assert names[0] == 'Roadway' and 'Drainage' in names and names[-1] == 'Bid item totals'
+    strings = z.read('xl/sharedStrings.xml').decode() if 'xl/sharedStrings.xml' in z.namelist() else ''.join(
+        z.read(n).decode() for n in z.namelist() if n.startswith('xl/worksheets/'))
+    assert '603 0170' in strings and 'Structure List Qty' in strings
