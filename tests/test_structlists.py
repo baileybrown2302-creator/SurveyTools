@@ -130,3 +130,34 @@ def test_list_tabs_hide_and_csv_export(new_page):
     assert rows[0].startswith('Bid Item,Description,Unit,Structure List Qty')
     r = next(r for r in rows if r.startswith('603 0170') or '6030170' in r.replace(' ', '')[:8])
     assert ',240,' in r
+
+
+def test_excel_export_tab_per_list(new_page):
+    import openpyxl
+    pg = new_page(1280, downloads=True)
+    open_beta_with_sample(pg)
+    pg.goto(pg.base + 'beta/structures.html?project=beta_test')
+    pg.wait_for_selector('.note-card')
+    # By list, All tab: one sheet per list, then the bid item totals
+    with pg.expect_download() as dl:
+        pg.click('#xlsxBtn')
+    d = dl.value
+    assert '_structures_' in d.suggested_filename and d.suggested_filename.endswith('.xlsx') and '_by_item' not in d.suggested_filename
+    wb = openpyxl.load_workbook(open(d.path(), 'rb'))
+    names = wb.sheetnames
+    assert 'Roadway' in names and 'Drainage' in names and names[-1] == 'Bid item totals'
+    dr = list(wb['Drainage'].iter_rows(values_only=True))
+    assert dr[0][:7] == ('County', 'Sheet', 'Group', 'Note', 'Description', 'Station', 'Bid Item')
+    assert len(dr) > 1 and all(isinstance(r[8], (int, float)) or r[8] in ('LS', None, '') for r in dr[1:])
+    tot = list(wb['Bid item totals'].iter_rows(values_only=True))
+    assert tot[0][:4] == ('Bid Item', 'Description', 'Unit', 'Structure List Qty')
+    r = next(r for r in tot[1:] if str(r[0]).replace(' ', '') == '6030170')
+    assert r[3] == 240
+    # By bid item, one list's tab: a single sheet
+    pg.click('#viewSeg button[data-v="item"]')
+    pg.click('#tabs .tab[data-tab="drainage"]')
+    with pg.expect_download() as dl:
+        pg.click('#xlsxBtn')
+    assert '_structures_Drainage_by_item_' in dl.value.suggested_filename
+    wb = openpyxl.load_workbook(open(dl.value.path(), 'rb'))
+    assert wb.sheetnames == ['By bid item']
