@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./lib/*.min.js)",
+      "Read(./lib/jsQR.js)",
+      "Read(./lib/piexif.js)",
+      "Read(./lib/pdfjs/**)",
+      "Read(./lib/leaflet/**)",
+      "Read(./ocr/**)",
+      "Read(./beta/lib/*.min.js)",
+      "Read(./beta/lib/jsQR.js)",
+      "Read(./beta/lib/piexif.js)",
+      "Read(./beta/lib/pdfjs/**)",
+      "Read(./beta/lib/leaflet/**)",
+      "Read(./demo/app/**)",
+      "Read(./desktop/app/**)",
+      "Read(./manual/*.pdf)"
+    ]
+  }
+}
