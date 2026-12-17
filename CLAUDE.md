@@ -74,6 +74,9 @@ https://raw.githack.com/baileybrown2302-creator/SurveyTools/<branch>/<page>.html
 - `manual/Field_Tools_Manual.pdf`: the crew's How-To Manual, opened and saved from the home-screen card in every
   build. There is one copy. `sw.js` / `beta/sw.js` keep it in its own `ft-manual` cache, which survives updates. See
   *How-To Manual* below.
+- `manual/Field_Tools_Quick_Start.pdf`: a 13-page Getting Started guide for new crew, built from `manual/pages/quick_start.html`
+  with `python3 tools/manual_pages.py manual/pages/quick_start.html --out manual/Field_Tools_Quick_Start.pdf`. It has its own
+  home-screen card (`QUICK_URL`) and shares the `ft-manual` cache. Update it too when a tool it walks through changes.
 - `demo/index.html` + `demo/demo_sim.js`: demo shell and simulators. **Never edit `demo/app/` by hand.**
 - Office version: `desktop/index.html` (shell: sidebar, Projects dashboard with a setup checklist per project, Send to crew,
   Import from crew) + `desktop/desktop_frame.js` (loaded first in every `desktop/app/` page; hides "‹ Menu", sends the app
