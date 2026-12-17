@@ -81,7 +81,7 @@
     for (const head of heads) {
       const cx = (head.x0 + head.x1) / 2;
       const cands = corner.filter(w => w !== head && !/^(NO\.?|SHEET|OF|TOTAL)$/i.test(w.s) && /^[A-Z]{0,4}-?\d{1,4}[A-Z]?(\.\d+)?$/i.test(w.s)
-        && w.x1 > head.x0 - head.h * 2 && w.y > head.y - head.h * 0.6 && w.y < head.y + head.h * 4);
+        && w.x1 > head.x0 - head.h * 2 && w.y > head.y - head.h * 0.6 && w.y < head.y + head.h * 6);
       cands.sort((a, b) => (Math.abs(a.y - head.y) + Math.abs(a.xc - cx) / 3) - (Math.abs(b.y - head.y) + Math.abs(b.xc - cx) / 3));
       if (cands.length) return cands[0].s.toUpperCase();
     }
@@ -369,7 +369,246 @@
     return [...out.values()];
   }
 
-  const api = { isCandidate, pageItems, lines, readItems, readPage, combine, itemTotals, bidKey, fmtItem, kindOf, KINDS, ORDER };
+  // ── plan sheets: the note legend ──
+  // A plan sheet lists its notes beside the drawing: the circled note number, the station (one or two lines),
+  // then the description ("(5) 'S1' 12+40.50 ADJUST MANHOLE COVER 14.25 RT."). The structure list
+  // names the sheet and the note; the legend often has the offset the list leaves out.
+  const LBL_RX = /^["'\u201c\u201d\u2018\u2019]{1,2}[A-Z0-9]{1,4}["'\u201c\u201d\u2018\u2019]{1,2}$/i;
+  const isStaW = s => /^\d+\+\d{2}/.test(s);
+  // some sheets draw every word twice a hair apart, and some spell words out letter by letter
+  function tidyLines(words) {
+    const seen = new Map(), ws = [];
+    for (const w of words) {
+      const k = w.s, near = seen.get(k) || [];
+      if (near.some(o => Math.abs(o.x0 - w.x0) < w.h * 0.8 && Math.abs(o.y - w.y) < w.h * 0.3)) continue;
+      near.push(w); seen.set(k, near); ws.push(w);
+    }
+    const ls = lines(ws);
+    for (const l of ls) {
+      const out = [];
+      for (const w of l.ws) {
+        const p = out[out.length - 1];
+        if (p && w.x0 - p.x1 < w.h * 0.1 && (p.s.length <= 2 || w.s.length <= 2) && p.sp !== false) {
+          p.s += w.s; p.x1 = w.x1; p.xc = (p.x0 + p.x1) / 2; p.sp = true;
+        } else out.push({ ...w, sp: w.s.length <= 2 ? undefined : false });
+      }
+      l.ws = out; l.text = out.map(w => w.s).join(' ');
+    }
+    return ls;
+  }
+  function readPlanNotes(px) {
+    const ls = tidyLines(px.words), notes = [];
+    const staAt = (l, i) => l.ws[i] && (isStaW(l.ws[i].s) || (LBL_RX.test(l.ws[i].s) && l.ws[i + 1] && isStaW(l.ws[i + 1].s)));
+    // anchors: a note number with a station just right of it (same line, or a two-line station beside it)
+    const anchors = [];
+    ls.forEach((l, li) => l.ws.forEach((w, i) => {
+      const s = w.s.toUpperCase();
+      if (!NOTE_RX.test(s) || s.length > 6 || /^\d{4,}$/.test(s)) return;
+      const prev = l.ws[i - 1];
+      if (prev && w.x0 - prev.x1 < w.h * 2) return;
+      const n = l.ws[i + 1];
+      let L = null;
+      if (n && staAt(l, i + 1) && n.x0 - w.x1 > w.h * 0.3 && n.x0 - w.x1 < w.h * 6) L = n.x0;
+      else {
+        for (let k = li - 2; k <= li + 2; k++) {
+          const o = ls[k]; if (!o || k === li || Math.abs(o.y - l.y) > w.h * 1.3) continue;
+          const j = o.ws.findIndex(x => x.x0 - w.x1 > w.h * 0.3 && x.x0 - w.x1 < w.h * 6);
+          if (j >= 0 && staAt(o, j) && (j === 0 || o.ws[j].x0 - o.ws[j - 1].x1 > w.h * 2)) { L = o.ws[j].x0; break; }
+        }
+      }
+      if (L !== null) anchors.push({ note: s, li, w, L });
+    }));
+    const isAnchorLine = (li, a) => anchors.some(b => b !== a && b.li === li && Math.abs(b.L - a.L) < a.w.h * 3);
+    // the words of a line in this note's column: from the station column on, up to the first wide gap
+    const seg = (l, a, maxStart) => {
+      const h = a.w.h, ws = l.ws.filter(w => w.x0 >= a.L - h * 0.5);
+      if (!ws.length || ws[0].x0 > maxStart) return null;
+      const out = [ws[0]];
+      // a wider gap is fine between the station column and the description
+      for (let i = 1; i < ws.length && ws[i].x0 - ws[i - 1].x1 < h * (isStaW(ws[i - 1].s) ? 10 : 3); i++) out.push(ws[i]);
+      return out;
+    };
+    for (const a of anchors) {
+      const h = a.w.h, take = [];
+      // lines above (the first line of a two-line station), the anchor's line, then the lines below
+      for (let k = a.li - 1, n = 0; k >= 0 && n < 2; k--, n++) {
+        const l = ls[k], nx = take.length ? take[0].l : ls[a.li];
+        if (nx.y - l.y > h * 2 || isAnchorLine(k, a)) break;
+        const s = seg(l, a, a.L + h); if (!s || !staAt({ ws: s }, 0)) break;
+        take.unshift({ l, s });
+      }
+      const s0 = seg(ls[a.li], a, a.L + h);
+      if (s0) take.push({ l: ls[a.li], s: s0 });
+      let last = ls[a.li];
+      // where the description starts: right after the station words
+      let D = Infinity;
+      for (const t of take) {
+        let i = 0; while (i < t.s.length && (LBL_RX.test(t.s[i].s) || isStaW(t.s[i].s) || /^(P\.?O\.?T\.?|P\.?C\.?|P\.?T\.?)$/i.test(t.s[i].s))) i++;
+        if (i > 0 && t.s[i]) D = Math.min(D, t.s[i].x0);
+      }
+      if (D === Infinity) D = a.L + h * 14;
+      for (let k = a.li + 1; k < ls.length; k++) {
+        const l = ls[k];
+        if (l.y - last.y > h * 2 || isAnchorLine(k, a) || l.ws.some(w => Math.abs(w.x0 - a.w.x0) < h && NOTE_RX.test(w.s.toUpperCase()) && anchors.some(b => b.w === w))) break;
+        const s = seg(l, a, D + h); if (!s) { if (l.y - last.y > h * 1.2) break; continue; }
+        take.push({ l, s }); last = l;
+      }
+      const sta = [], desc = [];
+      for (const t of take) {
+        // the station column: label / station words at the start of the line, left of the description
+        let i = 0; while (i < t.s.length && t.s[i].xc < D - h * 0.3 && (LBL_RX.test(t.s[i].s) || isStaW(t.s[i].s) || /^(P\.?O\.?T\.?|P\.?C\.?|P\.?T\.?)$/i.test(t.s[i].s))) i++;
+        const st2 = t.s.slice(0, i).map(w => w.s), de = t.s.slice(i).map(w => w.s);
+        if (st2.length) sta.push(st2.join(' '));
+        if (de.length) desc.push(de.join(' '));
+      }
+      if (!sta.length) continue;
+      notes.push({ note: a.note, sta: clean(sta.join(' to ')).replace(/\s+P\.?O\.?T\.?/gi, ''), desc: clean(desc.join(' ')) });
+    }
+    return notes;
+  }
+  // One plan-set page → { sheet, notes } (notes: [] when the page has no legend)
+  async function readPlanPage(pdfjs, page) {
+    const px = await pageItems(pdfjs, page);
+    return { sheet: sheetNo(px.words, px.w, px.h), notes: readPlanNotes(px) };
+  }
+
+  // ── where a note is ──
+  // Station text → { label, pts: [{ sta, off, side, label }], range }
+  //   'S1' 10+00 TO 'S1' 15+50 RT · "LE" 99+45 to "LE" 106+76 · 'S1' 13+20, 60' LT TO 60' RT · 'S1' 20+10 LT AND RT
+  const QUOTES = t => String(t || '').toUpperCase().replace(/[\u2018\u2019\u2032]/g, "'").replace(/[\u201c\u201d\u2033]/g, '"');
+  function parseSta(text) {
+    const t = QUOTES(text);
+    let label = '';
+    const part = s => {
+      const o = {};
+      s = s.replace(/["']{1,2}\s*([A-Z0-9][A-Z0-9 .-]{0,7}?)\s*["']{1,2}\s*(?=(?:STA\.?\s*)?\d+\+\d)/g, (m0, l) => { if (!o.label) o.label = l.trim(); if (!label) label = l.trim(); return ' '; });
+      const stas = [];
+      s = s.replace(/(\d+)\+(\d{2}(?:\.\d+)?)/g, (m0, a, b) => { stas.push(+a * 100 + +b); return ' '; });
+      const om = s.match(/(\d+(?:\.\d+)?)\s*(?:'|FT\.?|FEET)?\s*(LT|RT|LEFT|RIGHT)\b/) || s.match(/\b(LT|RT|LEFT|RIGHT)\.?\s*(\d+(?:\.\d+)?)\s*(?:'|FT|FEET)/);
+      if (om) { const n = /\d/.test(om[1]) ? +om[1] : +om[2], sd = (/\d/.test(om[1]) ? om[2] : om[1])[0] === 'L' ? 'LT' : 'RT'; o.off = sd === 'LT' ? -n : n; o.side = sd; }
+      else { const lt = /\b(LT|LEFT)\b/.test(s), rt = /\b(RT|RIGHT)\b/.test(s); o.side = lt && rt ? 'LT & RT' : lt ? 'LT' : rt ? 'RT' : ''; }
+      o.stas = stas; return o;
+    };
+    const parts = t.split(/\bTO\b/).map(part);
+    const a = parts[0]; if (!a.stas.length) return null;
+    if (parts.length >= 2) {
+      const b = parts[1];
+      if (b.stas.length || b.off != null) {
+        const pa = { sta: a.stas[0], off: a.off, side: a.side || b.side, label: a.label || label }, pb = { sta: b.stas.length ? b.stas[0] : pa.sta, off: b.off != null ? b.off : a.off, side: b.side || a.side, label: b.label || pa.label };
+        if (pa.off == null && pb.off != null && pb.sta !== pa.sta) pa.off = pb.off;
+        return { label, pts: [pa, pb], range: true };
+      }
+    }
+    return { label, pts: a.stas.map(sta => ({ sta, off: a.off, side: a.side, label })), range: false };
+  }
+  // "STA, OFF LT" pairs in a description: 'S1' 15+40, 32.0' LT (IE = ...) TO 'S1' 15+52, 30.5' RT
+  const PAIR_RX = /(?:["']{1,2}\s*([A-Z0-9]{1,4})\s*["']{1,2}\s*)?(\d+)\+(\d{2}(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*(?:'|FT\.?)?\s*(LT|RT|LEFT|RIGHT)\b/g;
+  function offPairs(text) {
+    const t = QUOTES(text), out = [];
+    for (const m of t.matchAll(PAIR_RX)) out.push({ label: m[1] || '', sta: +m[2] * 100 + +m[3], off: (m[5][0] === 'L' ? -1 : 1) * +m[4], side: m[5][0] === 'L' ? 'LT' : 'RT', at: m.index, end: m.index + m[0].length });
+    // "... TO" right before a pair: it ends the span that starts at the pair before it
+    out.forEach((p, i) => { if (i && /^[^A-Z]*(\([^)]*\)[^A-Z]*)?TO\s*$/.test(t.slice(out[i - 1].end, p.at))) p.to = true; });
+    return out;
+  }
+  // one offset in a description: "ADJUST MANHOLE COVER 14.25 RT.", "EXISTING 3.0' X 2.0' BOX, 22.4' RT."
+  function oneOff(text) {
+    const t = QUOTES(text).replace(PAIR_RX, ' ');
+    const m = t.match(/(?:^|[\s,(])(\d+(?:\.\d+)?)\s*(?:'|FT\.?)?\s*(LT|RT)\b\.?/);
+    if (m) return { off: (m[2] === 'LT' ? -1 : 1) * +m[1], side: m[2] };
+    const s = t.match(/[\s,](LT|RT)\.?\s*(?:AND\s+(LT|RT)\.?)?\s*$/);
+    return s ? { off: null, side: s[2] ? 'LT & RT' : s[1] } : null;
+  }
+  const WIDE_FT = 5000;
+  // Where a note is, from its station, its description and the note on the plan sheet (plan sheet first):
+  // { label, pts: [{ sta, off, side, label }], range, wide, from: 'plan' | 'list' | '' } or null
+  function locate(r) {
+    const plan = r.plan || null;
+    let ps = parseSta(r.sta), from = '';
+    if (!ps && plan) { ps = parseSta(plan.sta); if (ps) from = 'plan'; }
+    if (!ps) return null;
+    ps = { ...ps, pts: ps.pts.map(p => ({ ...p })) };
+    const texts = [plan && plan.desc, r.desc].filter(Boolean);
+    const near = (a, b) => Math.abs(a - b) <= 1.0;
+    // offsets written with their stations
+    for (const [ti, tx] of texts.entries()) {
+      const prs = offPairs(tx); if (!prs.length) continue;
+      const i0 = prs.findIndex(p => near(p.sta, ps.pts[0].sta));
+      if (i0 < 0) continue;
+      const nx = prs[i0 + 1] && prs[i0 + 1].to ? prs[i0 + 1] : null;
+      if (ps.pts[0].off == null) { Object.assign(ps.pts[0], { off: prs[i0].off, side: prs[i0].side }); from = from || (ti === 0 && plan ? 'plan' : 'list'); }
+      if (ps.range) {
+        const p1 = ps.pts[1], hit = nx && near(nx.sta, p1.sta) ? nx : prs.find(p => near(p.sta, p1.sta));
+        if (hit && (p1.off == null || p1.off === ps.pts[0].off)) Object.assign(p1, { off: hit.off, side: hit.side });
+      } else if (nx && ps.pts.length === 1) {
+        // one station on the list, but the note runs FROM it TO another point (a pipe): draw both ends
+        ps.pts.push({ sta: nx.sta, off: nx.off, side: nx.side, label: nx.label || ps.pts[0].label }); ps.range = true;
+      }
+      break;
+    }
+    // one offset for the whole note
+    if (ps.pts.every(p => p.off == null)) {
+      for (const [ti, tx] of texts.entries()) {
+        const o = oneOff(tx); if (!o) continue;
+        if (o.off != null) { ps.pts.forEach(p => { p.off = o.off; p.side = o.side; }); from = from || (ti === 0 && plan ? 'plan' : 'list'); break; }
+        ps.pts.forEach(p => { if (!p.side) p.side = o.side; });
+      }
+    }
+    // a range with one offset runs parallel to the alignment
+    if (ps.range && ps.pts.length === 2) {
+      const [p0, p1] = ps.pts;
+      if (p0.off == null && p1.off != null) { p0.off = p1.off; p0.side = p0.side || p1.side; }
+      if (p1.off == null && p0.off != null) { p1.off = p0.off; p1.side = p1.side || p0.side; }
+    }
+    const [a, b] = ps.pts;
+    ps.wide = !!(ps.range && b && ((a.label && b.label && a.label !== b.label) || Math.abs(b.sta - a.sta) > WIDE_FT));
+    ps.from = ps.pts.some(p => p.off != null) ? from || 'list' : '';
+    return ps;
+  }
+  // "32' LT to 30.5' RT", "14.25' RT", "RT" or ''
+  function offText(loc) {
+    if (!loc) return '';
+    const f = p => p.off != null ? (Math.abs(p.off) % 1 ? Math.abs(p.off).toFixed(2).replace(/0$/, '') : Math.abs(p.off)) + "' " + (p.off < 0 ? 'LT' : 'RT') : p.side || '';
+    const a = f(loc.pts[0]), b = loc.pts[1] && loc.range ? f(loc.pts[1]) : a;
+    return a === b || !b ? a : a + ' to ' + b;
+  }
+  // Short name for a note on the map: SHT6-D1 (sheet numbers repeat note numbers)
+  const tag = r => (r.sheet ? 'SHT' + r.sheet + '-' : '') + (r.note || '\u2013');
+
+  // Plan-sheet legends → the notes of the lists. pages: [{ page, sheet, notes }]. Adds r.plan = { page, note, sta, desc }.
+  // A legend note is matched on the same sheet by its station, then its number and words (the numbers on the plan
+  // sheet don't always match the list's). Returns { rows, found, withOff }.
+  function linkPlanNotes(lists, pages) {
+    const bySheet = new Map();
+    for (const pg of pages || []) if (pg && pg.sheet && pg.notes && pg.notes.length) {
+      const k = String(pg.sheet).toUpperCase(); if (!bySheet.has(k)) bySheet.set(k, []);
+      pg.notes.forEach(n => bySheet.get(k).push({ ...n, page: pg.page }));
+    }
+    const words = s => new Set(QUOTES(s).split(/[^A-Z0-9]+/).filter(w => w.length > 2 && !/^\d+$/.test(w)));
+    let rows = 0, found = 0, withOff = 0;
+    for (const L of lists || []) for (const r of L.rows || []) {
+      rows++;
+      delete r.plan;
+      const cand = r.sheet ? bySheet.get(String(r.sheet).toUpperCase()) : null;
+      if (cand) {
+        const rs = parseSta(r.sta), rw = words(r.desc);
+        let best = null, bs = 0;
+        for (const n of cand) {
+          const ns = parseSta(n.sta), nw = words(n.desc);
+          let sc = 0;
+          // same station (and alignment) is the best sign; two different stations rule a note out
+          if (rs && ns) sc += rs.pts.some(p => ns.pts.some(q => Math.abs(p.sta - q.sta) < 0.05 && (!p.label || !q.label || p.label === q.label))) ? 4 : -3;
+          if (n.note === String(r.note || '').toUpperCase()) sc += 2;
+          if (rw.size && nw.size) { let c = 0; rw.forEach(w => { if (nw.has(w)) c++; }); sc += 4 * c / Math.max(rw.size, nw.size); }
+          if (sc > bs) { bs = sc; best = n; }
+        }
+        if (best && bs >= 3) { r.plan = { page: best.page, note: best.note, sta: best.sta, desc: best.desc.slice(0, 600) }; found++; }
+      }
+      const loc = locate(r); if (loc && loc.pts.some(p => p.off != null)) withOff++;
+    }
+    return { rows, found, withOff };
+  }
+
+  const api = { isCandidate, pageItems, lines, sheetNo, readItems, readPlanNotes, readPlanPage, linkPlanNotes, parseSta, offPairs, locate, offText, tag, WIDE_FT, readPage, combine, itemTotals, bidKey, fmtItem, kindOf, KINDS, ORDER };
   root.FTStruct = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

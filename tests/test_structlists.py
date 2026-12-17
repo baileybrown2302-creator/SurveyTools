@@ -120,10 +120,11 @@ def test_list_tabs_hide_and_csv_export(new_page):
     assert '_structures_Drainage_' in d.suggested_filename and d.suggested_filename.endswith('.csv')
     rows = open(d.path(), encoding='utf-8-sig').read().splitlines()
     # like the plan sheet: item number / description / unit header rows, a row per note, a TOTAL row
-    assert rows[0] == 'County,Sheet,Note,Description,Station,202 0285,603 0170'
-    assert rows[1] == ',,,,,REMOVAL OF CULVERT PIPE,"18-INCH RCP, CLASS III"' and rows[2] == ',,,,Unit,LINFT,LINFT'
+    assert rows[0] == 'County,Sheet,Note,Description,Station,Offset,202 0285,603 0170'   # offset: 60' LT to 60' RT
+    assert rows[1] == ',,,,,,REMOVAL OF CULVERT PIPE,"18-INCH RCP, CLASS III"' and rows[2] == ',,,,,Unit,LINFT,LINFT'
     assert rows[3].startswith('Carson City,3,D1,REMOVE AND REPLACE') and rows[3].endswith(',60,120')
-    assert rows[-1] == ',,,,TOTAL,120,240' and len(rows) == 6
+    assert "60' LT to 60' RT" in rows[3]
+    assert rows[-1] == ',,,,,TOTAL,120,240' and len(rows) == 6
     # by bid item: one row per item, with the AEB quantity
     pg.click('#viewSeg button[data-v="item"]')
     pg.click('#tabs .tab[data-tab="all"]')
@@ -150,12 +151,12 @@ def test_excel_export_tab_per_list(new_page):
     names = wb.sheetnames
     assert 'Roadway' in names and 'Drainage' in names and names[-1] == 'Bid item totals'
     dr = list(wb['Drainage'].iter_rows(values_only=True))
-    assert dr[0] == ('County', 'Sheet', 'Note', 'Description', 'Station', '202 0285', '603 0170')
-    assert dr[1][5:] == ('REMOVAL OF CULVERT PIPE', '18-INCH RCP, CLASS III') and dr[2][4:] == ('Unit', 'LINFT', 'LINFT')
-    assert dr[3][:3] == ('Carson City', '3', 'D1') and dr[3][5:] == (60, 120)      # quantities are numbers, sheet stays text
-    assert dr[-1][4:] == ('TOTAL', 120, 240)
+    assert dr[0] == ('County', 'Sheet', 'Note', 'Description', 'Station', 'Offset', '202 0285', '603 0170')
+    assert dr[1][6:] == ('REMOVAL OF CULVERT PIPE', '18-INCH RCP, CLASS III') and dr[2][5:] == ('Unit', 'LINFT', 'LINFT')
+    assert dr[3][:3] == ('Carson City', '3', 'D1') and dr[3][6:] == (60, 120)      # quantities are numbers, sheet stays text
+    assert dr[-1][5:] == ('TOTAL', 120, 240)
     rd = list(wb['Roadway'].iter_rows(values_only=True))
-    assert rd[0][0] == 'Sheet' and rd[3][4:] == (1200, None)                         # no County column when there is none
+    assert rd[0][:5] == ('Sheet', 'Note', 'Description', 'Station', 'Offset') and rd[3][4:] == ('RT', 1200, None)   # no County column; side only
     assert wb['Drainage'].freeze_panes == 'A4'
     tot = list(wb['Bid item totals'].iter_rows(values_only=True))
     assert tot[0][:4] == ('Bid Item', 'Description', 'Unit', 'Structure List Qty')
@@ -169,3 +170,56 @@ def test_excel_export_tab_per_list(new_page):
     assert '_structures_Drainage_by_item_' in dl.value.suggested_filename
     wb = openpyxl.load_workbook(open(dl.value.path(), 'rb'))
     assert wb.sheetnames == ['By bid item']
+
+
+def test_offsets_from_plan_sheet_notes(new_page):
+    """Plan Set Import finds each note on its plan sheet (sample pages 5-6, made up) by station, then number and
+    words, and takes the offset from there; the Structure Lists page and its export show it."""
+    pg = new_page(downloads=True); import_sample(pg)
+    pg.click('#readBtn'); pg.wait_for_selector('#step3:not(.hidden)', timeout=60000)
+    assert 'found on their plan sheet' in pg.inner_text('#results')
+    pg.click('#saveBtn'); pg.wait_for_selector('#step4:not(.hidden)')
+    rec = pg.evaluate(f"ftGetStructureLists('{P}')")
+    rows = {(L['kind'], r['sheet'], r['note']): r for L in rec['lists'] for r in L['rows']}
+    loc = lambda k: pg.evaluate('r => { const l = FTStruct.locate(r); return l && [l.pts.map(p => [p.sta, p.off]), l.from, FTStruct.offText(l)]; }', rows[k])
+    n1 = rows[('roadway', '4', '1')]
+    assert n1['plan']['note'] == '1' and n1['plan']['sta'] == "'S1' 10+50 to 'S1' 12+10"
+    assert loc(('roadway', '4', '1')) == [[[1050, 18.5], [1210, 18.5]], 'plan', "18.5' RT"]
+    # the plan sheet numbers it 3; found by its station
+    n2 = rows[('roadway', '4', '2')]
+    assert n2['plan']['note'] == '3' and loc(('roadway', '4', '2'))[2] == "24' LT"
+    # station, offset pairs: a drop inlet, and riprap from one offset to another (one station: drawn as a line)
+    assert loc(('drainage', '6', 'D2')) == [[[1610, 22.5]], 'plan', "22.5' RT"]
+    assert loc(('drainage', '6', 'D3')) == [[[1640, 30], [1640, 45]], 'plan', "30' RT to 45' RT"]
+    # the list's own station offsets stay
+    assert loc(('drainage', '6', 'D1'))[2] == "64' LT to 64' RT"
+    # notes with no plan sheet in the PDF have no plan note
+    assert 'plan' not in rows[('roadway', '5', '3')]
+    pg.goto(pg.base + f'beta/structures.html?project={P}')
+    pg.wait_for_selector('.note-card')
+    card = pg.locator('.note-card', has_text='Sheet 4 · Note 2')
+    assert "24' LT" in card.locator('.note-sta').inner_text()
+    card.locator('.note-header').click()
+    assert 'Plan sheet 4, note 3' in card.locator('.note-body').inner_text()
+    pg.fill('#q', 'SHT6-D3')
+    assert pg.locator('.note-card').count() == 1
+
+
+def test_locate_and_project_wide(new_page):
+    pg = new_page(); open_beta_with_sample(pg)
+    pg.goto(pg.base + 'beta/structures.html')
+    pg.wait_for_function("typeof FTStruct !== 'undefined'")
+    loc = lambda r: pg.evaluate('r => FTStruct.locate(r)', r)
+    # stations on two alignments, or more than a mile apart: a project-wide note
+    assert loc({'sta': "'S1' 10+00 to 'X' 90+00", 'desc': 'IF SOFT SUBGRADE IS FOUND'})['wide']
+    assert loc({'sta': "'S1' 10+00 to 'S1' 70+00", 'desc': ''})['wide']
+    assert not loc({'sta': '"LE" 99+45 to "LE" 106+76', 'desc': ''})['wide']
+    # one station on the list, the description runs FROM one point TO another (with a note in brackets between)
+    l = loc({'sta': '"S1" 21+10', 'desc': 'REMOVE EXISTING 18" X 50\' CMP FROM "S1" 21+10, 24.5\' LT (IE = 1.0) TO "S1" 21+40, 26.0\' RT.'})
+    assert l['range'] and [(p['sta'], p['off']) for p in l['pts']] == [(2110, -24.5), (2140, 26.0)]
+    # a single offset in the description; side only; nothing
+    assert loc({'sta': "'S1' 12+40.50", 'desc': 'ADJUST MANHOLE COVER 14.25 RT.'})['pts'][0]['off'] == 14.25
+    p = loc({'sta': "'S1' 18+20", 'desc': 'RECONSTRUCT DRIVEWAY, RT.'})['pts'][0]
+    assert p.get('off') is None and p['side'] == 'RT'
+    assert pg.evaluate("FTStruct.tag({ sheet: '6', note: 'D1' })") == 'SHT6-D1'
+    assert pg.evaluate("FTStruct.tag({ sheet: '', note: 'LT03' })") == 'LT03'

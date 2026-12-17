@@ -12,6 +12,9 @@ sideways, item number, unit), then NOTE NO., DESCRIPTION and STATION TO STATION.
           LIGHTING / ITS group headings)
   The drainage and lighting titles take two lines, as on real sheets.
   page 4  a general notes sheet that only mentions the structure list (must not be read as one)
+  page 5  plan sheet 4: a note legend (circled number, station, description with the offset) that numbers
+          the notes differently from the list, a two-line station, callout circles and a dimension in the drawing
+  page 6  plan sheet 6: drainage notes with "STA, OFF" pairs (a drop inlet, riprap from one offset to another)
 
 Every value is invented: contract 3999 "US-50 DEMO OVERLAY", alignment "S1".
 Needs reportlab.   python3 tools/make_structlist_sample.py
@@ -88,6 +91,33 @@ def table(c, title, items, note_head, rows, rotated_numbers):
         y -= ROW_H * max(1, len(r.get('desc', [])), len(r.get('sta', [])))
 
 
+def legend(c, x, y, note, sta, desc):
+    """One note of a plan sheet's legend: circled number, station (one or two lines), description lines."""
+    yc = y - (len(sta) - 1) * 6
+    c.circle(x, yc + 2.5, 7)
+    c.setFont('Helvetica', 7); c.drawCentredString(x, yc, note)
+    c.setFont('Helvetica', 8)
+    for j, t in enumerate(sta):
+        c.drawString(x + 16, y - j * 12, t)
+    for j, t in enumerate(desc):
+        c.drawString(x + 110, y - j * 12, t)
+
+
+def plan_sheet(c, sheet, notes, callouts):
+    title_block(c, sheet, 'PLAN AND PROFILE')
+    c.setFont('Helvetica', 10); c.drawString(60, H - 50, '- LEGEND -')
+    c.setFont('Helvetica', 8); c.drawString(60, H - 66, 'NOTE: DEPICTED UTILITY LOCATIONS ARE APPROXIMATE ONLY.')
+    # a made-up road and the note callouts in the drawing
+    c.line(80, 420, W - 80, 440); c.line(80, 380, W - 80, 400)
+    c.setFont('Helvetica', 7); c.drawString(500, 450, '+33.23'); c.drawString(500, 442, "25.86' RT.")
+    for (x, y, n) in callouts:
+        c.circle(x, y + 2.5, 7); c.drawCentredString(x, y, n)
+    y = 300
+    for (note, sta, desc) in notes:
+        legend(c, 300, y, note, sta, desc)
+        y -= 14 * max(len(sta), len(desc)) + 8
+
+
 def main():
     c = canvas.Canvas(OUT, pagesize=(W, H))
 
@@ -155,6 +185,22 @@ def main():
     for i, t in enumerate(['1. SEE STRUCTURE LIST FOR QUANTITIES AND LOCATIONS.', '2. SEE DRAINAGE STRUCTURE LIST FOR PIPE LENGTHS.',
                            '3. QUANTITIES ARE IN LINFT, EACH AND LS AS SHOWN.']):
         c.drawString(80, H - 120 - i * 20, t)
+    c.showPage()
+
+    # 5 ── plan sheet 4: its legend numbers the curb and gutter note 3 (the list says 2) ──
+    plan_sheet(c, '4', [
+        ('1', ["'S1' 10+50", "'S1' 12+10"], ["INSTALL 3-INCH CONDUIT AND PULL BOXES 18.50' RT."]),
+        ('3', ["'S1' 14+00"], ["CONSTRUCT CURB AND GUTTER (TYPE 1) 24.00' LT."]),
+        ('9', ["'S1' 15+75"], ['PERPETUATE SURVEY MONUMENT']),
+    ], [(400, 430, '1'), (640, 395, '3'), (760, 436, '9')])
+    c.showPage()
+
+    # 6 ── plan sheet 6: drainage notes with station, offset pairs ──
+    plan_sheet(c, '6', [
+        ('D1', ["'S1' 15+40", "'S1' 15+40"], ['INSTALL 18-INCH RCP WITH FLARED END SECTIONS.']),
+        ('D2', ["'S1' 16+10"], ["CONSTRUCT DROP INLET, 'S1' 16+10, 22.5' RT (GRATE = 4380.10)."]),
+        ('D3', ["'S1' 16+40"], ["PLACE RIPRAP AT OUTLET FROM 'S1' 16+40, 30.0' RT", "TO 'S1' 16+40, 45.0' RT."]),
+    ], [(500, 425, 'D1'), (560, 400, 'D2')])
     c.showPage()
     c.save()
     print('wrote', OUT)
