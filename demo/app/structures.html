@@ -81,6 +81,7 @@
     .note-info{flex:1;min-width:0;}
     .note-title{font-size:0.88em;font-weight:700;line-height:1.3;}
     .note-sta{font-size:0.73em;color:var(--text-muted);margin-top:2px;}
+    .note-off{color:var(--text-secondary);font-weight:600;}
     .note-count{font-size:0.7em;color:var(--text-muted);font-weight:600;white-space:nowrap;}
     .chev{color:var(--text-muted);font-size:0.85em;transition:transform .2s;flex-shrink:0;}
     .note-card.open .chev{transform:rotate(180deg);}
@@ -194,7 +195,7 @@ async function load() {
 // One search string per note: note, sheet, description, station, item numbers and descriptions
 function hay(L, r) {
   const its = Object.keys(r.q).map(k => { const it = L.items.find(i => i.key === k) || {}; return `${it.no || ''} ${k} ${it.desc || ''} ${(aeb.get(k) || {}).desc || ''}`; });
-  return `sheet ${r.sheet} note ${r.note} ${r.sheet}${r.note} ${r.desc} ${r.sta} ${r.county} ${its.join(' ')}`.toUpperCase();
+  return `sheet ${r.sheet} note ${r.note} ${r.sheet}${r.note} ${FTStruct.tag(r)} ${r.desc} ${r.sta} ${r.county} ${its.join(' ')}`.toUpperCase();
 }
 function matches(L, r, q) { if (!q) return true; const h = hay(L, r); return q.split(/\s+/).every(w => h.includes(w)); }
 const itemDesc = (k, it) => (it && it.desc) || (aeb.get(k) || {}).desc || '';
@@ -230,14 +231,24 @@ function noteCard(L, r) {
   return `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
     <div class="note-header" onclick="toggleCard(this)">
       <span class="note-badge badge-${escHtml(L.kind)}">${escHtml(badge)}</span>
-      <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? groupName(r.group) : '(no description)'))}</div>${r.sta ? `<div class="note-sta">Sta. ${escHtml(r.sta)}</div>` : ''}</div>
+      <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? groupName(r.group) : '(no description)'))}</div>${staLine(r)}</div>
       <span class="note-count">${plural(keys.length, 'item')}</span><span class="chev">▾</span>
     </div>
     <div class="note-body">${keys.map(k => { const it = items.get(k) || {}; const v = r.q[k];
       return `<div class="item-row"><span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('') || '<div class="item-row muted">No quantities on this note.</div>'}
       ${r.county ? `<div class="item-row muted">${escHtml(titleCase(r.county))} County</div>` : ''}
+      ${r.plan ? `<div class="item-row muted plan-note">Plan sheet ${escHtml(r.sheet)}, note ${escHtml(r.plan.note)}: ${escHtml(r.plan.sta)} ${escHtml(r.plan.desc)}</div>` : ''}
+      ${wideNote(r) ? '<div class="item-row muted">Project-wide note: hidden on the map unless turned on in the map filter.</div>' : ''}
     </div></div>`;
 }
+// Station and offset under a note's title. The offset is from the note on its plan sheet, else from the note itself.
+function staLine(r) {
+  const sta = r.sta || (r.plan ? r.plan.sta : ''), loc = FTStruct.locate(r), off = FTStruct.offText(loc);
+  if (!sta) return '';
+  return `<div class="note-sta">Sta. ${escHtml(sta)}${off ? ` \u00b7 <span class="note-off">${escHtml(off)}</span>` : ''}${loc && loc.from === 'plan' ? ' (plan sheet)' : ''}</div>`;
+}
+const wideNote = r => { const l = FTStruct.locate(r); return !!(l && l.wide); };
+const offOf = r => FTStruct.offText(FTStruct.locate(r));
 
 function renderLists(q) {
   let h = '', n = 0;
@@ -328,8 +339,8 @@ function noteTable(lists, q, withList) {
   // Item columns in the plan sheet's order (then any item the list doesn't name)
   for (const L of lists) for (const it of L.items) if (items.has(it.key) && !items.get(it.key)) items.set(it.key, it);
   const cols = [...items].map(([k, it]) => it || { key: k }).sort((a, b) => (a.no ? 0 : 1) - (b.no ? 0 : 1));
-  const showCounty = notes.some(({ r }) => r.county), showGroup = notes.some(({ r }) => r.group);
-  const lead = [...(withList ? ['List'] : []), ...(showCounty ? ['County'] : []), 'Sheet', ...(showGroup ? ['Group'] : []), 'Note', 'Description', 'Station'];
+  const showCounty = notes.some(({ r }) => r.county), showGroup = notes.some(({ r }) => r.group), showOff = notes.some(({ r }) => offOf(r));
+  const lead = [...(withList ? ['List'] : []), ...(showCounty ? ['County'] : []), 'Sheet', ...(showGroup ? ['Group'] : []), 'Note', 'Description', 'Station', ...(showOff ? ['Offset'] : [])];
   const blank = lead.map(() => '');
   const head = [
     [...lead, ...cols.map(it => it.no || it.key)],
@@ -339,7 +350,7 @@ function noteTable(lists, q, withList) {
   const tot = cols.map(() => 0), ls = cols.map(() => false), rows = [];
   for (const { L, r } of notes) {
     rows.push([...(withList ? [L.label] : []), ...(showCounty ? [r.county ? titleCase(r.county) : ''] : []), r.sheet,
-      ...(showGroup ? [r.group ? groupName(r.group) : ''] : []), r.note, r.desc, r.sta,
+      ...(showGroup ? [r.group ? groupName(r.group) : ''] : []), r.note, r.desc, r.sta || (r.plan ? r.plan.sta : ''), ...(showOff ? [offOf(r)] : []),
       ...cols.map((it, i) => { const v = r.q[it.key]; if (v === undefined) return ''; tot[i] += num(v); if (v === 'LS') ls[i] = true; return v; })]);
   }
   const total = [...blank.slice(1), 'TOTAL', ...tot.map((t, i) => ls[i] && cols[i].unit === 'LS' && t === 1 ? 'LS' : +t.toFixed(3))];
