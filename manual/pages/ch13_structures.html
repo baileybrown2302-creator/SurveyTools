@@ -6,8 +6,8 @@
 <div class="page" style="padding-top:0.62in">
 <h2 style="margin-top:0">Structure lists</h2>
 <div class="row"><div class="txt">
-<p>Plan Set Import also reads the plan set's <b>structure lists</b>: the Roadway Structure List, the Drainage Structure List and the Lighting, and ITS Structure List. For every note it keeps the <b>plan sheet</b> (“SHEET 6”), the <b>note number</b> (1, D1, LT03 …), the <b>description</b>, the <b>stations</b> and each <b>bid item</b> with its quantity and unit. County headings (“LYON COUNTY”) and group headings (“LIGHTING”, “ITS”) are kept too.</p>
-<p>The results screen shows each list as a table, with two checks:</p>
+<p>Plan Set Import also reads the plan set's <b>structure lists</b>: the Roadway Structure List, the Drainage Structure List and the Lighting, and ITS Structure List. For every note it keeps the <b>plan sheet</b>, the <b>note number</b> (1, D1, LT03 …), the <b>description</b>, the <b>stations</b> and each <b>bid item</b> with its quantity and unit. County and group headings (“LIGHTING”, “ITS”) are kept too. It also reads each note's <b>offset</b> from the plan sheet it names.</p>
+<p>The results show each list as a table, with two checks:</p>
 <ul>
 <li><b>TOTAL rows:</b> each TOTAL on the sheets (county totals and the grand total) is compared with the notes read. Totals rounded on the sheet and lump sum (LS) items are allowed for. A mismatch is listed: compare that item with the sheet.</li>
 <li><b>AEB:</b> if the project has an AEB (Bid Items), any bid item on the lists that isn't in it is named.</li>
@@ -19,9 +19,9 @@
 <ol>
 <li>Home → <span class="b">Structure Lists</span> (next to Bid Items). Pick the project.</li>
 <li>Tabs at the top pick one list, or <span class="b">All</span>. In All, tap a list's heading to hide it (or show it again). It is remembered per project.</li>
-<li><span class="b">By list</span> groups the notes by county and sheet. Each note is a card: <b>Sheet 6 · Note D1</b>, the description and the stations. Tap it to see its bid items and quantities; <span class="b">Expand all</span> opens every card.</li>
+<li><span class="b">By list</span> groups the notes by county and sheet. Each note is a card: <b>Sheet 6 · Note D1</b>, the description, the stations and the offset. Tap it to see its bid items and quantities; <span class="b">Expand all</span> opens every card.</li>
 <li><span class="b">By bid item</span> adds each item up over the notes and shows where it comes from, and the AEB quantity if there is one.</li>
-<li>Search by note, sheet, item number, description or station (for example <code>D1</code>, <code>609 0220</code> or <code>126+94</code>).</li>
+<li>Search by note, sheet, item, description or station (<code>SHT6-D1</code>, <code>609 0220</code>).</li>
 <li><span class="b">Export Excel</span> saves the tab and search on screen: a tab per list like the plan sheet (a row per note, a column per bid item, a TOTAL row) plus <b>Bid item totals</b> with the AEB difference. <span class="b">Export CSV</span> saves one table.</li>
 </ol>
 </div><div class="fig"><img src="img/structures_list.jpg">A note and its bid items</div></div>

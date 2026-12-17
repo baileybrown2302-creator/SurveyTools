@@ -199,7 +199,8 @@ const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
 function show(step) { ['step1', 'step2', 'step3', 'step4'].forEach(s => $(s).classList.toggle('hidden', s !== step)); window.scrollTo(0, 0); }
 
 let projects = [], projId = '', pdfDoc = null, pdfName = '', cancelled = false, busy = false;
-let lcFound = [], schFound = [], slFound = [], slCache = {}, res = null;   // res: what was read, see readAll()
+let lcFound = [], schFound = [], slFound = [], slCache = {}, planNotes = [], res = null;   // res: what was read, see readAll()
+// planNotes: the note legend of each plan sheet [{ page, sheet, notes }], for the structure lists' offsets
 
 // \u2500\u2500 Project \u2500\u2500
 async function init() {
@@ -256,7 +257,7 @@ async function pdfPicked(inp) {
   } catch (e) { showToast('Could not open the PDF: ' + e.message); return; }
   show('step2');
   $('fileLine').textContent = `${projTitle()} \u00b7 ${pdfName} \u00b7 ${plural(pdfDoc.numPages, 'page')}`;
-  lcFound = []; schFound = []; slFound = []; slCache = {}; showFound();
+  lcFound = []; schFound = []; slFound = []; slCache = {}; planNotes = []; showFound();
   $('ocrSearchBtn').classList.add('hidden');
   cancelled = false; setBusy(true);
   try {
@@ -287,9 +288,12 @@ async function scanText(pdf) {
     if (c.control || c.alignment) lc.push({ page: p, control: c.control, alignment: c.alignment });
     const s = FTSched.sheetOfPage(tx, p); if (s) sch.push(s);
     if (FTStruct.isCandidate(tx.items)) {
-      try { const t = await FTStruct.readPage(pdfjs, page, p); if (t) { slCache[p] = t; sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length }); } }
+      try { const t = await FTStruct.readPage(pdfjs, page, p); if (t) { slCache[p] = t; sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length }); continue; } }
       catch (e) { console.warn('structure list page ' + p, e); }
     }
+    // the note legend of a plan sheet (station and offset of each note, for the structure lists)
+    try { const pn = await FTStruct.readPlanPage(pdfjs, page); if (pn.sheet && pn.notes.length) planNotes.push({ page: p, ...pn }); }
+    catch (e) { console.warn('plan notes page ' + p, e); }
   }
   return { lc, sch, sl, scanned: textPages < pdf.numPages * 0.3 };
 }
@@ -372,6 +376,7 @@ async function readAll() {
           if (t) { slCache[p] = t; got.push(t); } else r.slMissed.push(p);
         }
         r.sl = FTStruct.combine(got);
+        r.slPlan = FTStruct.linkPlanNotes(r.sl, planNotes);
       } catch (e) { r.errors.push('Structure lists: ' + e.message); console.error(e); }
     }
     if (cancelled) { st('Stopped.'); setBusy(false); return; }
@@ -515,12 +520,16 @@ function structCard(r) {
       const keys = [...new Set(lists.flatMap(L => L.items.map(i => i.key)))].filter(k => /^\d{7}$/.test(k)), miss = keys.filter(k => !r.have.bidKeys.has(k));
       b += miss.length ? chk('warn', '\u26a0', `${plural(miss.length, 'bid item')} not in this project\u2019s AEB: ${escHtml(miss.map(FTStruct.fmtItem).join(', '))}`) : chk('ok', '\u2713', `All ${plural(keys.length, 'bid item')} are in this project\u2019s AEB.`);
     }
+    const pl = r.slPlan;
+    if (pl && pl.rows) b += chk(pl.found ? 'ok' : 'warn', pl.found ? '\u2713' : '\u2013', pl.found
+      ? `${pl.found} of ${plural(pl.rows, 'note')} found on ${pl.found === 1 ? 'its' : 'their'} plan sheet. ${pl.withOff} ${pl.withOff === 1 ? 'has an offset' : 'have offsets'} (from the plan sheet or the note).`
+      : 'No note legends found on the plan sheets, so offsets come only from the notes themselves.');
     if (r.have.slRec) b += chk('', '\u2139', 'This project already has structure lists: the lists read here replace those of the same kind.');
     for (const L of lists) {
       const items = new Map(L.items.map(i => [i.key, i]));
       b += `<div class="label" style="margin-top:12px">${escHtml(L.label)} \u00b7 ${plural(L.rows.length, 'note')} \u00b7 ${plural(L.items.length, 'bid item')} \u00b7 page${L.pages.length > 1 ? 's' : ''} ${escHtml(pageRangesText(L.pages.map(p => p.page)))}</div>`;
-      b += `<div class="tbl-wrap" style="max-height:34vh"><table class="pv"><thead><tr><th>Sheet</th><th>Note</th><th>Description</th><th>Station</th><th>Bid items</th></tr></thead><tbody>`
-        + L.rows.map(x => `<tr><td>${escHtml(x.sheet)}</td><td><b>${escHtml(x.note)}</b></td><td class="wrap">${escHtml(x.desc || x.group)}</td><td class="wrap">${escHtml(x.sta)}</td><td class="wrap">${Object.entries(x.q).map(([k, v]) => { const it = items.get(k) || {}; return `${escHtml(it.no || '?')} <b>${fmtQ(v)}</b> ${escHtml(v === 'LS' ? '' : it.unit || '')}`; }).join('<br>')}</td></tr>`).join('')
+      b += `<div class="tbl-wrap" style="max-height:34vh"><table class="pv"><thead><tr><th>Sheet</th><th>Note</th><th>Description</th><th>Station</th><th>Offset</th><th>Bid items</th></tr></thead><tbody>`
+        + L.rows.map(x => `<tr><td>${escHtml(x.sheet)}</td><td><b>${escHtml(x.note)}</b></td><td class="wrap">${escHtml(x.desc || x.group)}</td><td class="wrap">${escHtml(x.sta || (x.plan ? x.plan.sta : ''))}</td><td class="wrap">${escHtml(FTStruct.offText(FTStruct.locate(x)))}${x.plan ? `<div style="color:var(--text-muted);font-size:.85em">Sheet ${escHtml(x.sheet)} note ${escHtml(x.plan.note)}</div>` : ''}</td><td class="wrap">${Object.entries(x.q).map(([k, v]) => { const it = items.get(k) || {}; return `${escHtml(it.no || '?')} <b>${fmtQ(v)}</b> ${escHtml(v === 'LS' ? '' : it.unit || '')}`; }).join('<br>')}</td></tr>`).join('')
         + '</tbody></table></div>';
     }
   }

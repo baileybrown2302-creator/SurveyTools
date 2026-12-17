@@ -365,33 +365,9 @@ const FTMap = (() => {
     }).catch(() => {}).finally(() => { strBusy = null; maps.forEach(s => { s.strKey = ''; drawStruct(s); }); });
     return strBusy;
   }
-  // Station text of a note → { label, pts: [{sta, off, side}], range }
-  //   'S1' 10+00 TO 'S1' 15+50 RT · "LE" 99+45 to "LE" 106+76 · 'S1' 13+20, 60' LT TO 60' RT · 'S1' 20+10 LT AND RT
-  function strParse(text) {
-    const t = String(text || '').toUpperCase().replace(/[\u2018\u2019\u2032]/g, "'").replace(/[\u201c\u201d\u2033]/g, '"');
-    let label = '';
-    const part = s => {
-      const o = {};
-      s = s.replace(/["']\s*([A-Z0-9][A-Z0-9 .-]{0,7}?)\s*["']\s*(?=(?:STA\.?\s*)?\d+\+\d)/g, (m0, l) => { if (!label) label = l.trim(); return ' '; });
-      const stas = [];
-      s = s.replace(/(\d+)\+(\d{2}(?:\.\d+)?)/g, (m0, a, b) => { stas.push(+a * 100 + +b); return ' '; });
-      const om = s.match(/(\d+(?:\.\d+)?)\s*(?:'|FT\.?|FEET)?\s*(LT|RT|LEFT|RIGHT)\b/) || s.match(/\b(LT|RT|LEFT|RIGHT)\.?\s*(\d+(?:\.\d+)?)\s*(?:'|FT|FEET)/);
-      if (om) { const n = /\d/.test(om[1]) ? +om[1] : +om[2], sd = (/\d/.test(om[1]) ? om[2] : om[1])[0] === 'L' ? 'LT' : 'RT'; o.off = sd === 'LT' ? -n : n; o.side = sd; }
-      else { const lt = /\b(LT|LEFT)\b/.test(s), rt = /\b(RT|RIGHT)\b/.test(s); o.side = lt && rt ? 'LT & RT' : lt ? 'LT' : rt ? 'RT' : ''; }
-      o.stas = stas; return o;
-    };
-    const parts = t.split(/\bTO\b/).map(part);
-    const a = parts[0]; if (!a.stas.length) return null;
-    if (parts.length >= 2) {
-      const b = parts[1];
-      if (b.stas.length || b.off != null) {
-        const pa = { sta: a.stas[0], off: a.off, side: a.side || b.side }, pb = { sta: b.stas.length ? b.stas[0] : pa.sta, off: b.off != null ? b.off : a.off, side: b.side || a.side };
-        if (pa.off == null && pb.off != null && pb.sta !== pa.sta) pa.off = pb.off;
-        return { label, pts: [pa, pb], range: true };
-      }
-    }
-    return { label, pts: a.stas.map(sta => ({ sta, off: a.off, side: a.side })), range: false };
-  }
+  // Station text of a note → { label, pts: [{sta, off, side}], range } (FTStruct.parseSta, lib/structlists.js)
+  const strParse = t => window.FTStruct ? FTStruct.parseSta(t) : null;
+  const strTag = r => window.FTStruct ? FTStruct.tag(r) : (r.sheet ? 'SHT' + r.sheet + '-' : '') + (r.note || '\u2013');
   // Alignment for a label: the Schedules alignment map, else an alignment named like it, else the only alignment
   function strAlign(label) {
     const vis = aligns.filter(a => a.visible !== false);
@@ -404,8 +380,9 @@ const FTMap = (() => {
     return vis.length === 1 ? vis[0] : null;
   }
   // Grid points of a note: { al, k, pts: [{N, E, sta, off, side, internal}], line: [[lat, lon] …] } or null
+  // where: the note's station, with the offset from its plan sheet note or its description (FTStruct.locate)
   function strWhere(r) {
-    const ps = strParse(r.sta); if (!ps) return null;
+    const ps = window.FTStruct ? FTStruct.locate(r) : null; if (!ps) return null;
     const al = strAlign(ps.label); if (!al) return null;
     const k = PS().units === 'm' ? 1200 / 3937 : 1, out = [];
     for (const p of ps.pts) {
@@ -424,7 +401,7 @@ const FTMap = (() => {
         if (q) line.push(ll(q.y, q.x));
       }
     }
-    return { al, k, pts: out, line, range: !!line };
+    return { al, k, pts: out, line, range: !!line, wide: !!ps.wide, from: ps.from };
   }
   // Every note of the project's lists with its place (cached until the lists, alignments or alignment map change)
   let strPl = { key: null, placed: [], notPlaced: 0 };
@@ -440,10 +417,11 @@ const FTMap = (() => {
     const items = new Map(L0.items.map(i => [i.key, i])), keys = Object.keys(r.q || {}), u = PS().units;
     const away = pos ? Math.min(...w.pts.map(p => Math.hypot(pos.N - p.N, pos.E - p.E))) : null;
     const rows = [
-      `<b style="font-size:1.05em">Note ${esc(r.note || '–')}</b>${r.sheet ? ' · Sheet ' + esc(r.sheet) : ''} <span style="color:${STR_COL[L0.kind] || STR_COL.other};font-weight:700">${esc(L0.label)}</span>`,
+      `<b style="font-size:1.05em">${esc(strTag(r))}</b>${r.sheet ? ' · Sheet ' + esc(r.sheet) + ', note ' + esc(r.note || '–') : ''} <span style="color:${STR_COL[L0.kind] || STR_COL.other};font-weight:700">${esc(L0.label)}</span>`,
       r.desc ? `<b>${esc(r.desc)}</b>` : '',
-      `Sta. ${esc(r.sta)}`,
-      `<span style="color:#666">On map: ${w.pts.map(p => fmtStaEq(w.al, p.internal) + (p.off ? ' · ' + fmtOff(p.off * w.k, unitsOf(w.al)) : p.side ? ' · ' + esc(p.side) : '')).join(w.range ? ' to ' : ', ')} (${esc(w.al.name)})</span>`,
+      `Sta. ${esc(r.sta || (r.plan && r.plan.sta) || '')}`,
+      w.wide ? '<span style="color:#666">Project-wide note (hidden on the map unless turned on in the filter)</span>' : '',
+      `<span style="color:#666">On map: ${w.pts.map(p => fmtStaEq(w.al, p.internal) + (p.off ? ' · ' + fmtOff(p.off * w.k, unitsOf(w.al)) : p.side ? ' · ' + esc(p.side) : '')).join(w.range ? ' to ' : ', ')} (${esc(w.al.name)})${w.from === 'plan' ? ' · offset from plan sheet ' + esc(r.sheet) : ''}</span>`,
       keys.length ? `<div class="ftmap-stritems">${keys.map(k2 => { const it = items.get(k2) || {}, v = r.q[k2];
         return `<div><b>${esc(it.no || k2)}</b> ${esc(it.desc || '')} <span style="white-space:nowrap">— ${fmtQ(v)}${v === 'LS' ? '' : ' ' + esc(it.unit || '')}</span></div>`; }).join('')}</div>` : '',
       r.county ? `<span style="color:#666">${esc(r.county)} County</span>` : '',
@@ -455,7 +433,10 @@ const FTMap = (() => {
   }
   const diaSvg = col => `<svg viewBox="0 0 20 20" width="20" height="20"><path d="M10 1.5 L18.5 10 L10 18.5 L1.5 10 Z" fill="${col}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
   // a note shows when its list is on and at least one of its bid items is (notes with no quantities: the "no bid item" entry)
-  const strNoteOn = (lk, r) => { const ks = Object.keys(r.q || {}); return isOn('str/' + enc(lk)) && (ks.length ? ks.some(k2 => isOn('str/' + enc(lk) + '/' + k2)) : isOn('str/' + enc(lk) + '/-')); };
+  // project-wide notes ("if soft subgrade is found …", 'S1' 10+00 to 'X' 90+00) are off unless turned on
+  const WIDE = 'str/~wide';
+  const strNoteOn = (lk, r, w) => (!w || !w.wide || isOn(WIDE)) && strNoteOn1(lk, r);
+  const strNoteOn1 = (lk, r) => { const ks = Object.keys(r.q || {}); return isOn('str/' + enc(lk)) && (ks.length ? ks.some(k2 => isOn('str/' + enc(lk) + '/' + k2)) : isOn('str/' + enc(lk) + '/-')); };
   function drawStruct(st) {
     strLoad(false);
     const placed = strPlaced().placed;
@@ -465,17 +446,17 @@ const FTMap = (() => {
     if (key === st.strKey) return; st.strKey = key;
     st.strGroup.clearLayers();
     for (const { L0, r, w } of placed) {
-      const lk = strKey(L0); if (!strNoteOn(lk, r)) continue;
-      const col = STR_COL[L0.kind] || STR_COL.other, svg = diaSvg(col), nm = 'Note ' + (r.note || '–') + (r.sheet ? ' · Sh ' + r.sheet : '');
+      const lk = strKey(L0); if (!strNoteOn(lk, r, w)) continue;
+      const col = STR_COL[L0.kind] || STR_COL.other, svg = diaSvg(col), nm = strTag(r);
       const info = { title: nm, sub: L0.label.replace(/ Structure List$/, '') + (r.desc ? ' · ' + r.desc : ''), icon: svg, popup: () => strPopup(L0, r, w),
         onOpen: pe => pe.querySelectorAll('.ftmap-strnav').forEach(b => b.onclick = () => {
           const p = w.pts[+b.dataset.i] || w.pts[0]; st.m.closePopup();
-          window.ftNavigateToStation(w.al.id, p.sta * w.k, (p.off || 0) * w.k, (r.sheet ? 'Sh ' + r.sheet + ' ' : '') + 'note ' + (r.note || ''));
+          window.ftNavigateToStation(w.al.id, p.sta * w.k, (p.off || 0) * w.k, strTag(r));
         }) };
       if (w.line && w.line.length > 1) reg(st, L.polyline(w.line, { color: col, weight: 5, opacity: 0.7, lineCap: 'round' }), info).addTo(st.strGroup);
       for (const p of (w.range ? w.pts.slice(0, 1) : w.pts))
         reg(st, L.marker(ll(p.N, p.E), { zIndexOffset: 300, icon: L.divIcon({ className: 'ftmap-cp ftmap-str', iconSize: [20, 20], iconAnchor: [10, 10], html: svg }) })
-          .bindTooltip(esc(r.note || ''), { permanent: true, direction: 'right', offset: [8, 0], className: 'ftmap-cplbl' }), info).addTo(st.strGroup);
+          .bindTooltip(esc(strTag(r)), { permanent: true, direction: 'right', offset: [8, 0], className: 'ftmap-cplbl' }), info).addTo(st.strGroup);
     }
   }
 
@@ -545,8 +526,9 @@ const FTMap = (() => {
     }
     return G.mapHide;
   }
-  const hidKey = () => hidList().join(',');
+  const hidKey = () => hidList().join(',') + (G.mapWide ? '|wide' : '');
   function isOn(id) {
+    if (id === 'str/~wide') return G.mapWide === true && isOn('str');
     const h = hidList(); if (!h.length) return true;
     const segs = id.split('/');
     for (let i = 1; i <= segs.length; i++) if (h.includes(segs.slice(0, i).join('/'))) return false;
@@ -568,9 +550,11 @@ const FTMap = (() => {
       kids: [...sch].map(([sk, m2]) => ({ id: 'sch/' + enc(sk), label: sk, n: [...m2.values()].reduce((a, b) => a + b, 0),
         kids: [...m2].map(([kd, n]) => ({ id: 'sch/' + enc(sk) + '/' + enc(kd), label: SCH_KIND[kd] || kd, n })) })) });
     const lists = [], SP = strPlaced(), notPlaced = SP.notPlaced;
+    let nWide = 0;
     for (const L0 of strCache.lists) {
       const lk = strKey(L0), its = new Map(); let n = 0;
-      for (const { r } of SP.placed.filter(x => x.L0 === L0)) {
+      for (const { r, w } of SP.placed.filter(x => x.L0 === L0)) {
+        if (w.wide) { nWide++; continue; }
         n++;
         const ks = Object.keys(r.q || {}); (ks.length ? ks : ['-']).forEach(k2 => its.set(k2, (its.get(k2) || 0) + 1));
       }
@@ -580,6 +564,7 @@ const FTMap = (() => {
         kids: [...its].sort((a, b) => a[0].localeCompare(b[0])).map(([k2, c]) => { const it = items.get(k2) || {};
           return { id: 'str/' + enc(lk) + '/' + k2, label: k2 === '-' ? 'No bid item' : (it.no || k2) + (it.desc ? ' ' + it.desc : ''), n: c }; }) });
     }
+    if (nWide) lists.push({ id: WIDE, label: 'Project-wide notes', icon: diaSvg('#9ca3af'), n: nWide });
     if (lists.length) tree.push({ id: 'str', label: 'Structure lists', icon: diaSvg(STR_COL.roadway), n: lists.reduce((s2, x) => s2 + x.n, 0), kids: lists, note: notPlaced ? `${notPlaced} note${notPlaced === 1 ? '' : 's'} with no station or alignment are not on the map` : '' });
     return tree;
   }
@@ -593,6 +578,8 @@ const FTMap = (() => {
   function setNode(tree, id, on) {
     const h = hidList(), all = []; (function walk(ns) { ns.forEach(n => { all.push(n); if (n.kids) walk(n.kids); }); })(tree);
     const nd = all.find(n => n.id === id); if (!nd) return;
+    if (id === WIDE) { G.mapWide = on; if (!on) return; }
+    else if (on && WIDE.startsWith(id + '/')) G.mapWide = true;   // turning on all structure lists shows these too
     const under = x => x === id || x.startsWith(id + '/');
     if (!on) { G.mapHide = h.filter(x => !under(x)).concat([id]); return; }
     // turning on: show it and everything under it; if something above it was off, show only this branch there
@@ -635,7 +622,7 @@ const FTMap = (() => {
     pn.querySelector('.ftf-x').onclick = () => pn.remove();
     pn.querySelectorAll('[data-tw]').forEach(b => b.onclick = () => { const id = b.dataset.tw; open.has(id) ? open.delete(id) : open.add(id); renderFilter(st, pn); });
     pn.querySelectorAll('input[data-id]').forEach(c => c.onchange = () => { setNode(tree, c.dataset.id, c.dataset.some ? true : c.checked); apply(); });
-    pn.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { G.mapHide = b.dataset.all === '1' ? [] : tree.map(n => n.id); apply(); });
+    pn.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { G.mapHide = b.dataset.all === '1' ? [] : tree.map(n => n.id); G.mapWide = b.dataset.all === '1'; apply(); });
   }
 
   let lastRun = 0, pending = null;
