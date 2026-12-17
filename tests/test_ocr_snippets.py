@@ -1,5 +1,5 @@
 """Sheet snippets (lib/ocrsnip.js): rows an import isn't sure about show a picture of that part of the source page.
-Beta-first: beta/planset.html, beta/schedules.html, beta/controlpoints.html, beta/bidestimate.html.
+Pages: planset.html, schedules.html, controlpoints.html, bidestimate.html (tested in beta, which mirrors main).
 The PDFs in tests/data are MADE UP."""
 from conftest import open_beta_with_sample
 from test_planset import open_planset, pick_and_read, P as PLAN_P

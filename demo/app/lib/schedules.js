@@ -364,6 +364,9 @@
       const filled = Object.values(row.cells).filter(v => clean(v)).length;
       if (!/[0-9A-Za-z]/.test(idRaw)) { if (filled < 3) continue; idRaw = ''; }
       const it = { kind, schedule: ctx.schedule, sheet: ctx.sheet, page: ctx.page, flags: [], fields: {}, sub: [] };
+      // where the row is on the page, for the preview's sheet snippet (not saved)
+      const colX = ix => ix.filter(i => i != null && i >= 0 && tab.cols[i]).map(i => ({ x0: tab.cols[i].x0, x1: tab.cols[i].x1 }));
+      it.src = { page: ctx.page, x0: tab.box.x0, x1: tab.box.x1, y0: row.y0, y1: row.y1, cols: { number: colX(R.id), station: colX(R.station), offset: colX([R.offset]), side: colX([R.side]), from: colX([R.from, R.to]) } };
       if (kind === 'loop') {
         const ch = cell(row, R.channel), sheet = cell(row, R.id[0]);
         it.itemNo = (sheet + '-' + ch).toUpperCase().replace(/\s+/g, '');
@@ -420,7 +423,7 @@
           const ty = real(s[R.hType]) ? clean(s[R.hType]) : '';
           if (!ty && !real(s[R.hMount])) continue;
           n++;
-          items.push({ kind: 'head', schedule: ctx.schedule, sheet: ctx.sheet, page: ctx.page, n, pole: it, type: ty, flags: ty ? [] : ['head type unreadable'],
+          items.push({ kind: 'head', schedule: ctx.schedule, sheet: ctx.sheet, page: ctx.page, n, pole: it, src: it.src, type: ty, flags: ty ? [] : ['head type unreadable'],
             fields: { QUAD: clean(s[R.hQuad]), MOUNT: clean(s[R.hMount]), TYPE: ty }, sub: [] });
         }
       }
@@ -902,9 +905,25 @@
     return pool.find(i => hit(i) && i.schedule === schedule) || pool.find(hit) || null;
   }
 
+  // The row's place on the page with its doubtful cells (from the item's flags), for FTSnip; null when unknown
+  function snipOf(it) {
+    const s = it && it.src; if (!s) return null;
+    const c = s.cols || {}, marks = [];
+    for (const f of it.flags || []) {
+      // "OCR not sure: number, station" names several cells; the other flags name one
+      if (/number/i.test(f)) marks.push(...(c.number || []));
+      if (/station/i.test(f)) marks.push(...(c.station || []));
+      if (/offset/i.test(f)) marks.push(...(c.offset || []));
+      if (/LT\/RT/.test(f)) marks.push(...(c.side || []));
+      if (/From \/ To/.test(f)) marks.push(...(c.from || []));
+    }
+    const seen = new Set();
+    return { page: s.page, x0: s.x0, x1: s.x1, y0: s.y0, y1: s.y1, marks: marks.filter(m => { const k = Math.round(m.x0) + ':' + Math.round(m.x1); if (seen.has(k)) return false; seen.add(k); return true; }) };
+  }
+
   const api = { KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
     parseSta, parseOff, parseSide, itemNoOf, searchKey, fmtSta, idOf, endpointRef, findEndpoint, scheduleOfSheet, sheetNoOf, titlesFromWords, titlesFromOcr,
-    pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt };
+    pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf };
   root.FTSched = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
