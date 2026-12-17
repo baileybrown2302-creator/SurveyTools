@@ -18,7 +18,8 @@ os.chdir(ROOT)
 TAG = '<script src="lib/betaseed.js"></script>'
 BETA_DIFFERS = {'index.html', 'project_manager.html', 'sw.js', 'manifest.json', 'README.md'}
 # Beta-first work that is not in main yet. Remove a page from this set when it is promoted (copy beta over main).
-BETA_FIRST = {'soilcompaction.html', 'thinlift.html'}   # Testing tools: start from last test, gauge counts, next location
+BETA_FIRST = {'soilcompaction.html', 'thinlift.html',   # Testing tools: start from last test, gauge counts, next location
+              'lib/stationmap.js', 'lib/stationing.css'}   # Map: pick list for overlapping markers, filter, structure-list notes
 BETA_DIFFERS = BETA_DIFFERS | BETA_FIRST
 BETA_ONLY = {'lib/betaseed.js', 'lib/sample_alignment.xml'}
 problems = []
