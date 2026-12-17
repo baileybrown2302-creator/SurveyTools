@@ -823,11 +823,8 @@
         if (opts.cancel && opts.cancel()) break;
         if (p % ps.OCR_RECYCLE === 0) worker = await ps.freshWorker(worker, '11');
         opts.onStatus && opts.onStatus(`Searching scanned pages… ${p} of ${pdf.numPages}${found.length ? ` · found ${found.map(f => f.page).join(', ')}` : ''}`);
-        const page = await pdf.getPage(p), vp = page.getViewport({ scale: 1 }), sc = 1.6;
-        const c = await ps.OcrPage.render(page, sc), k = c.scale;
-        const crop = document.createElement('canvas'), x0 = Math.round(vp.width * 0.78 * k), y0 = Math.round(vp.height * 0.8 * k);
-        crop.width = c.width - x0; crop.height = c.height - y0; crop.getContext('2d').drawImage(c, x0, y0, crop.width, crop.height, 0, 0, crop.width, crop.height);
-        c.width = c.height = 0; ps.freePage(page);
+        const page = await pdf.getPage(p), crop = await ps.titleBlock(page, 1.6, 0.78, 0.8);
+        ps.freePage(page);
         const { data } = await worker.recognize(crop);
         const t = (data.words || []).map(w => w.text).join(' ').toUpperCase().replace(/[^A-Z]/g, '');
         if (/SCHEDULE|SCHEDUL|CHEDULE/.test(t) && !/PANELSCHEDULE/.test(t)) found.push({ page: p, sheet: '', schedule: /ITS/.test(t) ? 'ITS' : /SIGNAL/.test(t) ? 'Signal' : /LIGHT|LUMIN/.test(t) ? 'Lighting' : '', tables: [] });

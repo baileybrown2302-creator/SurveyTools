@@ -139,3 +139,21 @@ def test_ocr_search_continues_after_a_reload(new_page):
     pg.set_input_files('#pdfInput', SCAN_PDF)
     pg.wait_for_function("/earlier OCR search/.test(document.getElementById('scanStatus').textContent)", timeout=60000)
     assert pg.input_value('#schPages') == '1, 3'
+
+
+def test_page_that_crashed_twice_is_skipped_and_last_stop_shown(new_page):
+    import os
+    from test_planset import open_planset
+    key = f"sample_schedules_scanned.pdf|{os.path.getsize(SCAN_PDF)}|3"
+    pg = new_page(); open_planset(pg)
+    # died twice while on page 2; the status line at that moment was left behind
+    pg.evaluate(f"""ftSetSetting('ftPlanSetOcr', {{ key: '{key}', next: 2, cur: {{ page: 2, tries: 2 }}, lc: [], sch: [{{ page: 1, sheet: '', schedule: 'Signal', tables: [] }}], at: Date.now() }})""")
+    pg.evaluate(f"""localStorage.setItem('ft_planset_crumb', JSON.stringify({{ key: '{key}', t: 'Searching scanned pages\\u2026 2 of 3', at: Date.now() }}))""")
+    pg.set_input_files('#pdfInput', SCAN_PDF)
+    pg.wait_for_function("/stopped at page 2/.test(document.getElementById('scanStatus').textContent)", timeout=60000)
+    assert 'ran out of memory twice' in pg.inner_text('#scanStatus')
+    assert 'Searching scanned pages' in pg.inner_text('#lastStop') and pg.is_visible('#lastStop')
+    pg.click('#ocrSearchBtn')
+    pg.wait_for_function("/Skipped page 2/.test(document.getElementById('scanStatus').textContent)", timeout=120000)
+    assert pg.input_value('#schPages') == '1, 3'
+    assert pg.evaluate("localStorage.getItem('ft_planset_crumb')") is None     # cleared when it finished
