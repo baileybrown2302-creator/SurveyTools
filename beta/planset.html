@@ -516,7 +516,7 @@ function structCard(r) {
       const items = new Map(L.items.map(i => [i.key, i]));
       b += `<div class="label" style="margin-top:12px">${escHtml(L.label)} \u00b7 ${plural(L.rows.length, 'note')} \u00b7 ${plural(L.items.length, 'bid item')} \u00b7 page${L.pages.length > 1 ? 's' : ''} ${escHtml(pageRangesText(L.pages.map(p => p.page)))}</div>`;
       b += `<div class="tbl-wrap" style="max-height:34vh"><table class="pv"><thead><tr><th>Sheet</th><th>Note</th><th>Description</th><th>Station</th><th>Bid items</th></tr></thead><tbody>`
-        + L.rows.map(x => `<tr><td>${escHtml(x.sheet)}</td><td><b>${escHtml(x.note)}</b></td><td class="wrap">${escHtml(x.desc)}</td><td class="wrap">${escHtml(x.sta)}</td><td class="wrap">${Object.entries(x.q).map(([k, v]) => { const it = items.get(k) || {}; return `${escHtml(it.no || '?')} <b>${fmtQ(v)}</b> ${escHtml(v === 'LS' ? '' : it.unit || '')}`; }).join('<br>')}</td></tr>`).join('')
+        + L.rows.map(x => `<tr><td>${escHtml(x.sheet)}</td><td><b>${escHtml(x.note)}</b></td><td class="wrap">${escHtml(x.desc || x.group)}</td><td class="wrap">${escHtml(x.sta)}</td><td class="wrap">${Object.entries(x.q).map(([k, v]) => { const it = items.get(k) || {}; return `${escHtml(it.no || '?')} <b>${fmtQ(v)}</b> ${escHtml(v === 'LS' ? '' : it.unit || '')}`; }).join('<br>')}</td></tr>`).join('')
         + '</tbody></table></div>';
     }
   }

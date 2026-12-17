@@ -75,13 +75,17 @@
 
   // The sheet number in the title block (bottom right): the word after / under "SHEET NO."
   function sheetNo(words, W, H) {
-    const corner = words.filter(w => w.x0 > W * 0.6 && w.y > H * 0.6);
-    const head = corner.filter(w => /^SHEET$/i.test(w.s)).sort((a, b) => b.y - a.y)[0];
-    if (!head) return '';
-    const cands = corner.filter(w => w !== head && !/^(NO\.?|SHEET|OF|TOTAL)$/i.test(w.s) && /^[A-Z]{0,4}-?\d{1,4}[A-Z]?(\.\d+)?$/i.test(w.s)
-      && w.x0 > head.x0 - 4 && w.y > head.y - head.h * 0.6 && w.y < head.y + head.h * 4);
-    cands.sort((a, b) => (Math.abs(a.y - head.y) + Math.abs(a.x0 - head.x1) / 4) - (Math.abs(b.y - head.y) + Math.abs(b.x0 - head.x1) / 4));
-    return cands.length ? cands[0].s.toUpperCase() : '';
+    const corner = words.filter(w => w.x0 > W * 0.6 && (w.y > H * 0.85 || w.y < H * 0.15));
+    // "SHEET" followed by "NO." (beside or under it), not a "SHEET 4" line of the table
+    const heads = corner.filter(w => /^SHEET$/i.test(w.s) && corner.some(n => /^NO\.?$/i.test(n.s) && Math.abs(n.y - w.y) < w.h * 2.2 && n.x0 > w.x0 - w.h * 3 && n.x0 < w.x1 + w.h * 3));
+    for (const head of heads) {
+      const cx = (head.x0 + head.x1) / 2;
+      const cands = corner.filter(w => w !== head && !/^(NO\.?|SHEET|OF|TOTAL)$/i.test(w.s) && /^[A-Z]{0,4}-?\d{1,4}[A-Z]?(\.\d+)?$/i.test(w.s)
+        && w.x1 > head.x0 - head.h * 2 && w.y > head.y - head.h * 0.6 && w.y < head.y + head.h * 4);
+      cands.sort((a, b) => (Math.abs(a.y - head.y) + Math.abs(a.xc - cx) / 3) - (Math.abs(b.y - head.y) + Math.abs(b.xc - cx) / 3));
+      if (cands.length) return cands[0].s.toUpperCase();
+    }
+    return '';
   }
 
   function kindOf(title) {
@@ -103,7 +107,14 @@
     const ti = tl.ws.findIndex((w, i) => /^STRUCTURE$/i.test(w.s) && /^LIST/i.test((tl.ws[i + 1] || {}).s || ''));
     // words of the title: those right before STRUCTURE LIST with no big gap
     let a = ti; while (a > 0 && tl.ws[a].x0 - tl.ws[a - 1].x1 < tl.h * 1.2 && !/^\d/.test(tl.ws[a - 1].s)) a--;
-    const title = clean(tl.ws.slice(a, ti + 2).map(w => w.s).join(' ')).toUpperCase().replace(/[^A-Z ,&]/g, '').trim();
+    const tws = tl.ws.slice(a, ti + 2), tx0 = tws[0].x0, tx1 = tws[tws.length - 1].x1;
+    let above = '', ty = tl.y;
+    for (const l of ls.filter(l => l.y < tl.y && l.y > tl.y - tl.h * 3.2).sort((p, q) => q.y - p.y)) {
+      const ws = l.ws.filter(w => w.x1 > tx0 - tl.h && w.x0 < tx1 + tl.h && w.h > tl.h * 0.7);
+      if (!ws.length || ty - l.y > tl.h * 1.8 || !/^[A-Z ,&/]+$/i.test(ws.map(w => w.s).join(' '))) break;
+      above = ws.map(w => w.s).join(' ') + ' ' + above; ty = l.y;
+    }
+    const title = clean(above + ' ' + tws.map(w => w.s).join(' ')).toUpperCase().replace(/[^A-Z ,&]/g, '').trim();
 
     // units row: a line made mostly of unit words, at least three
     let ur = null;
@@ -169,13 +180,14 @@
     // right edge: the last header word on the units row, plus a little (keeps the title block out)
     const lastHead = ur.l.ws[ur.l.ws.length - 1];
     const right = Math.max(lastHead.x1, hSta ? hSta.x1 : 0) + Math.max(120, W * 0.08);
-    const staLeft = hSta ? (hDesc ? (hDesc.x1 + hSta.x0) / 2 : hSta.x0 - 40) : Infinity;
+    let staLeft = hSta ? (hDesc ? (hDesc.x1 + hSta.x0) / 2 : hSta.x0 - 40) : Infinity;
     const sheetLabel = sheetNo(words, W, H);
 
     // ── rows ──
-    const rows = [], totals = [];
-    let sheet = '', county = '', last = null, noteX = hNote ? hNote.x0 : null;
+    // pass 1: split each body line into quantities, note and text
     const body = ls.filter(l => l.y > uy + 2).map(l => ({ ...l, ws: l.ws.filter(w => w.x0 >= qLeft - 4 && w.x1 <= right) })).filter(l => l.ws.length);
+    const prep = [];
+    let noteX = hNote ? hNote.x0 : null;
     for (const l of body) {
       const q = {}, rest = [];
       for (const w of l.ws) {
@@ -183,43 +195,75 @@
         if (w.xc < qRight && w.x1 < qRight) continue;          // stray marks in the quantity columns
         rest.push(w);
       }
-      const text = clean(rest.map(w => w.s).join(' '));
-      const T = text.toUpperCase(), nq = Object.keys(q).length;
-      if (!nq && !text) continue;
-      if (/USE\s+TOTAL/.test(T) || /^\*/.test(T)) continue;
-      if (/\bTOTALS?\b/.test(T)) {
-        totals.push({ label: text, county: (T.match(/^(.*?)\s*COUNTY\b/) || [])[1] || '', q: mapQ(q, cols) });
-        last = null; continue;
-      }
-      if (!nq) {
-        const sm = T.match(/^SHEETS?\s+(?:NO\.?\s*)?([A-Z]{0,4}-?\d{1,4}[A-Z]?)\b/);
-        if (sm && rest.length <= 4) { sheet = sm[1]; last = null; continue; }
-        const cm = T.match(/^([A-Z .'-]+?)\s+COUNTY$/);
-        if (cm) { county = cm[1].trim(); last = null; continue; }
-      }
-      // note: first word right of the quantity columns, short, set apart from the description
-      let note = '', di = 0;
+      let note = '';
       const w0 = rest[0];
       if (w0 && NOTE_RX.test(w0.s.toUpperCase()) && w0.xc < staLeft) {
         const gap = rest[1] ? rest[1].x0 - w0.x1 : Infinity;
         const atNote = noteX === null ? true : Math.abs(w0.x0 - noteX) < Math.max(30, pitch * 1.2);
-        if (gap > w0.h * 1.2 && atNote) { note = w0.s.toUpperCase(); di = 1; if (noteX === null && hDesc) noteX = w0.x0; }
+        if (gap > w0.h * 1.2 && atNote) { note = w0.s.toUpperCase(); if (noteX === null && hDesc) noteX = w0.x0; }
+      }
+      prep.push({ l, q, rest, note, text: (note ? rest.slice(1) : rest) });
+    }
+    // where the description starts (left-aligned after the note) and where the station column starts:
+    // station text is left-aligned in its own column, so its first words line up; stations written inside
+    // the description don't
+    const isStaStart = (ws, i) => STA_RX.test(ws[i].s) || (/^["'\u201c\u2018]?[A-Z0-9]{1,4}["'\u201d\u2019]$/i.test(ws[i].s) && ws[i + 1] && STA_RX.test(ws[i + 1].s));
+    const descLeft = median(prep.filter(x => x.note && x.text.length && !isStaStart(x.text, 0)).map(x => x.text[0].x0)) || (hDesc ? hDesc.x0 - 100 : qRight);
+    const bins = new Map();
+    for (const x of prep) for (let i = 0; i < x.text.length; i++) {
+      const w = x.text[i];
+      if (w.x0 < descLeft + w.h * 3 || !isStaStart(x.text, i)) continue;
+      if (i > 0 && isStaStart(x.text, i - 1)) continue;
+      const k = Math.round(w.x0 / 3); bins.set(k, (bins.get(k) || 0) + 1);
+    }
+    let staCol = Infinity, best = 0;
+    for (const [k, n] of bins) if (n > best || (n === best && k * 3 > staCol)) { best = n; staCol = k * 3; }
+    if (best >= 2) staLeft = staCol - 3;
+
+    // pass 2: rows
+    const rows = [], totals = [];
+    let sheet = '', county = '', group = '', last = null, seq = 0, seen = false;
+    for (const [xi, x] of prep.entries()) {
+      const { q, rest, note } = x;
+      let text = clean(x.text.map(w => w.s).join(' '));
+      const T = clean(rest.map(w => w.s).join(' ')).toUpperCase(), nq = Object.keys(q).length;
+      seq++;
+      if (!nq && !T) continue;
+      if (/USE\s+TOTAL/.test(T) || /^\*/.test(T)) continue;
+      const tm = T.match(/(?:\b[A-Z]+\s+COUNTY\s+(?:AND\s+[A-Z]+\s+COUNTY\s+)?)?\bTOTALS?\b.*$/);
+      if (tm && nq) {
+        totals.push({ label: rest.map(w => w.s).join(' ').slice(T.indexOf(tm[0])).trim(), county: (tm[0].match(/^([A-Z]+)\s+COUNTY\b/) || [])[1] || '', q: mapQ(q, cols), seq });
+        last = null; continue;
+      }
+      // a "... COUNTY TOTAL" label with no quantities: the rest of the line is ordinary text
+      let ws = x.text;
+      if (tm) { const cut = T.indexOf(tm[0]); let n = 0; ws = ws.filter(w => { const at = n; n += w.s.length + 1; return at < cut; }); text = clean(ws.map(w => w.s).join(' ')); if (!text) continue; }
+      if (!nq && !note) {
+        const sm = T.match(/^SHEETS?\s+(?:NO\.?\s*)?([A-Z]{0,4}-?\d{1,4}[A-Z]?)\b/);
+        if (sm && rest.length <= 4) { sheet = sm[1]; group = ''; last = null; seen = true; continue; }
+        const cm = T.match(/^([A-Z .'-]+?)\s+COUNTY$/);
+        if (cm) { county = cm[1].trim(); group = ''; sheet = ''; last = null; seen = true; continue; }
+        // a short centred heading in the description column ("LIGHTING", "ITS"): groups the notes below it
+        if (ws.length <= 3 && !/\d/.test(text) && !/[.,;:)]$/.test(text) && ws[0].x0 > descLeft + ws[0].h * 3 && ws[0].xc < staLeft && prep[xi + 1] && (prep[xi + 1].note || /^SHEET|COUNTY$/i.test(clean(prep[xi + 1].rest.map(w => w.s).join(' '))))) {
+          group = text; last = null; seen = true; continue;
+        }
       }
       const dws = [], sws = [];
       let inSta = false;
-      for (let i = di; i < rest.length; i++) {
-        const w = rest[i];
-        if (!inSta && w.xc >= staLeft) inSta = true;
-        else if (!inSta && staLeft === Infinity && (STA_RX.test(w.s) || (rest[i + 1] && STA_RX.test(rest[i + 1].s) && /^\W*[A-Z0-9]{1,4}\W*$/i.test(w.s)))) inSta = true;
+      for (let i = 0; i < ws.length; i++) {
+        const w = ws[i];
+        if (!inSta && w.x0 >= staLeft - 1) inSta = true;
+        else if (!inSta && staLeft === Infinity && isStaStart(ws, i)) inSta = true;
         (inSta ? sws : dws).push(w.s);
       }
       const desc = clean(dws.join(' ')), sta = clean(sws.join(' '));
       if (note || (desc && nq)) {
-        last = { sheet, county, note, desc, sta, q: mapQ(q, cols), page: p, listSheet: sheetLabel };
+        last = { sheet, county, group, note, desc, sta, q: mapQ(q, cols), page: p, listSheet: sheetLabel, seq, ...(seen ? {} : { cont: true }) };
         rows.push(last);
       } else if (last) {
         if (desc) last.desc = clean(last.desc + ' ' + desc);
-        if (sta) last.sta = clean(last.sta + ' ' + sta);
+        // a second station line: "LE" 99+45 / "LE" 106+76 reads as "LE" 99+45 to "LE" 106+76
+        if (sta) last.sta = clean(last.sta + (last.sta && STA_RX.test(last.sta) && !/\bTO$/i.test(last.sta) && isStaStart(sws.map(s => ({ s })), 0) ? ' to ' : ' ') + sta);
         const mq = mapQ(q, cols);
         for (const k in mq) last.q[k] = last.q[k] ? addQ(last.q[k], mq[k]) : mq[k];
       }
@@ -237,7 +281,11 @@
   function addQ(a, b) { return { s: a.s === 'LS' ? 'LS' : String(+(a.v + b.v).toFixed(4)), v: a.v + b.v }; }
   function keyQ(q, cols, p) {
     const o = {};
-    for (const i in q) { const c = cols[i]; o[c.no ? bidKey(c.no) : `p${p}c${i}`] = q[i].s === 'LS' ? 'LS' : q[i].v; }
+    for (const i in q) {
+      const c = cols[i], k = c.no ? bidKey(c.no) : `p${p}c${i}`, v = q[i].s === 'LS' ? 'LS' : q[i].v;
+      // the same bid item in two columns: add them up
+      o[k] = o[k] === undefined ? v : v === 'LS' || o[k] === 'LS' ? 'LS' : +(o[k] + v).toFixed(4);
+    }
     return o;
   }
 
@@ -257,33 +305,54 @@
         if (!ex) L.items.push({ key: c.key, no: c.no, desc: c.desc, unit: c.unit });
         else { if (!ex.desc && c.desc) ex.desc = c.desc; if (!ex.unit && c.unit) ex.unit = c.unit; }
       }
-      pg.rows.forEach(r => L.rows.push({ id: '', ...r }));
+      // a page that goes on from the one before ("SHEET 12" rows with no heading yet) keeps its sheet / county / group
+      for (const r0 of pg.rows) {
+        const { cont, ...r } = r0, cur = L.cur || {};
+        if (cont) { if (!r.sheet) r.sheet = cur.sheet || ''; if (!r.group) r.group = cur.group || ''; }
+        if (!r.county && cur.county && !pg.rows.some(x => x.county)) r.county = cur.county;   // the county goes on until the next county heading
+        L.cur = { sheet: r.sheet, county: r.county, group: r.group };
+        L.rows.push({ id: '', ...r });
+      }
       pg.totals.forEach(t => L.totals.push({ ...t, page: pg.page }));
     }
     const lists = [...by.values()].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
     for (const L of lists) {
+      delete L.cur;
       L.rows.forEach((r, i) => { r.id = L.kind + '_' + (i + 1); });
       checkTotals(L);
+      L.rows.forEach(r => { delete r.seq; }); L.totals.forEach(t => { delete t.seq; });
     }
     return lists;
   }
   const num = v => v === 'LS' ? 1 : +v || 0;
   function sumRows(rows, key) { return rows.reduce((s, r) => s + (r.q[key] !== undefined ? num(r.q[key]) : 0), 0); }
-  // Totals on the sheets vs the rows read: a county total covers that county's rows, other totals the page
-  // (or the whole list, for a grand total on the last page). Mismatches are warnings, not errors.
+  // Totals on the sheets vs the rows read. A total may cover: its county's rows, the rows since the total before
+  // it, the rows with no county, its page, or the whole list. Mismatches are warnings, not errors.
+  // A county total that matches the rows since the last total names the county of those rows when they have none.
   function checkTotals(L) {
     L.ok = 0;
+    const before = (a, b) => a.page < b.page || (a.page === b.page && (a.seq || 0) < (b.seq || 0));
+    let prev = null;
     for (const t of L.totals) {
-      const cty = t.county && L.rows.some(r => r.county.toUpperCase() === t.county.toUpperCase());
+      const C = t.county.toUpperCase();
+      const seg = L.rows.filter(r => (!prev || before(prev, r)) && before(r, t));
+      const pools = [seg, L.rows.filter(r => r.county.toUpperCase() === C && C), L.rows.filter(r => !r.county), L.rows.filter(r => r.page === t.page), L.rows];
+      let segOk = true;
       for (const key in t.q) {
         const want = num(t.q[key]);
-        const pools = cty ? [L.rows.filter(r => r.county.toUpperCase() === t.county.toUpperCase())]
-          : [L.rows.filter(r => r.page === t.page), L.rows.filter(r => r.page <= t.page), L.rows];
         const sums = pools.map(rs => sumRows(rs, key));
-        if (sums.some(s => Math.abs(s - want) < 0.01 + Math.abs(want) * 1e-6)) { L.ok++; continue; }
+        // a lump sum total (LS) only says the item is used
+        // totals are often rounded: 19.66 shows as 20
+        const dec = (String(t.q[key]).split('.')[1] || '').length, tol = Math.max(0.01, 0.5 * Math.pow(10, -dec)) + 1e-9;
+        const hit = sums.map(s => t.q[key] === 'LS' ? s > 0 : Math.abs(s - want) <= tol);
+        if (!hit[0]) segOk = false;
+        if (hit.some(Boolean)) { L.ok++; continue; }
         const it = L.items.find(i => i.key === key);
-        L.warnings.push(`${t.label} (page ${t.page}): ${it && it.no ? it.no : 'a column'} shows ${t.q[key]}, the rows read add up to ${+sums[0].toFixed(3)}`);
+        const near = C && pools[1].length ? sums[1] : seg.length ? sums[0] : sums[4];
+        L.warnings.push(`${t.label} (page ${t.page}): ${it && it.no ? it.no : 'a column'} shows ${t.q[key]}, the notes read add up to ${+near.toFixed(3)}`);
       }
+      if (C && segOk && seg.length && seg.every(r => !r.county) && !/\bAND\b/.test(t.label.toUpperCase())) seg.forEach(r => { r.county = t.county; });
+      prev = t;
     }
   }
 
@@ -300,7 +369,7 @@
     return [...out.values()];
   }
 
-  const api = { isCandidate, pageItems, readItems, readPage, combine, itemTotals, bidKey, fmtItem, kindOf, KINDS, ORDER };
+  const api = { isCandidate, pageItems, lines, readItems, readPage, combine, itemTotals, bidKey, fmtItem, kindOf, KINDS, ORDER };
   root.FTStruct = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

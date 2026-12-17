@@ -122,7 +122,7 @@ function toggleTheme() {
 }
 const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
 const fmtQ = v => v === 'LS' ? 'LS' : (+v).toLocaleString('en-US', { maximumFractionDigits: 3 });
-const titleCase = s => String(s || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+const titleCase = s => String(s || '').length <= 4 ? String(s || '') : String(s || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
 const num = v => v === 'LS' ? 1 : +v || 0;
 
 let projId = '', rec = null, aeb = new Map(), view = 'list', open = new Set();
@@ -186,7 +186,7 @@ function noteCard(L, r) {
   return `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
     <div class="note-header" onclick="toggleCard(this)">
       <span class="note-badge badge-${escHtml(L.kind)}">${escHtml(badge)}</span>
-      <div class="note-info"><div class="note-title">${escHtml(r.desc || '(no description)')}</div>${r.sta ? `<div class="note-sta">Sta. ${escHtml(r.sta)}</div>` : ''}</div>
+      <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? titleCase(r.group) : '(no description)'))}</div>${r.sta ? `<div class="note-sta">Sta. ${escHtml(r.sta)}</div>` : ''}</div>
       <span class="note-count">${plural(keys.length, 'item')}</span><span class="chev">▾</span>
     </div>
     <div class="note-body">${keys.map(k => { const it = items.get(k) || {}; const v = r.q[k];
@@ -203,13 +203,14 @@ function renderLists(q) {
     const src = L.source ? `${escHtml(L.source.file || '')}${L.source.pages ? ', p. ' + escHtml(L.source.pages) : ''}${L.source.at ? ' · ' + escHtml(String(L.source.at).slice(0, 10)) : ''}` : '';
     h += `<div class="list-head"><h2>${escHtml(L.label)}</h2><span class="n">${plural(L.rows.length, 'note')} · ${plural(L.items.length, 'bid item')}</span><span class="src">${src}</span></div>`;
     if (!q && L.warnings && L.warnings.length) h += `<div class="list-warn">⚠ ${plural(L.warnings.length, 'total')} on the sheets didn’t match the notes read. Check against the plan sheet.</div>`;
-    let sheet = null, county = null;
+    let sheet = null, county = null, group = null;
     h += '<div class="cards">';
     for (const r of rows) {
-      if (r.county !== county) sheet = null;
+      if (r.county !== county) { sheet = null; group = null; }
       if (r.county !== county && r.county) h += `<div class="sheet-head" style="color:var(--text-secondary)">${escHtml(r.county)} County</div>`;
       if (r.sheet !== sheet && r.sheet) h += `<div class="sheet-head">Sheet ${escHtml(r.sheet)}</div>`;
-      sheet = r.sheet; county = r.county;
+      if (r.group !== group && r.group) h += `<div class="sheet-head">${escHtml(r.group)}</div>`;
+      sheet = r.sheet; county = r.county; group = r.group;
       h += noteCard(L, r);
     }
     h += '</div>';
@@ -240,7 +241,7 @@ function renderItems(q) {
         <div class="note-info"><div class="note-title">${escHtml(itemDesc(t.key, t) || '(no description)')}</div><div class="note-sta">${escHtml(t.lists.join(', '))}</div></div>
         <span class="item-qty">${fmtQ(t.unit === 'LS' && t.qty === 1 ? 'LS' : +t.qty.toFixed(3))} ${escHtml(unit || '')}</span><span class="chev">▾</span>
       </div>
-      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row"><span class="item-bid">${escHtml(r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc)}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}</span><span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
+      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row"><span class="item-bid">${escHtml(r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc || (r.group ? titleCase(r.group) : ''))}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}</span><span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
     </div>`;
   }
   return { h: n ? h + '</div>' : '', n };

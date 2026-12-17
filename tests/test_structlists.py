@@ -25,7 +25,7 @@ def test_finds_reads_and_saves_structure_lists(new_page):
     pg.click('#readBtn')
     pg.wait_for_selector('#step3:not(.hidden)', timeout=60000)
     txt = pg.inner_text('#results')
-    assert 'Roadway Structure List × 4' in txt and 'Drainage Structure List × 4' in txt and 'Lighting & ITS Structure List × 2' in txt
+    assert 'Roadway Structure List × 5' in txt and 'Drainage Structure List × 4' in txt and 'Lighting & ITS Structure List × 2' in txt
     assert 'Every TOTAL on the sheets matches the notes read' in txt
     pg.click('#saveBtn')
     pg.wait_for_selector('#step4:not(.hidden)')
@@ -40,6 +40,8 @@ def test_finds_reads_and_saves_structure_lists(new_page):
     assert n3['sheet'] == '5' and n3['q'] == {'4060010': 12.5, '6231820': 13}   # the quantity-only line joins note 3
     n2 = next(r for r in rd['rows'] if r['note'] == '2')
     assert n2['sta'] == "'S1' 14+00 TO 'S1' 14+85"                            # two-line station range
+    n5 = next(r for r in rd['rows'] if r['note'] == '5')                       # a wide description stays whole
+    assert n5['desc'].endswith('AS DIRECTED BY THE RESIDENT ENGINEER.') and n5['sta'] == "'S1' 20+00 to 'S1' 21+50"
     dr = lists['drainage']
     d1 = dr['rows'][0]
     assert (d1['sheet'], d1['note'], d1['county']) == ('6', 'D1', 'LYON')
@@ -47,7 +49,8 @@ def test_finds_reads_and_saves_structure_lists(new_page):
     assert [(r['sheet'], r['note'], r['county']) for r in dr['rows'][2:]] == [('6', 'D3', 'LYON'), ('D2', 'D1', 'MINERAL')]
     assert dr['items'][0]['desc'] == '18-INCH RCP, CLASS III'
     lt = lists['lighting']
-    assert [(r['sheet'], r['note']) for r in lt['rows']] == [('', 'LT03'), ('', 'ITS05')]
+    assert [(r['sheet'], r['group'], r['note'], r['desc']) for r in lt['rows']] == [('', 'LIGHTING', 'LT03', ''), ('', 'ITS', 'ITS05', '')]
+    assert lt['rows'][1]['sta'] == "'S1' 20+00 to 'S1' 20+40" and lt['rows'][1]['county'] == 'LYON'
     assert not any(L['warnings'] for L in rec['lists'])
 
 

@@ -8,7 +8,9 @@ sideways, item number, unit), then NOTE NO., DESCRIPTION and STATION TO STATION.
           a quantity-only line that belongs to the row above)
   page 2  DRAINAGE STRUCTURE LIST (item numbers sideways, NOTE NO. header, county headers, "SHEET 6 CONT.",
           two-line descriptions, county and grand totals)
-  page 3  LIGHTING AND ITS STRUCTURE LIST (notes are sheet names, no SHEET lines)
+  page 3  LIGHTING AND ITS STRUCTURE LIST (notes are sheet names, no SHEET lines, no descriptions,
+          LIGHTING / ITS group headings)
+  The drainage and lighting titles take two lines, as on real sheets.
   page 4  a general notes sheet that only mentions the structure list (must not be read as one)
 
 Every value is invented: contract 3999 "US-50 DEMO OVERLAY", alignment "S1".
@@ -37,10 +39,12 @@ def title_block(c, sheet, title):
 
 def table(c, title, items, note_head, rows, rotated_numbers):
     """items: [(item_no, [desc lines], unit)]; rows: list of dicts or ('sheet'|'text', str)."""
-    c.setFont('Helvetica-Bold', 16); c.drawCentredString(W / 2 - 150, H - 60, title)
+    c.setFont('Helvetica-Bold', 16)
+    for i, t in enumerate(title.split('\n')):           # a title can take two lines: "DRAINAGE" / "STRUCTURE LIST"
+        c.drawCentredString(W / 2 - 150, H - 50 - i * 20, t)
     n = len(items)
     x_note = COL0 + PITCH * (n - 1) + PITCH / 2 + 14
-    x_desc, x_sta = x_note + 50, x_note + 330
+    x_desc, x_sta = x_note + 50, x_note + 380
     # header rules
     c.line(COL0 - PITCH / 2, HEAD_TOP, x_sta + 260, HEAD_TOP)
     c.line(COL0 - PITCH / 2, UNITS_Y - 6, x_sta + 260, UNITS_Y - 6)
@@ -68,7 +72,7 @@ def table(c, title, items, note_head, rows, rotated_numbers):
         if isinstance(r, tuple):
             kind, t = r
             c.setFont('Helvetica-Bold', 8)
-            c.drawString(x_desc if kind == 'sheet' else x_desc + 60, y, t)
+            c.drawString(x_desc + 110 if kind == 'group' else x_desc if kind == 'sheet' else x_desc + 60, y, t)
             y -= ROW_H; continue
         c.setFont('Helvetica', 8)
         for i, q in r.get('q', {}).items():
@@ -101,7 +105,10 @@ def main():
             {'note': '3', 'q': {2: '12.5'}, 'desc': ['PRIME COAT AT APPROACH'], 'sta': ["'S1' 18+20 LT"]},
             {'q': {0: '13'}},
             {'note': '4', 'q': {4: 'LS'}, 'desc': ['CLEARING AND GRUBBING'], 'sta': ["'S1' 10+00 TO 'S1' 26+00"]},
-            {'total': 'TOTAL', 'q': {0: '133', 1: '2', 2: '12.5', 3: '85', 4: 'LS'}}]
+            # a wide second description line that reaches toward the station column
+            {'note': '5', 'q': {2: '3'}, 'desc': ['IF SOFT SUBGRADE IS FOUND, PLACE DRAIN ROCK AND', 'GEOTEXTILE SHALL BE PLACED AS DIRECTED BY THE RESIDENT ENGINEER.'],
+             'sta': ["'S1' 20+00", "'S1' 21+50"]},
+            {'total': 'TOTAL', 'q': {0: '133', 1: '2', 2: '15.5', 3: '85', 4: 'LS'}}]
     table(c, 'STRUCTURE LIST', items, False, rows, rotated_numbers=False)
     c.showPage()
 
@@ -123,7 +130,7 @@ def main():
             {'note': 'D1', 'q': {0: '48', 2: '18'}, 'desc': ['EXTEND 18-INCH RCP'], 'sta': ["'S1' 24+75"]},
             {'total': 'MINERAL COUNTY TOTAL', 'q': {0: '48', 2: '18'}},
             {'total': 'TOTAL', 'q': {0: '112', 1: '1', 2: '44.5', 3: '30'}}]
-    table(c, 'DRAINAGE STRUCTURE LIST', items, True, rows, rotated_numbers=True)
+    table(c, 'DRAINAGE\nSTRUCTURE LIST', items, True, rows, rotated_numbers=True)
     c.showPage()
 
     # 3 ── LIGHTING AND ITS STRUCTURE LIST ──
@@ -131,11 +138,15 @@ def main():
     items = [('623 0100', ['LIGHTING', 'POLE'], 'EACH'),
              ('623 1820', ['3-INCH CONDUIT'], 'LINFT'),
              ('624 0500', ['ITS CABINET'], 'EACH')]
-    rows = [{'note': 'LT03', 'q': {0: '4', 1: '310'}, 'desc': ['INSTALL LIGHTING POLES'], 'sta': ["'S1' 11+00 TO 'S1' 14+10"]},
-            {'note': 'ITS05', 'q': {1: '95', 2: '1'}, 'desc': ['INSTALL ITS CABINET'], 'sta': ["'S1' 20+00 RT"]},
+    # no descriptions: the notes are sheet names, grouped under centred LIGHTING / ITS headings
+    rows = [('text', 'LYON COUNTY'),
+            ('group', 'LIGHTING'),
+            {'note': 'LT03', 'q': {0: '4', 1: '310'}, 'sta': ["'S1' 11+00", "'S1' 14+10"]},
+            ('group', 'ITS'),
+            {'note': 'ITS05', 'q': {1: '95', 2: '1'}, 'sta': ["'S1' 20+00", "'S1' 20+40"]},
             {'total': 'TOTAL', 'q': {0: '4', 1: '405', 2: '1'}},
             ('text', 'USE TOTAL* QUANTITIES FOR PAYMENT')]
-    table(c, 'LIGHTING, AND ITS STRUCTURE LIST', items, True, rows, rotated_numbers=False)
+    table(c, 'LIGHTING, AND ITS\nSTRUCTURE LIST', items, True, rows, rotated_numbers=False)
     c.showPage()
 
     # 4 ── general notes that mention the list ──
