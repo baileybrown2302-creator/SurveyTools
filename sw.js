@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-v83';
+const CACHE_NAME = 'survey-tool-v84';
 const ASSETS = [
   './',
   './index.html',
@@ -31,6 +31,7 @@ const ASSETS = [
   './lib/desktop.js',
   './lib/stationfield.js',
   './lib/stationmap.js',
+  './lib/levelmap.js',
   './lib/leaflet/leaflet.js',
   './lib/leaflet/leaflet.css',
   './lib/leaflet/images/layers.png',

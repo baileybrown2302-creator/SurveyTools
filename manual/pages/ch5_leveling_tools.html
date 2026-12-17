@@ -1,0 +1,32 @@
+<!DOCTYPE html><html><head>
+<!-- Chapter 5, last page ("The ••• menu" and "Map of control points"): PDF page 20 (footer number 19). Rebuild with:
+     python3 tools/manual_pages.py manual/pages/ch5_leveling_tools.html 20 --><meta charset="utf-8"><link rel="stylesheet" href="manual.css">
+<style>.figs{display:flex;gap:0.18in;flex:none}.figs .fig{width:1.42in}</style></head><body>
+
+<div class="page">
+<div class="row"><div class="txt">
+<h3 style="margin-top:0">The ••• menu (Loop tools)</h3>
+<p>The <span class="b">•••</span> button at the top right of a loop opens Loop tools. On a computer the same tools sit in a column on the right.</p>
+<ul>
+<li><b>Data:</b> Delete Last IP, Cancel Setup, Delete Last Setup, Clear All.</li>
+<li><b>Export &amp; Print:</b> <span class="b">Level Editor File</span> (CSV for TBC's Level Editor), <span class="b">Export CSV</span> (includes edit history and rod man), <span class="b">Export JSON</span> / <span class="b">Import JSON</span>, and <span class="b">Print View</span> for a paper record with misclosure and accuracy.</li>
+<li><b>Display:</b> theme, font size and view mode (Auto, table or cards). Phones always keep the shot buttons at the bottom.</li>
+<li><b>Help &amp; Instructions.</b></li>
+</ul>
+</div><div class="fig" style="width:1.5in"><img src="img/leveling_tools.jpg">Loop tools (•••)</div></div>
+
+<div class="row" style="margin-top:12pt"><div class="txt">
+<h3 style="margin-top:0">Map of control points</h3>
+<p>The map button (folded-map icon, beside <span class="b">•••</span>) opens a full-screen map of the project's control points, so you can see where the loop goes and find the next point.</p>
+<ul>
+<li><b>This loop's points</b> have a blue ring and a blue label, and a dashed line joins them in the order you shot them. A closed loop draws as a closed shape.</li>
+<li><b>Other control points</b> are coloured by status, as in Control Points. Their labels show when you zoom in.</li>
+<li><b>Tap a point</b> for its status, known elevation, this loop's elevation (and the difference), N/E and note.</li>
+<li><span class="b">◎</span> shows where you are (allow location when asked). <span class="b">⛶</span> zooms back to the loop. The layers button picks Satellite, Streets, Topo or <b>Blank</b>, which works with no signal.</li>
+<li>Tap <span class="b">✕</span> to close the map and go back to the loop. GPS turns off when the map closes.</li>
+</ul>
+</div><div class="figs"><div class="fig"><img src="img/leveling_map.jpg">Loop map: BM-100 → CP 102 → CP 103 → BM-100</div><div class="fig"><img src="img/leveling_map_point.jpg">Tap a point: known vs loop elevation</div></div></div>
+<div class="note"><b class="k">WHAT IT NEEDS</b>The loop must be in a project, and its control points need northing and easting (Control Points or Plan Set Import). Points are matched to the loop by name. The map uses the project's coordinate zone, units and combined factor from Station / Offset. Map tiles need signal; the points and lines show without it.</div>
+<div class="foot"><span>Field Tools — How-To Manual</span><span>19</span></div>
+</div>
+</body></html>

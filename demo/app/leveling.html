@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <script src="../demo_sim.js"></script>
-<script src="lib/ft-ui.js"></script>
+<script src="lib/ft-ui.js"></script><script src="lib/levelmap.js" defer></script>
     <script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
@@ -258,6 +258,7 @@
         <a href="leveling_home.html" class="nav-back">&#8249; Loops</a>
         <div class="lv-title"><span class="ui-eyebrow" id="lvEyebrow">Level loop</span><span class="lv-name" id="lvTitle">&mdash;</span></div>
         <button type="button" class="theme-btn" id="lvThemeBtn" data-ft-theme>Theme</button>
+        <button type="button" class="ui-iconbtn" id="lvMapBtn" aria-label="Map of control points" title="Map of control points"></button>
         <button type="button" class="ui-iconbtn" id="lvMenuBtn" aria-label="Loop tools"></button>
     </div>
     <div class="lv-readouts" id="lvReadouts">
@@ -1537,6 +1538,9 @@ if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch
 (function(){
     const ic=n=>FTUI.icon(n);
     document.getElementById('lvMenuBtn').innerHTML=ic('more');
+    // Map of the project's control points (lib/levelmap.js); the loop's points are highlighted
+    document.getElementById('lvMapBtn').innerHTML=ic('map');
+    document.getElementById('lvMapBtn').addEventListener('click',()=>{if(window.FTLevelMap)FTLevelMap.open({projectId:_activeProjectId,rows:levelRows,units:(projectDetails&&projectDetails.units)||'ft'});});
     document.getElementById('lvMenuClose').innerHTML=ic('x');
     document.getElementById('projectInfoIcon').innerHTML=ic('note');
     const openMenu=o=>{document.body.classList.toggle('lv-menu-open',o);};

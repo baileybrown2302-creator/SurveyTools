@@ -147,13 +147,15 @@ function popupHtml(p, info, units) {
 
 // What the loop did at each point name: first appearance order, times shot, last elevation
 function loopInfo(rows) {
-  const info = new Map(); let order = 0;
+  const info = new Map(), seq = []; let order = 0;
   for (const r of rows || []) {
     if (!r || r.isVoid || !r.pointName) continue;
     const k = norm(r.pointName); let x = info.get(k);
     if (!x) { x = { order: order++, count: 0, elev: null }; info.set(k, x); }
     x.count++; if (num(r.elevation) != null) x.elev = +r.elevation;
+    seq.push(k);
   }
+  info.seq = seq;   // every shot's point name in order, so a closed loop's line returns to its start
   return info;
 }
 
@@ -176,7 +178,7 @@ async function draw(opts) {
   let pts = [];
   try { pts = opts.projectId ? await ftGetControlPointsByProject(opts.projectId) : []; } catch (e) {}
   pts = (pts || []).filter(p => num(p.northing) != null && num(p.easting) != null);
-  const info = loopInfo(opts.rows), inLoop = [];
+  const info = loopInfo(opts.rows), inLoop = [], atByName = new Map();
   for (const p of pts) {
     const at = toLL(+p.northing, +p.easting); if (!at) continue;
     const li = info.get(norm(p.name)), col = CP_COLORS[p.status] || CP_COLORS.uncategorized;
@@ -185,11 +187,12 @@ async function draw(opts) {
       .bindPopup(() => popupHtml(p, li, opts.units))
       .addTo(layers.cp);
     bounds.push(at);
-    if (li) { inLoop.push({ at, order: li.order }); loopBounds.push(at); }
+    if (li) { inLoop.push(at); loopBounds.push(at); if (!atByName.has(norm(p.name))) atByName.set(norm(p.name), at); }
   }
-  // Join the loop's control points in the order they were shot
-  inLoop.sort((a, b) => a.order - b.order);
-  if (inLoop.length > 1) L.polyline(inLoop.map(x => x.at), { color: '#1d4ed8', weight: 2.5, dashArray: '6 6', opacity: 0.8, interactive: false }).addTo(layers.path);
+  // Join the loop's control points in the order they were shot (back to the start on a closed loop)
+  const line = [];
+  for (const k of info.seq) { const at = atByName.get(k); if (at && line[line.length - 1] !== at) line.push(at); }
+  if (line.length > 1) L.polyline(line, { color: '#1d4ed8', weight: 2.5, dashArray: '6 6', opacity: 0.8, interactive: false }).addTo(layers.path);
   // Key + note
   const n = inLoop.length;
   ui.key.innerHTML = pts.length ? `<div><i style="border:2.5px solid #1d4ed8;box-sizing:border-box"></i>In this loop (${n})</div><div><i style="background:#9ca3af"></i>Other control points (${pts.length - n})</div>` : '';
