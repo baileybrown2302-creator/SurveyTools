@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-beta-v53';
+const CACHE_NAME = 'survey-tool-beta-v54';
 const ASSETS = [
   './',
   './index.html',

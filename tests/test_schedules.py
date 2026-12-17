@@ -377,13 +377,14 @@ def test_navigate_to_schedule_item(new_page):
     assert (t['alignId'], t['sta'], t['off']) == (al, 1650, -40)
     # the map's schedule layer places the items, coloured by status
     pg.wait_for_function("document.querySelectorAll('.ftmap-sch').length >= 9", timeout=15000)
-    assert pg.evaluate("document.querySelector('a[title^=\"Show / hide schedule\"]').parentNode.style.display") != 'none'
 
 
-def test_map_hides_schedule_button_without_items(new_page):
+def test_map_filter_has_no_schedules_without_items(new_page):
     pg = new_page(); open_beta_with_sample(pg)
     pg.evaluate(f"ftDeleteSchedulesForProject('{P}')")
     pg.goto(pg.base + f'beta/stationing.html?project={P}&tab=nav')
-    pg.wait_for_selector('a[title^="Show / hide schedule"]', state='attached', timeout=15000)
+    pg.wait_for_selector('a[title^="Map filter"]', state='attached', timeout=15000)
     pg.wait_for_timeout(800)
-    assert pg.evaluate("document.querySelector('a[title^=\"Show / hide schedule\"]').parentNode.style.display") == 'none'
+    pg.click('a[title^="Map filter"]')
+    pg.wait_for_selector('.ftmap-filt input[data-id="cp"]')
+    assert pg.locator('.ftmap-filt input[data-id="sch"]').count() == 0
