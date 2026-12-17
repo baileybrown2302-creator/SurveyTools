@@ -17,6 +17,7 @@
   <script src="lib/plansheets.js"></script>
   <script src="lib/schedules.js"></script>
   <script src="lib/structlists.js"></script>
+  <script src="lib/ocrsnip.js"></script>
   <title>Plan Set Import — Field Tools</title>
   <style>
     :root {
@@ -411,7 +412,7 @@ function planPointToRecord(p) {
     newStation: staTxt(p.newSta), distanceNew: p.distanceNew,
     note: p.note || '', status: 'uncategorized', statusNote: '', statusDate: '', created: isoDate(),
     ...(flag ? { importFlag: flag } : {}),
-    _check: c
+    _check: c, _src: p.src
   };
 }
 
@@ -442,7 +443,7 @@ function renderResults() {
       } else b += chk('warn', '\u2013', 'No Project Alignment sheet in these pages, so points couldn\u2019t be checked.');
       if (dup) b += chk('', '\u2139', `${plural(dup, 'point')} with the same name ${dup === 1 ? 'is' : 'are'} already in the project and will be left as ${dup === 1 ? 'it is' : 'they are'} (greyed out).`);
       b += `<div class="tbl-wrap"><table class="pv"><thead><tr><th>Name</th><th>Northing</th><th>Easting</th><th>Elev</th><th>Station</th><th>Offset</th><th>Check</th></tr></thead><tbody>`
-        + r.points.map(p => { const s = p._check && p._check.status; return `<tr class="${p._exists ? 'skip' : s === 'mismatch' || s === 'fixed' ? 'flag' : ''}"><td><b>${escHtml(p.name)}</b></td><td>${fmtN(p.northing)}</td><td>${fmtN(p.easting)}</td><td>${p.elevation ?? ''}</td><td>${escHtml(p.newStation)}</td><td>${p.distanceNew ?? ''}</td><td class="wrap">${p._exists ? 'already in project' : s === 'ok' ? '<span class="ok">\u2713</span>' : s === 'fixed' ? '<span class="warn">corrected</span>' : s === 'mismatch' ? '<span class="bad">check the sheet</span>' : '\u2013'}</td></tr>`; }).join('')
+        + r.points.map(p => { const s = p._check && p._check.status, sn = !p._exists && (s === 'mismatch' || s === 'fixed') ? FTSnip.row(pdfDoc, p._src, 7) : ''; return `<tr class="${p._exists ? 'skip' : s === 'mismatch' || s === 'fixed' ? 'flag' : ''}"><td><b>${escHtml(p.name)}</b></td><td>${fmtN(p.northing)}</td><td>${fmtN(p.easting)}</td><td>${p.elevation ?? ''}</td><td>${escHtml(p.newStation)}</td><td>${p.distanceNew ?? ''}</td><td class="wrap">${p._exists ? 'already in project' : s === 'ok' ? '<span class="ok">\u2713</span>' : s === 'fixed' ? '<span class="warn">corrected</span>' : s === 'mismatch' ? '<span class="bad">check the sheet</span>' : '\u2013'}</td></tr>${sn}`; }).join('')
         + '</tbody></table></div>';
     }
     const nNew = r.points.filter(p => !p._exists).length;
@@ -487,7 +488,7 @@ function renderResults() {
       if (upd) b += chk('', '\u2139', `${plural(upd, 'item')} ${upd === 1 ? 'is' : 'are'} already in the project: plan values are updated; statuses, notes and photos are kept.`);
       b += flagged.length ? chk('warn', '\u26a0', `${plural(flagged.length, 'row')} the reader wasn\u2019t sure about ${flagged.length === 1 ? 'is' : 'are'} marked \u201ccheck\u201d. Compare ${flagged.length === 1 ? 'it' : 'them'} with the plan sheet in Schedules after saving.`) : chk('ok', '\u2713', 'Every row read cleanly.');
       if (flagged.length) b += `<div class="tbl-wrap" style="max-height:30vh"><table class="pv"><thead><tr><th>Item</th><th>Kind</th><th>Station</th><th>Offset</th><th>Check</th></tr></thead><tbody>`
-        + flagged.slice(0, 200).map(i => `<tr class="flag"><td><b>${escHtml(i.itemNo)}</b></td><td>${escHtml(FTSched.KINDS[i.kind] ? FTSched.KINDS[i.kind].short || i.kind : i.kind)}</td><td>${i.sta != null ? escHtml((i.align ? `"${i.align}" ` : '') + FTSched.fmtSta(i.sta)) : ''}</td><td>${i.offAbs != null ? escHtml(i.offAbs + ' ' + (i.side || '')) : ''}</td><td class="wrap">${escHtml(i.flags.join('; '))}</td></tr>`).join('')
+        + flagged.slice(0, 200).map(i => `<tr class="flag"><td><b>${escHtml(i.itemNo)}</b></td><td>${escHtml(FTSched.KINDS[i.kind] ? FTSched.KINDS[i.kind].short || i.kind : i.kind)}</td><td>${i.sta != null ? escHtml((i.align ? `"${i.align}" ` : '') + FTSched.fmtSta(i.sta)) : ''}</td><td>${i.offAbs != null ? escHtml(i.offAbs + ' ' + (i.side || '')) : ''}</td><td class="wrap">${escHtml(i.flags.join('; '))}</td></tr>${FTSnip.row(pdfDoc, FTSched.snipOf(i), 5)}`).join('')
         + '</tbody></table></div>';
       b += '<div class="label" style="margin-top:12px">Alignment for each station label</div><div class="map-grid" id="alignMap"></div>';
     }
@@ -496,7 +497,9 @@ function renderResults() {
   // Structure lists
   if (r.slPages.length) h.push(structCard(r));
   if (!h.length) h.push('<div class="card muted">Nothing was read.</div>');
-  $('results').innerHTML = h.join('');
+  const snips = h.some(x => x.includes('class="ftsnip'));
+  $('results').innerHTML = (snips ? `<div class="card">${FTSnip.toggleHtml('Show the plan sheet under each row to check')}<div class="muted">A picture of that part of the sheet, the row highlighted and doubtful values outlined. Slide it sideways to see the whole row.</div></div>` : '') + h.join('');
+  FTSnip.mount($('results'));
   renderAlignMap();
 }
 // Structure lists: one block per list (roadway, drainage, lighting & ITS), each note with its bid items
@@ -580,7 +583,7 @@ async function saveAll() {
     if (wantPts) {
       try {
         let n = 0;
-        for (const p of r.points) { if (p._exists) continue; const { _check, _exists, ...clean } = p; clean.projectId = projId; await ftSaveControlPoint(clean); n++; }
+        for (const p of r.points) { if (p._exists) continue; const { _check, _exists, _src, ...clean } = p; clean.projectId = projId; await ftSaveControlPoint(clean); n++; }
         done.push(`${plural(n, 'control point')} added`);
       } catch (e) { errs.push('Control points not saved: ' + e.message); }
     }

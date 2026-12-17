@@ -269,7 +269,8 @@
       if (/STATE OF NEVADA|DEPARTMENT OF TRANSPORTATION/i.test(l.text)) break;
       const row = splitRow(l, cols);
       if (!row || !row.name || !isNorthing(num(row.northing)) || num(row.easting) == null || /NAME|NORTHING/i.test(row.name)) continue;
-      rows.push({ y: l.y, ...row, label });
+      const lh = Math.max(...l.phrases.map(p => p.h || 0), 6);
+      rows.push({ y: l.y, ...row, label, src: { page: opts.page, x0: Math.min(...cols.map(c => c.x0), ...l.phrases.map(p => p.x0)), x1: Math.max(...cols.map(c => c.x1), ...l.phrases.map(p => p.x1)), y0: l.y - lh * 0.75, y1: l.y + lh * 0.75 } });
     }
     if (!cols || !rows.length) return { points: [], meta };
     if (opts.refine) {
@@ -317,7 +318,7 @@
         northingRaw: r.northing, eastingRaw: r.easting, northing: num(r.northing), easting: num(r.easting),
         elevation: num(r.elevation), elevSuffix: ((r.elevation || '').match(/\d([A-Za-z]{1,3})\s*$/) || [])[1] || '',
         oldSta: os, newSta: ns, distanceOld: os ? os.off : null, distanceNew: ns ? ns.off : null,
-        equation: right.equation, note: right.note, label: r.label, page: opts.page
+        equation: right.equation, note: right.note, label: r.label, page: opts.page, src: r.src
       });
     }
     return { points: pts, meta };

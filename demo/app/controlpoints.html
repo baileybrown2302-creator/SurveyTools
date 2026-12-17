@@ -16,6 +16,7 @@
   <script src="db.js"></script>
   <script src="lib/alignments.js"></script>
   <script src="lib/plansheets.js"></script>
+  <script src="lib/ocrsnip.js"></script>
   <title>Control Points — Field Tools</title>
   <style>
     :root {
@@ -1297,7 +1298,7 @@ function planPointToRecord(p) {
     newStation: staTxt(p.newSta), distanceNew: p.distanceNew,
     note: p.note || '', status: 'uncategorized', statusNote: '', statusDate: '', created: isoDate(),
     ...(flag ? { importFlag: flag } : {}),
-    _check: c
+    _check: c, _src: p.src
   };
 }
 function renderPlanChecks(res, pts) {
@@ -1322,6 +1323,7 @@ function renderPlanChecks(res, pts) {
       ${iss.slice(0, 6).map(i => `<div class="iss">⚠ ${escHtml(i.at)}: ${escHtml(i.msg)}</div>`).join('')}${iss.length > 6 ? `<div class="iss">… ${iss.length - 6} more</div>` : ''}</div>`;
   }
   if (res.alignments.length) h += `<div style="font-size:0.75em;color:var(--text-muted);margin-top:6px;">Checked alignments are added to this project for Station / Offset and Station Photos (one with the same name is replaced).</div>`;
+  if (pts.some(p => p._src && p._check && (p._check.status === 'mismatch' || p._check.status === 'fixed'))) h += FTSnip.toggleHtml('Show the plan sheet under each point to check');
   el.innerHTML = h; el.classList.remove('hidden');
   offerGridFactor(res.info && res.info.gridFactor);
 }
@@ -1991,8 +1993,9 @@ function showPreview(points) {
       <td>${pt.northing??'—'}</td>
       <td>${pt.easting??'—'}</td>
       <td>${pt.elevation??'—'}</td>
-    </tr>`;
+    </tr>${c.status === 'mismatch' || c.status === 'fixed' ? FTSnip.row(_pdfDoc, pt._src, 8) : ''}`;
   }).join('');
+  FTSnip.mount(tbody);
   if (points.length > limit) {
     tbody.innerHTML += `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);font-style:italic;">… and ${points.length-20} more</td></tr>`;
   }
@@ -2025,7 +2028,7 @@ async function importPoints() {
       merged++;
     } else if (!existing) {
       // Strip internal marker before saving
-      const { _loisObs: _l, _check: _c, ...clean } = pt;
+      const { _loisObs: _l, _check: _c, _src: _s, ...clean } = pt;
       clean.projectId = targetId;
       await ftSaveControlPoint(clean);
       created++;

@@ -17,6 +17,7 @@
   <script src="lib/alignments.js"></script>
   <script src="lib/plansheets.js"></script>
   <script src="lib/schedules.js"></script>
+  <script src="lib/ocrsnip.js"></script>
   <script src="lib/xlsxwrite.js"></script>
   <title>Schedules — Field Tools</title>
   <style>
@@ -214,7 +215,7 @@
     </div>
     <div id="impStep3" class="hidden">
       <div class="status-line" id="pvSummary"></div>
-      <div class="toggles"><label><input type="checkbox" id="pvFlagOnly" onchange="renderPreview()"> Show only rows that need a check</label></div>
+      <div class="toggles"><label><input type="checkbox" id="pvFlagOnly" onchange="renderPreview()"> Show only rows that need a check</label><span id="pvSnipTog"></span></div>
       <div class="pv-wrap"><table class="pv" id="pvTable"></table></div>
       <div class="sec"><h4>Alignment for each station label</h4><div class="map-grid" id="pvAlignMap"></div></div>
       <div class="row" style="margin-top:12px">
@@ -747,7 +748,8 @@ async function readPages() {
     const t0 = Date.now();
     const r = await S.readSheets(pdfDoc, pages, { onStatus: t => $('impStatus').textContent = t, cancel: () => cancelled, fileName: pdfName });
     if (cancelled) { $('impStatus').textContent = 'Stopped.'; setBusy(false); return; }
-    preview = r.items.map((it, i) => ({ ...it, _i: i, _on: true }));
+    preview = r.items.map((it, i) => ({ ...it, _i: i, _on: true, _snip: it.flags.length > 0 }));
+    $('pvSnipTog').innerHTML = preview.some(i => i._snip && i.src) ? FTSnip.toggleHtml('Show the plan sheet under rows to check') : '';
     const secs = Math.round((Date.now() - t0) / 1000);
     $('pvSummary').innerHTML = `${preview.length} items from ${r.tables.length} table${r.tables.length !== 1 ? 's' : ''} (${secs} s${r.usedOCR ? ', read with OCR' : ''}). ` +
       `<b>${preview.filter(i => i.flags.length).length}</b> need a check: they are highlighted, fix them here or later in the list.` +
@@ -776,9 +778,10 @@ function renderPreview() {
       ${it.kind === 'conduit' || it.kind === 'loop' ? '<td></td><td></td><td></td><td></td>' : inp('align', it.align, 40) + inp('sta', fmtSta(it.sta), 70) + inp('off', it.offAbs, 44) + inp('side', it.side, 36)}
       <td><input type="checkbox" ${it.existing ? 'checked' : ''} onchange="pvEdit(${it._i},'existing',this.checked)"></td>
       ${it.kind === 'conduit' ? `<td class="${bad.has('from') ? 'bad' : ''}">${escHtml((it.from || '?') + ' → ' + (it.to || '?'))}${it.lengthFt ? ' · ' + it.lengthFt + ' ft' : ''}</td>` : `<td>${escHtml(it.type || it.lumType || '')}</td>`}
-      <td>${escHtml(it.flags.join('; '))}</td></tr>`;
+      <td>${escHtml(it.flags.join('; '))}</td></tr>${it._snip ? FTSnip.row(pdfDoc, S.snipOf(it), 10) : ''}`;
   }
   $('pvTable').innerHTML = h + '</tbody>';
+  FTSnip.mount($('pvTable'));
 }
 function pvOn(i, on) { const it = preview[i]; it._on = on; preview.filter(x => x.kind === 'head' && x.parentNo === it.itemNo && x.schedule === it.schedule).forEach(x => x._on = on); renderPreview(); }
 function pvEdit(i, k, v) {
