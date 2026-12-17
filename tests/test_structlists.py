@@ -94,3 +94,39 @@ def test_beta_sample_lists_match_the_aeb(new_page):
     c.locator('.note-header').click()
     t = c.inner_text()
     assert '240 LINFT' in t and 'matches the structure lists' in t
+
+
+def test_list_tabs_hide_and_csv_export(new_page):
+    pg = new_page(1280, downloads=True)
+    open_beta_with_sample(pg)
+    pg.goto(pg.base + 'beta/structures.html?project=beta_test')
+    pg.wait_for_selector('.note-card')
+    tabs = pg.locator('#tabs .tab').all_inner_texts()
+    assert tabs[0].startswith('All') and any(t.startswith('Drainage') for t in tabs)
+    heads = pg.locator('.list-head h2').all_inner_texts()
+    assert 'Roadway Structure List' in heads and 'Drainage Structure List' in heads
+    # hide a list in the All tab: header stays, its notes go; remembered after a reload
+    n = pg.locator('.note-card').count()
+    pg.click('.list-head[data-list="roadway"]')
+    assert 'hidden' in pg.inner_text('.list-head[data-list="roadway"]') and pg.locator('.note-card').count() < n
+    pg.wait_for_timeout(300); pg.reload(); pg.wait_for_selector('.list-head')
+    assert pg.locator('.list-head.shut[data-list="roadway"]').count() == 1
+    # one list's tab shows only that list
+    pg.click('#tabs .tab[data-tab="drainage"]')
+    assert pg.locator('.list-head h2').all_inner_texts() == ['Drainage Structure List']
+    with pg.expect_download() as dl:
+        pg.click('#csvBtn')
+    d = dl.value
+    assert '_structures_Drainage_' in d.suggested_filename and d.suggested_filename.endswith('.csv')
+    rows = open(d.path(), encoding='utf-8-sig').read().splitlines()
+    assert rows[0].startswith('List,County,Sheet,Group,Note,Description,Station,Bid Item')
+    assert len(rows) > 1 and all(r.startswith('Drainage Structure List,') for r in rows[1:])
+    # by bid item: one row per item, with the AEB quantity
+    pg.click('#viewSeg button[data-v="item"]')
+    pg.click('#tabs .tab[data-tab="all"]')
+    with pg.expect_download() as dl:
+        pg.click('#csvBtn')
+    rows = open(dl.value.path(), encoding='utf-8-sig').read().splitlines()
+    assert rows[0].startswith('Bid Item,Description,Unit,Structure List Qty')
+    r = next(r for r in rows if r.startswith('603 0170') or '6030170' in r.replace(' ', '')[:8])
+    assert ',240,' in r

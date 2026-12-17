@@ -49,7 +49,20 @@
     .tools{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}
     .search-wrap{display:flex;gap:8px;align-items:center;}
     .search-count{font-size:0.75em;font-weight:700;color:var(--accent-blue);white-space:nowrap;}
+    .tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+    .tabs::-webkit-scrollbar{display:none;}
+    .tab{flex-shrink:0;border:1.5px solid var(--border-secondary);background:var(--bg-secondary);color:var(--text-secondary);border-radius:20px;padding:6px 12px;font-weight:700;font-size:0.82em;cursor:pointer;font-family:inherit;white-space:nowrap;}
+    .tab .c{font-weight:600;color:var(--text-muted);margin-left:4px;}
+    .tab.on{background:var(--accent-blue);border-color:var(--accent-blue);color:#fff;}
+    .tab.on .c{color:rgba(255,255,255,0.8);}
     .list-head{display:flex;align-items:baseline;gap:8px;margin:16px 2px 8px;}
+    .list-head.fold{cursor:pointer;user-select:none;background:var(--bg-secondary);border:1px solid var(--border-primary);border-radius:10px;padding:9px 12px;align-items:center;}
+    .list-head .lh-txt{flex:1;min-width:0;}
+    .list-head .lh-txt .n{margin-top:2px;font-weight:600;}
+    .list-head .lh-txt .n b{color:var(--accent-blue);}
+    .list-head .lchev{color:var(--text-muted);font-size:0.85em;transition:transform .2s;}
+    .list-head.shut .lchev{transform:rotate(-90deg);}
+    .list-head.shut{opacity:.75;}
     .list-head h2{font-size:1em;font-weight:800;}
     .list-head .n{font-size:0.8em;color:var(--text-tertiary);font-weight:700;}
     .list-head .src{margin-left:auto;font-size:0.75em;color:var(--text-muted);text-align:right;}
@@ -107,7 +120,9 @@
       <span class="search-count" id="qCount"></span>
     </div>
   </div>
-  <div class="row" id="listBar" style="justify-content:flex-end">
+  <div class="tabs hidden" id="tabs"></div>
+  <div class="row hidden" id="listBar" style="justify-content:flex-end">
+    <button class="btn btn-secondary" id="csvBtn" onclick="exportCsv()">Export CSV</button>
     <button class="btn btn-secondary" id="expandBtn" onclick="expandAll()">Expand all</button>
   </div>
   <div id="out"></div>
@@ -129,6 +144,11 @@ const groupName = s => String(s || '').length <= 4 ? String(s || '') : titleCase
 const num = v => v === 'LS' ? 1 : +v || 0;
 
 let projId = '', rec = null, aeb = new Map(), view = 'list', open = new Set();
+// tab: 'all' or one list's key; hidden: lists folded away in the All tab (kept per project)
+let tab = 'all', hidden = new Set(), viewMem = {};
+const listKey = L => L.kind === 'other' ? 'other:' + (L.title || L.label) : L.kind;
+const shortLabel = L => String(L.label || '').replace(/\s*Structure List$/i, '') || L.label;
+const tabLists = () => (rec && rec.lists || []).filter(L => tab === 'all' || listKey(L) === tab);
 
 async function init() {
   const qp = new URLSearchParams(location.search).get('project');
@@ -138,14 +158,23 @@ async function init() {
   const want = [qp, last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : '');
   $('projSel').value = want; projId = want;
   if (last && last.view) view = last.view;
+  viewMem = (last && last.per) || {};
   await load();
 }
 async function projectChanged() { projId = $('projSel').value; open.clear(); saveView(); await load(); }
-function saveView() { ftSetSetting('ftStructView', { projId, view }); }
+function saveView() {
+  if (projId) viewMem[projId] = { tab, hidden: [...hidden] };
+  ftSetSetting('ftStructView', { projId, view, per: viewMem });
+}
+function setTab(t) { tab = t; open.clear(); saveView(); render(); }
+function toggleList(k) { hidden.has(k) ? hidden.delete(k) : hidden.add(k); saveView(); render(); }
 function setView(v) { view = v; open.clear(); saveView(); render(); }
 
 async function load() {
   rec = projId ? await ftGetStructureLists(projId) : null;
+  const m = viewMem[projId] || {}, keys = (rec && rec.lists || []).map(listKey);
+  tab = keys.includes(m.tab) ? m.tab : 'all';
+  hidden = new Set((m.hidden || []).filter(k => keys.includes(k)));
   aeb = new Map();
   if (projId) {
     // AEB quantities for the same bid items (an item can sit in several breakouts: add them up)
@@ -172,15 +201,25 @@ function render() {
   document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   const out = $('out'), q = $('q').value.trim().toUpperCase();
   const q1 = '?project=' + encodeURIComponent(projId);
+  $('tabs').classList.add('hidden'); $('listBar').classList.add('hidden');
   if (!projId) { out.innerHTML = '<div class="empty"><b>Pick a project</b>Structure lists are read from the plan set in Plan Set Import.</div>'; $('qCount').textContent = ''; return; }
   if (!rec || !(rec.lists || []).length) {
     out.innerHTML = `<div class="empty"><b>No structure lists yet</b>Read them from the plan set PDF: Plan Set Import finds the roadway, drainage and lighting &amp; ITS structure lists and saves each note with its bid items.<div style="margin-top:14px"><a class="btn btn-primary" href="planset.html${q1}">Open Plan Set Import</a></div></div>`;
     $('qCount').textContent = ''; return;
   }
   $('listBar').classList.toggle('hidden', false);
+  renderTabs();
   const html = view === 'item' ? renderItems(q) : renderLists(q);
   out.innerHTML = html.h || `<div class="empty"><b>Nothing matches “${escHtml($('q').value)}”</b></div>`;
   $('qCount').textContent = q ? `${html.n} found` : '';
+}
+
+function renderTabs() {
+  const ls = rec.lists, el = $('tabs');
+  el.classList.toggle('hidden', ls.length < 2);
+  if (ls.length < 2) { tab = 'all'; return; }
+  const b = (k, name, n) => `<button class="tab${tab === k ? ' on' : ''}" data-tab="${escHtml(k)}" onclick="setTab(this.dataset.tab)">${escHtml(name)}<span class="c">${n}</span></button>`;
+  el.innerHTML = b('all', 'All', ls.reduce((s, L) => s + L.rows.length, 0)) + ls.map(L => b(listKey(L), shortLabel(L), L.rows.length)).join('');
 }
 
 function noteCard(L, r) {
@@ -200,11 +239,17 @@ function noteCard(L, r) {
 
 function renderLists(q) {
   let h = '', n = 0;
-  for (const L of rec.lists) {
+  const fold = tab === 'all' && rec.lists.length > 1;
+  for (const L of tabLists()) {
     const rows = L.rows.filter(r => matches(L, r, q)); if (!rows.length) continue;
     n += rows.length;
     const src = L.source ? `${escHtml(L.source.file || '')}${L.source.pages ? ', p. ' + escHtml(L.source.pages) : ''}${L.source.at ? ' · ' + escHtml(String(L.source.at).slice(0, 10)) : ''}` : '';
-    h += `<div class="list-head"><h2>${escHtml(L.label)}</h2><span class="n">${plural(L.rows.length, 'note')} · ${plural(L.items.length, 'bid item')}</span><span class="src">${src}</span></div>`;
+    const k = listKey(L), shut = fold && hidden.has(k);
+    const cnt = q ? `${rows.length} of ${plural(L.rows.length, 'note')}` : `${plural(L.rows.length, 'note')} · ${plural(L.items.length, 'bid item')}`;
+    h += fold
+      ? `<div class="list-head fold${shut ? ' shut' : ''}" data-list="${escHtml(k)}" onclick="toggleList(this.dataset.list)"><span class="lchev">▾</span><div class="lh-txt"><h2>${escHtml(L.label)}</h2><div class="n">${cnt}${shut ? ' · <b>hidden, tap to show</b>' : src ? ' · ' + src : ''}</div></div></div>`
+      : `<div class="list-head"><h2>${escHtml(L.label)}</h2><span class="n">${cnt}</span><span class="src">${src}</span></div>`;
+    if (shut) continue;
     if (!q && L.warnings && L.warnings.length) h += `<div class="list-warn">⚠ ${plural(L.warnings.length, 'total')} on the sheets didn’t match the notes read. Check against the plan sheet.</div>`;
     let sheet = null, county = null, group = null;
     h += '<div class="cards">';
@@ -222,12 +267,12 @@ function renderLists(q) {
 }
 
 function renderItems(q) {
-  const tot = FTStruct.itemTotals(rec.lists);
+  const lists = tabLists(), tot = FTStruct.itemTotals(lists);
   tot.sort((a, b) => a.key.localeCompare(b.key));
   let h = '<div class="cards">', n = 0;
   for (const t of tot) {
     const uses = [];
-    for (const L of rec.lists) for (const r of L.rows) if (r.q[t.key] !== undefined) uses.push({ L, r });
+    for (const L of lists) for (const r of L.rows) if (r.q[t.key] !== undefined) uses.push({ L, r });
     const shown = q ? uses.filter(u => matches(u.L, u.r, q) || `${t.no} ${t.key} ${itemDesc(t.key, t)}`.toUpperCase().includes(q)) : uses;
     if (!shown.length) continue;
     n++;
@@ -248,6 +293,52 @@ function renderItems(q) {
     </div>`;
   }
   return { h: n ? h + '</div>' : '', n };
+}
+
+// ── CSV export: what the current tab and search show (hidden lists included) ──
+function csvCell(v) { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+async function exportCsv() {
+  if (!rec || !(rec.lists || []).length) return;
+  const q = $('q').value.trim().toUpperCase(), lists = tabLists(), lines = [];
+  let n = 0;
+  if (view === 'item') {
+    lines.push(['Bid Item', 'Description', 'Unit', 'Structure List Qty', 'Notes', 'Lists', 'AEB Qty', 'AEB Breakouts', 'Difference'].join(','));
+    const tot = FTStruct.itemTotals(lists).sort((a, b) => a.key.localeCompare(b.key));
+    for (const t of tot) {
+      if (q) {
+        const hit = `${t.no} ${t.key} ${itemDesc(t.key, t)}`.toUpperCase().includes(q)
+          || lists.some(L => L.rows.some(r => r.q[t.key] !== undefined && matches(L, r, q)));
+        if (!hit) continue;
+      }
+      const a = aeb.get(t.key), qty = t.unit === 'LS' && t.qty === 1 ? 'LS' : +t.qty.toFixed(3);
+      lines.push([t.no || t.key, itemDesc(t.key, t), t.unit, qty, t.rows, t.lists.join('; '),
+        a ? +a.qty.toFixed(3) : '', a ? a.breakouts.join('; ') : '', a ? +(t.qty - a.qty).toFixed(3) : ''].map(csvCell).join(','));
+      n++;
+    }
+  } else {
+    lines.push(['List', 'County', 'Sheet', 'Group', 'Note', 'Description', 'Station', 'Bid Item', 'Item Description', 'Quantity', 'Unit'].join(','));
+    for (const L of lists) {
+      const items = new Map(L.items.map(i => [i.key, i]));
+      for (const r of L.rows) {
+        if (!matches(L, r, q)) continue;
+        const base = [L.label, r.county ? titleCase(r.county) : '', r.sheet, r.group ? groupName(r.group) : '', r.note, r.desc, r.sta];
+        const keys = Object.keys(r.q);
+        if (!keys.length) lines.push([...base, '', '', '', ''].map(csvCell).join(','));
+        for (const k of keys) {
+          const it = items.get(k) || {}, v = r.q[k];
+          lines.push([...base, it.no || k, itemDesc(k, it), v === 'LS' ? 'LS' : v, v === 'LS' ? '' : it.unit].map(csvCell).join(','));
+        }
+        n++;
+      }
+    }
+  }
+  if (!n) { alert('Nothing to export.'); return; }
+  const proj = (await ftGetAllProjects().catch(() => [])).find(p => p.id === projId) || {};
+  const safe = s => String(s || '').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+  const tl = tab === 'all' ? '' : '_' + safe(shortLabel(lists[0] || {}));
+  const name = `${safe(ftProjectTitle(proj)) || 'project'}_structures${tl}${view === 'item' ? '_by_item' : ''}_${new Date().toLocaleDateString('en-CA')}.csv`;
+  try { await ftSaveTextFile('\uFEFF' + lines.join('\r\n') + '\r\n', name); }
+  catch (e) { console.error('[csv]', e); alert('Export failed: ' + e.message); }
 }
 
 function toggleCard(hd) {
