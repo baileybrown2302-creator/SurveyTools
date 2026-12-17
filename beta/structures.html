@@ -122,7 +122,9 @@ function toggleTheme() {
 }
 const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
 const fmtQ = v => v === 'LS' ? 'LS' : (+v).toLocaleString('en-US', { maximumFractionDigits: 3 });
-const titleCase = s => String(s || '').length <= 4 ? String(s || '') : String(s || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+const titleCase = s => String(s || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+// group headings: “LIGHTING” → Lighting, but short ones like ITS stay as they are
+const groupName = s => String(s || '').length <= 4 ? String(s || '') : titleCase(s);
 const num = v => v === 'LS' ? 1 : +v || 0;
 
 let projId = '', rec = null, aeb = new Map(), view = 'list', open = new Set();
@@ -186,7 +188,7 @@ function noteCard(L, r) {
   return `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
     <div class="note-header" onclick="toggleCard(this)">
       <span class="note-badge badge-${escHtml(L.kind)}">${escHtml(badge)}</span>
-      <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? titleCase(r.group) : '(no description)'))}</div>${r.sta ? `<div class="note-sta">Sta. ${escHtml(r.sta)}</div>` : ''}</div>
+      <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? groupName(r.group) : '(no description)'))}</div>${r.sta ? `<div class="note-sta">Sta. ${escHtml(r.sta)}</div>` : ''}</div>
       <span class="note-count">${plural(keys.length, 'item')}</span><span class="chev">▾</span>
     </div>
     <div class="note-body">${keys.map(k => { const it = items.get(k) || {}; const v = r.q[k];
@@ -241,7 +243,7 @@ function renderItems(q) {
         <div class="note-info"><div class="note-title">${escHtml(itemDesc(t.key, t) || '(no description)')}</div><div class="note-sta">${escHtml(t.lists.join(', '))}</div></div>
         <span class="item-qty">${fmtQ(t.unit === 'LS' && t.qty === 1 ? 'LS' : +t.qty.toFixed(3))} ${escHtml(unit || '')}</span><span class="chev">▾</span>
       </div>
-      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row"><span class="item-bid">${escHtml(r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc || (r.group ? titleCase(r.group) : ''))}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}</span><span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
+      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row"><span class="item-bid">${escHtml(r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc || (r.group ? groupName(r.group) : ''))}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}</span><span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
     </div>`;
   }
   return { h: n ? h + '</div>' : '', n };

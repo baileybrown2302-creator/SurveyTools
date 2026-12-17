@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-v86';
+const CACHE_NAME = 'survey-tool-v87';
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,8 @@ const ASSETS = [
   './icon.png',
   './controlpoints.html',
   './planset.html',
+  './structures.html',
+  './lib/structlists.js',
   './csvconverter.html',
   './bidestimate.html',
   './transfer.html',

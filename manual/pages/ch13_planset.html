@@ -1,21 +1,21 @@
 <!DOCTYPE html><html><head>
-<!-- Chapter 13, PDF pages 35-36 (footer numbers 34-35). Added at the end with:
+<!-- Chapter 13, PDF pages 35-36 (footer numbers 34-35); its third page, structure lists, is ch13_structures.html. Added at the end with:
      python3 tools/manual_pages.py manual/pages/ch13_planset.html 35 --insert
      Rebuild later (replace) with:  python3 tools/manual_pages.py manual/pages/ch13_planset.html 35 --><meta charset="utf-8"><link rel="stylesheet" href="manual.css"></head><body>
 
 <div class="page">
 <div class="chap">CHAPTER 13</div>
 <h1>Plan Set Import</h1>
-<div class="lead">One plan set PDF, read once, for everything the app takes from the plans: control points, project alignments and the datum / grid factor from the Location Control sheets (chapter 6), and the lighting, signal and ITS schedules (chapter 12).</div>
+<div class="lead">One plan set PDF, read once, for everything the app takes from the plans: control points, project alignments and the datum / grid factor from the Location Control sheets (chapter 6), and the lighting, signal and ITS schedules (chapter 12), and the structure lists with their bid items (page 36).</div>
 <h2>Read the whole plan set</h2>
 <div class="row"><div class="txt">
 <ol>
 <li>Home → <span class="b">Plan Set Import</span> (under Projects &amp; data). Pick the <b>project</b>, then tap <span class="b">Tap to choose the plan set PDF</span>.</li>
-<li>The app goes through every page once and lists what it found in two boxes: <b>Location Control</b> (control point tables and Project Alignment sheets) and <b>Schedules</b> (with sheet numbers). Untick a sheet to skip it, or type more page numbers. Panel (breaker) schedules are skipped.</li>
-<li>Tap <span class="b">Read all</span>. Both readers run, one after the other.</li>
+<li>The app goes through every page once and lists what it found in three boxes: <b>Location Control</b> (control point tables and Project Alignment sheets), <b>Schedules</b> (with sheet numbers) and <b>Structure lists</b> (roadway, drainage, lighting &amp; ITS). Untick a sheet to skip it, or type more page numbers. Panel (breaker) schedules are skipped.</li>
+<li>Tap <span class="b">Read all</span>. The readers run one after the other.</li>
 </ol>
-</div><div class="fig"><img src="img/planset_found.jpg">Sheets found in the plan set</div></div>
-<div class="note"><b class="k">SCANNED PLAN SETS</b>A scanned set has no text to search, so nothing is found by itself. Type the Location Control and schedule sheet pages from the index on the title sheet, or tap <span class="b">Search all pages with OCR (slow)</span>: it reads each page's title block once and finds both kinds of sheet. Reading scanned pages takes a while (longer on a phone). OCR needs about 11 MB the first time; <span class="b">Download for offline use</span> on the first screen saves it so it works with no signal.</div>
+</div><div class="fig"><img src="img/planset_structfound.jpg">Sheets found in the plan set</div></div>
+<div class="note"><b class="k">SCANNED PLAN SETS</b>A scanned set has no text to search, so nothing is found by itself. Type the Location Control and schedule sheet pages from the index on the title sheet, or tap <span class="b">Search all pages with OCR (slow)</span>: it reads each page's title block once and finds Location Control and schedule sheets. Structure lists can only be read from a plan set with a text layer. Reading scanned pages takes a while (longer on a phone). OCR needs about 11 MB the first time; <span class="b">Download for offline use</span> on the first screen saves it so it works with no signal.</div>
 <p><b>Only some of it?</b> The Control Points and Schedules imports still work on their own for one kind of sheet.</p>
 <div class="foot"><span>Field Tools — How-To Manual</span><span>34</span></div>
 </div>
@@ -28,8 +28,9 @@
 <li><b>Control points:</b> how many match their station &amp; offset on the alignment (within 0.15'), misreads that were corrected, and any to check against the sheet. Points already in the project (same name) are greyed out and left as they are.</li>
 <li><b>Alignments &amp; datum:</b> each alignment with its length / bearing / curve checks; one with the same name as an alignment already in the project replaces it. What the sheets say about the datum, zone and grid factor. If the project has <b>no factor yet</b>, you can tick <i>Use grid factor … for this project</i>; it is never set for you.</li>
 <li><b>Schedules:</b> item counts by schedule, rows to check, and the <b>alignment for each station label</b>. A label like <code>"S1"</code> is matched to the alignment being imported when the names agree.</li>
+<li><b>Structure lists:</b> notes per list, the TOTAL check and the AEB check (page 36).</li>
 </ul>
-<p>Untick a whole box to leave it out, then <span class="b">Save to project</span>. The last screen lists what was saved, with links to Control Points, Station / Offset and Schedules.</p>
+<p>Untick a whole box to leave it out, then <span class="b">Save to project</span>. The last screen lists what was saved, with links to Control Points, Station / Offset, Schedules and Structure Lists.</p>
 </div><div class="fig"><img src="img/planset_results.jpg">Results: all points check</div></div>
 <div class="note"><b class="k">GOOD TO KNOW</b>Fix schedule rows marked “check” afterwards in Schedules (the Office version's table is easiest). Re-importing a revised plan set keeps statuses, notes and photos. If a control table is turned sideways on the sheet, read those pages with Control Points → Import. In the <b>Office version</b>, open it from the sidebar or a project's <span class="b">Plan set…</span> button.</div>
 <div class="foot"><span>Field Tools — How-To Manual</span><span>35</span></div>

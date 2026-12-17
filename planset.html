@@ -16,6 +16,7 @@
   <script src="lib/alignments.js"></script>
   <script src="lib/plansheets.js"></script>
   <script src="lib/schedules.js"></script>
+  <script src="lib/structlists.js"></script>
   <title>Plan Set Import — Field Tools</title>
   <style>
     :root {
@@ -110,6 +111,7 @@
       <ul>
         <li><b>Location Control</b> sheets: control points, the project alignments, and the datum / grid factor</li>
         <li><b>Lighting, signal and ITS schedule</b> sheets: the Schedules checklist</li>
+        <li><b>Structure lists</b> (roadway, drainage, lighting &amp; ITS): each note with its sheet, description, stations and bid items</li>
       </ul>
     </div>
     <label class="label" for="projSel">Project</label>
@@ -142,6 +144,12 @@
         <div class="sheet-list" id="schList"></div>
         <label class="label" for="schPages">Pages to read (PDF page numbers)</label>
         <input class="input" id="schPages" placeholder="e.g. 157-159, 178-186">
+      </div>
+      <div class="card">
+        <h3>Structure lists <span class="n" id="slCount"></span></h3>
+        <div class="sheet-list" id="slList"></div>
+        <label class="label" for="slPages">Pages to read (PDF page numbers)</label>
+        <input class="input" id="slPages" placeholder="e.g. 8-12">
       </div>
     </div>
     <div class="row" style="margin-top:4px">
@@ -189,7 +197,7 @@ const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
 function show(step) { ['step1', 'step2', 'step3', 'step4'].forEach(s => $(s).classList.toggle('hidden', s !== step)); window.scrollTo(0, 0); }
 
 let projects = [], projId = '', pdfDoc = null, pdfName = '', cancelled = false, busy = false;
-let lcFound = [], schFound = [], res = null;   // res: what was read, see readAll()
+let lcFound = [], schFound = [], slFound = [], slCache = {}, res = null;   // res: what was read, see readAll()
 
 // \u2500\u2500 Project \u2500\u2500
 async function init() {
@@ -246,25 +254,26 @@ async function pdfPicked(inp) {
   } catch (e) { showToast('Could not open the PDF: ' + e.message); return; }
   show('step2');
   $('fileLine').textContent = `${projTitle()} \u00b7 ${pdfName} \u00b7 ${plural(pdfDoc.numPages, 'page')}`;
-  lcFound = []; schFound = []; showFound();
+  lcFound = []; schFound = []; slFound = []; slCache = {}; showFound();
   $('ocrSearchBtn').classList.add('hidden');
   cancelled = false; setBusy(true);
   try {
     const r = await scanText(pdfDoc);
-    lcFound = r.lc; schFound = r.sch; showFound();
+    lcFound = r.lc; schFound = r.sch; slFound = r.sl; showFound();
     if (r.scanned) {
-      $('scanStatus').textContent = 'This plan set is scanned (no text to search). Type the Location Control and schedule sheet pages (the index on the title sheet lists them), or search every page with OCR (slow: a few seconds a page).';
+      $('scanStatus').textContent = 'This plan set is scanned (no text to search). Type the Location Control and schedule sheet pages (the index on the title sheet lists them), or search every page with OCR (slow: a few seconds a page). Structure lists can only be read from plan sets with a text layer.';
       $('ocrSearchBtn').classList.remove('hidden');
     } else if (cancelled) $('scanStatus').textContent = 'Search stopped. Type any pages it did not get to.';
-    else $('scanStatus').textContent = lcFound.length || schFound.length
-      ? `Found ${plural(lcFound.length, 'Location Control sheet')} and ${plural(schFound.length, 'schedule sheet')}. Untick any you don\u2019t want or add pages, then tap Read all.`
-      : 'No Location Control or schedule sheets found. Type the pages to read.';
+    else $('scanStatus').textContent = lcFound.length || schFound.length || slFound.length
+      ? `Found ${plural(lcFound.length, 'Location Control sheet')}, ${plural(schFound.length, 'schedule sheet')} and ${plural(slFound.length, 'structure list sheet')}. Untick any you don\u2019t want or add pages, then tap Read all.`
+      : 'No Location Control, schedule or structure list sheets found. Type the pages to read.';
   } catch (e) { $('scanStatus').textContent = 'Search failed: ' + e.message; console.error(e); }
   setBusy(false);
 }
-// One pass over the text of every page: Location Control sheets (FTPlans) and schedule sheets (FTSched)
+// One pass over the text of every page: Location Control sheets (FTPlans), schedule sheets (FTSched)
+// and structure lists (FTStruct; read here already, the result is kept for Read all)
 async function scanText(pdf) {
-  const pdfjs = await FTPlans.loadPdfJs(), lc = [], sch = [];
+  const pdfjs = await FTPlans.loadPdfJs(), lc = [], sch = [], sl = [];
   let textPages = 0;
   for (let p = 1; p <= pdf.numPages; p++) {
     if (cancelled) break;
@@ -275,8 +284,12 @@ async function scanText(pdf) {
     const c = FTPlans.classify(FTPlans.groupLines(tx.items));
     if (c.control || c.alignment) lc.push({ page: p, control: c.control, alignment: c.alignment });
     const s = FTSched.sheetOfPage(tx, p); if (s) sch.push(s);
+    if (FTStruct.isCandidate(tx.items)) {
+      try { const t = await FTStruct.readPage(pdfjs, page, p); if (t) { slCache[p] = t; sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length }); } }
+      catch (e) { console.warn('structure list page ' + p, e); }
+    }
   }
-  return { lc, sch, scanned: textPages < pdf.numPages * 0.3 };
+  return { lc, sch, sl, scanned: textPages < pdf.numPages * 0.3 };
 }
 // Scanned sets: one OCR read of each page's title block, looking for both kinds of sheet
 async function ocrSearch() {
@@ -313,9 +326,12 @@ function showFound() {
     : '<div class="none">None found.</div>';
   $('schList').innerHTML = schFound.length ? schFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('sch')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml(p.schedule || '')} ${escHtml([...new Set(p.tables || [])].map(t => SCH_NAMES[t] || t).join(', '))}</span></label>`).join('')
     : '<div class="none">None found.</div>';
+  $('slList').innerHTML = slFound.length ? slFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('sl')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml(p.label)} \u00b7 ${plural(p.rows, 'note')}</span></label>`).join('')
+    : '<div class="none">None found.</div>';
+  $('slCount').textContent = slFound.length ? plural(slFound.length, 'sheet') : '';
   $('lcCount').textContent = lcFound.length ? plural(lcFound.length, 'sheet') : '';
   $('schCount').textContent = schFound.length ? plural(schFound.length, 'sheet') : '';
-  syncPages('lc'); syncPages('sch');
+  syncPages('lc'); syncPages('sch'); syncPages('sl');
 }
 function syncPages(k) { $(k + 'Pages').value = pageRangesText([...$(k + 'List').querySelectorAll('input:checked')].map(i => +i.dataset.p)); }
 function startOver(keepProject) {
@@ -328,11 +344,12 @@ function backToPages() { show('step2'); }
 // \u2500\u2500 Read \u2500\u2500
 async function readAll() {
   const lcPages = parsePageRanges($('lcPages').value, pdfDoc.numPages), schPages = parsePageRanges($('schPages').value, pdfDoc.numPages);
-  if (!lcPages.length && !schPages.length) { showToast('Type the pages to read'); return; }
+  const slPages = parsePageRanges($('slPages').value, pdfDoc.numPages);
+  if (!lcPages.length && !schPages.length && !slPages.length) { showToast('Type the pages to read'); return; }
   cancelled = false; setBusy(true);
   const st = t => { $('scanStatus').textContent = t; };
   const t0 = Date.now();
-  const r = { lc: null, sch: null, lcPages, schPages, errors: [] };
+  const r = { lc: null, sch: null, sl: null, lcPages, schPages, slPages, errors: [] };
   try {
     if (lcPages.length) {
       try { r.lc = await FTPlans.readPages(pdfDoc, lcPages, t => st('Location Control: ' + t)); }
@@ -341,6 +358,19 @@ async function readAll() {
     if (schPages.length && !cancelled) {
       try { r.sch = await FTSched.readSheets(pdfDoc, schPages, { onStatus: t => st('Schedules: ' + t), cancel: () => cancelled, fileName: pdfName }); }
       catch (e) { r.errors.push('Schedules: ' + e.message); console.error(e); }
+    }
+    if (slPages.length && !cancelled) {
+      try {
+        const pdfjs = await FTPlans.loadPdfJs(), got = [];
+        r.slMissed = [];
+        for (const p of slPages) {
+          if (cancelled) break;
+          st(`Structure lists: page ${p}`);
+          const t = slCache[p] || await FTStruct.readPage(pdfjs, await pdfDoc.getPage(p), p);
+          if (t) { slCache[p] = t; got.push(t); } else r.slMissed.push(p);
+        }
+        r.sl = FTStruct.combine(got);
+      } catch (e) { r.errors.push('Structure lists: ' + e.message); console.error(e); }
     }
     if (cancelled) { st('Stopped.'); setBusy(false); return; }
     r.secs = Math.round((Date.now() - t0) / 1000);
@@ -354,10 +384,11 @@ async function readAll() {
 }
 // What the project already has, so the preview can say what is new
 async function loadProjectData(r) {
-  const [points, aligns, schItems, schProj, sta] = await Promise.all([
-    ftGetControlPointsByProject(projId), FTAlign.getForProject(projId).catch(() => []), ftGetScheduleItems(projId), ftGetScheduleProject(projId), ftGetSetting('ftStationing', null)]);
+  const [points, aligns, schItems, schProj, sta, slRec, bids] = await Promise.all([
+    ftGetControlPointsByProject(projId), FTAlign.getForProject(projId).catch(() => []), ftGetScheduleItems(projId), ftGetScheduleProject(projId), ftGetSetting('ftStationing', null),
+    ftGetStructureLists(projId), ftGetBidContractsForProject(projId).catch(() => [])]);
   const ps = sta && sta.p && sta.p[projId];
-  r.have = { pointNames: new Set(points.map(p => String(p.name).toLowerCase())), aligns, schItems, schProj: schProj || { projectId: projId, alignMap: {}, imports: [] }, cf: ps && +ps.cf, units: (ps && ps.units) || 'usft' };
+  r.have = { slRec, bidKeys: new Set(bids.flatMap(c => (c.breakouts || []).flatMap(b => (b.items || []).map(i => FTStruct.bidKey(i.bidItem))))), pointNames: new Set(points.map(p => String(p.name).toLowerCase())), aligns, schItems, schProj: schProj || { projectId: projId, alignMap: {}, imports: [] }, cf: ps && +ps.cf, units: (ps && ps.units) || 'usft' };
   // control points in the app's record format (same as the Control Points plan-sheet import)
   r.points = r.lc ? r.lc.points.map(planPointToRecord) : [];
   r.points.forEach(p => { p._exists = r.have.pointNames.has(String(p.name).toLowerCase()); });
@@ -385,8 +416,9 @@ const fmtN = v => v == null || isNaN(v) ? '' : (+v).toFixed(3);
 function renderResults() {
   const r = res, h = [];
   const lcN = r.points.length, alN = r.lc ? r.lc.alignments.length : 0, itN = r.items.filter(i => i.kind !== 'head').length;
-  $('readSummary').innerHTML = `Read ${plural(r.lcPages.length + r.schPages.length, 'page')} in ${r.secs ? r.secs + ' s' : 'under 1 s'}${(r.lc && r.lc.usedOCR) || (r.sch && r.sch.usedOCR) ? ', with OCR' : ''}: `
-    + `<b>${plural(lcN, 'control point')}</b>, <b>${plural(alN, 'alignment')}</b>, <b>${plural(itN, 'schedule item')}</b>. Untick anything you don\u2019t want, then Save.`
+  const slN = r.sl ? r.sl.reduce((s, L) => s + L.rows.length, 0) : 0;
+  $('readSummary').innerHTML = `Read ${plural(r.lcPages.length + r.schPages.length + r.slPages.length, 'page')} in ${r.secs ? r.secs + ' s' : 'under 1 s'}${(r.lc && r.lc.usedOCR) || (r.sch && r.sch.usedOCR) ? ', with OCR' : ''}: `
+    + `<b>${plural(lcN, 'control point')}</b>, <b>${plural(alN, 'alignment')}</b>, <b>${plural(itN, 'schedule item')}</b>${r.slPages.length ? `, <b>${plural(slN, 'structure list note')}</b>` : ''}. Untick anything you don\u2019t want, then Save.`
     + r.errors.map(e => `<br><span class="bad">${escHtml(e)}</span>`).join('');
 
   // Control points
@@ -456,10 +488,41 @@ function renderResults() {
     }
     h.push(`<div class="card"><h3><label><input type="checkbox" id="incSched" ${items.length ? 'checked' : 'disabled'}> Schedules</label><span class="n">${plural(items.length, 'item')}</span></h3>${b}</div>`);
   }
+  // Structure lists
+  if (r.slPages.length) h.push(structCard(r));
   if (!h.length) h.push('<div class="card muted">Nothing was read.</div>');
   $('results').innerHTML = h.join('');
   renderAlignMap();
 }
+// Structure lists: one block per list (roadway, drainage, lighting & ITS), each note with its bid items
+const fmtQ = v => v === 'LS' ? 'LS' : (+v).toLocaleString('en-US', { maximumFractionDigits: 3 });
+function structCard(r) {
+  const lists = r.sl || [];
+  let b = '';
+  if (!lists.length) b += chk('warn', '\u2013', `No structure list table could be read on pages ${escHtml(pageRangesText(r.slPages))}. Only plan sets with a text layer can be read (not scanned ones).`);
+  else {
+    b += `<div class="counts">${lists.map(L => `<span>${escHtml(L.label)} \u00d7 ${L.rows.length}</span>`).join('')}</div>`;
+    if (r.slMissed && r.slMissed.length) b += chk('warn', '\u2013', `No structure list table on ${r.slMissed.length === 1 ? 'page' : 'pages'} ${escHtml(pageRangesText(r.slMissed))}.`);
+    const warn = lists.flatMap(L => L.warnings), okN = lists.reduce((s, L) => s + (L.ok || 0), 0);
+    if (okN && !warn.length) b += chk('ok', '\u2713', 'Every TOTAL on the sheets matches the notes read.');
+    if (warn.length) b += chk('warn', '\u26a0', `${plural(warn.length, 'total')} on the sheets ${warn.length === 1 ? 'doesn\u2019t' : 'don\u2019t'} match the notes read; compare with the sheet:<br>` + warn.slice(0, 8).map(escHtml).join('<br>') + (warn.length > 8 ? `<br>\u2026 ${warn.length - 8} more` : ''));
+    else if (!okN) b += chk('warn', '\u2013', 'No TOTAL rows found to check the quantities against.');
+    if (r.have.bidKeys.size) {
+      const keys = [...new Set(lists.flatMap(L => L.items.map(i => i.key)))].filter(k => /^\d{7}$/.test(k)), miss = keys.filter(k => !r.have.bidKeys.has(k));
+      b += miss.length ? chk('warn', '\u26a0', `${plural(miss.length, 'bid item')} not in this project\u2019s AEB: ${escHtml(miss.map(FTStruct.fmtItem).join(', '))}`) : chk('ok', '\u2713', `All ${plural(keys.length, 'bid item')} are in this project\u2019s AEB.`);
+    }
+    if (r.have.slRec) b += chk('', '\u2139', 'This project already has structure lists: the lists read here replace those of the same kind.');
+    for (const L of lists) {
+      const items = new Map(L.items.map(i => [i.key, i]));
+      b += `<div class="label" style="margin-top:12px">${escHtml(L.label)} \u00b7 ${plural(L.rows.length, 'note')} \u00b7 ${plural(L.items.length, 'bid item')} \u00b7 page${L.pages.length > 1 ? 's' : ''} ${escHtml(pageRangesText(L.pages.map(p => p.page)))}</div>`;
+      b += `<div class="tbl-wrap" style="max-height:34vh"><table class="pv"><thead><tr><th>Sheet</th><th>Note</th><th>Description</th><th>Station</th><th>Bid items</th></tr></thead><tbody>`
+        + L.rows.map(x => `<tr><td>${escHtml(x.sheet)}</td><td><b>${escHtml(x.note)}</b></td><td class="wrap">${escHtml(x.desc || x.group)}</td><td class="wrap">${escHtml(x.sta)}</td><td class="wrap">${Object.entries(x.q).map(([k, v]) => { const it = items.get(k) || {}; return `${escHtml(it.no || '?')} <b>${fmtQ(v)}</b> ${escHtml(v === 'LS' ? '' : it.unit || '')}`; }).join('<br>')}</td></tr>`).join('')
+        + '</tbody></table></div>';
+    }
+  }
+  return `<div class="card"><h3><label><input type="checkbox" id="incStruct" ${noteCount(lists) ? 'checked' : 'disabled'}> Structure lists</label><span class="n">${plural(noteCount(lists), 'note')}</span></h3>${b}</div>`;
+}
+const noteCount = lists => lists.reduce((s, L) => s + L.rows.length, 0);
 // Station labels on the schedules ("S1", "L1", \u2026) \u2192 a project alignment: ones already in the project, or the ones being imported
 const normName = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 function alignChoices() {
@@ -492,9 +555,10 @@ function renderAlignMap() {
 async function saveAll() {
   const r = res; if (!r) return;
   const wantPts = $('incPoints') && $('incPoints').checked, wantSch = $('incSched') && $('incSched').checked, wantGf = $('useGf') && $('useGf').checked;
+  const wantSl = $('incStruct') && $('incStruct').checked;
   const alIdx = [...document.querySelectorAll('.al-cb:checked')].map(c => +c.dataset.i);
   const mapSel = Object.fromEntries([...document.querySelectorAll('#alignMap select')].map(s => [s.dataset.l, s.value]));
-  if (!wantPts && !wantSch && !wantGf && !alIdx.length) { showToast('Nothing ticked to save'); return; }
+  if (!wantPts && !wantSch && !wantGf && !wantSl && !alIdx.length) { showToast('Nothing ticked to save'); return; }
   $('saveBtn').disabled = true;
   const done = [], errs = [];
   try {
@@ -536,8 +600,19 @@ async function saveAll() {
         done.push(`schedules: ${n.added} new, ${n.updated} updated${n.missing ? `, ${n.missing} no longer in the plans (flagged)` : ''}`);
       } catch (e) { errs.push('Schedules not saved: ' + e.message); console.error(e); }
     }
+    // 5. structure lists: one record per project; a list read here replaces the saved list of the same kind
+    if (wantSl) {
+      try {
+        const keyOf = L => L.kind === 'other' ? 'other:' + L.title : L.kind, now = new Date().toISOString();
+        const lists = r.sl.map(L => ({ ...L, source: { file: pdfName, at: now, pages: pageRangesText(L.pages.map(p => p.page)) } }));
+        const keep = ((r.have.slRec && r.have.slRec.lists) || []).filter(L => !lists.some(x => keyOf(x) === keyOf(L)));
+        const all = [...keep, ...lists].sort((a, b) => FTStruct.ORDER.indexOf(a.kind) - FTStruct.ORDER.indexOf(b.kind));
+        await ftSaveStructureLists({ projectId: projId, lists: all });
+        done.push(`structure lists: ${lists.map(L => `${L.label} (${plural(L.rows.length, 'note')})`).join(', ')}`);
+      } catch (e) { errs.push('Structure lists not saved: ' + e.message); console.error(e); }
+    }
   } finally { $('saveBtn').disabled = false; }
-  showDone(done, errs, { pts: wantPts, sch: wantSch, al: alIdx.length || wantGf });
+  showDone(done, errs, { pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl });
 }
 async function saveAlignments(list) {
   const existing = await FTAlign.getForProject(projId), units = res.have.units;
@@ -581,6 +656,7 @@ function showDone(done, errs, what) {
   if (what.pts) links.push(`<a href="controlpoints.html"><b>Control Points</b><span>status of each monument</span></a>`);
   if (what.al) links.push(`<a href="stationing.html"><b>Station / Offset</b><span>check the alignment on the map, Setup</span></a>`);
   if (what.sch) links.push(`<a href="schedules.html${q}"><b>Schedules</b><span>fix rows marked \u201ccheck\u201d</span></a>`);
+  if (what.sl) links.push(`<a href="structures.html${q}"><b>Structure Lists</b><span>notes and their bid items</span></a>`);
   $('doneLinks').innerHTML = links.join('');
   show('step4');
   showToast(errs.length ? 'Saved, with problems' : 'Saved', 3000);

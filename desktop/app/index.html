@@ -178,8 +178,9 @@
 
                 <div class="cl-entry">
                     <div class="cl-date">Dec 17, 2026</div>
-                    <div class="cl-title">Leveling: map of control points</div>
+                    <div class="cl-title">Leveling: map of control points; Structure Lists</div>
                     <ul class="cl-items">
+                        <li>Structure lists are now in the main app and the Office version. Plan Set Import also finds the structure lists in the plan set (roadway, drainage, lighting &amp; ITS) and reads every note: the plan sheet, note number, description, stations, and the bid items with their quantities. It checks the TOTAL rows on the sheets against the notes, and the bid items against the project’s AEB. The new Structure Lists tool (under Bid Items) shows each list like the AEB, grouped by county and sheet: tap a note to see its bid items. “By bid item” adds up each item over all the notes and compares it with the AEB quantity. Search by note, sheet, item number or station. Structure lists go along with the project in Send to crew and backups. See manual chapter 13</li>
                         <li>Leveling: new map button (folded-map icon) at the top of a loop, next to the ••• button. It opens a full-screen map of the project’s control points. The points used in this loop have a blue ring and are joined in the order you shot them. Tap a point for its known elevation and the loop’s elevation, tap ◎ to see where you are, and tap ✕ to close the map. Control points need coordinates, and the project’s coordinate zone comes from Station / Offset. See manual chapter 5</li>
                         <li>Leveling fix: if you void the closing shot and then its BS, the setup is now cancelled and New Setup comes back, instead of IP and FS / Close staying selected</li>
                         <li>Leveling fix: a re-shot closing (or any FS) recalculates the whole loop from the starting BM, so the misclosure is right the first time</li>
@@ -547,7 +548,7 @@
         const groups = [
             { title: 'Projects & data', wide: true, tools: [
                 { icon: 'folder', name: 'Project Manager', desc: 'View, export & import all project data', href: 'project_manager.html', featured: true },
-                { icon: 'file', name: 'Plan Set Import', desc: 'One plan PDF \u2192 control points, alignments & schedules', href: 'planset.html', tag: 'New' },
+                { icon: 'file', name: 'Plan Set Import', desc: 'One plan PDF \u2192 control points, alignments, schedules & structure lists', href: 'planset.html', tag: 'New' },
                 { icon: 'layers', name: 'Material Reference', desc: 'HMA, concrete, granular & Proctor data by contract', href: 'materials.html' },
             ]},
             { title: 'In the field', wide: true, tools: [
@@ -564,6 +565,7 @@
                 { icon: 'ruler', name: 'Area & Volume', desc: 'Rectangle, triangle, trapezoid, circle & spandrel', href: 'area.html' },
                 { icon: 'road', name: 'HMA Tool', desc: 'Tonnage, yield check & RICE density', href: 'hma.html' },
                 { icon: 'clipboard', name: 'Bid Items', desc: 'Agreement Estimate \u2014 bid items by breakout', href: 'bidestimate.html' },
+                { icon: 'clipboard', name: 'Structure Lists', desc: 'Roadway \u00b7 drainage \u00b7 lighting & ITS notes with their bid items', href: 'structures.html', tag: 'New' },
             ]},
             { key: 'testing', title: 'Testing', tools: [
                 { icon: 'microscope', name: 'Thinlift Compaction', desc: 'Nuclear density \u2014 T335 random-location test', href: 'thinlift.html' },

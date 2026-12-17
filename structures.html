@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en" data-ftd-width="1100">
+<head>
+<script src="lib/ft-ui.js"></script>
+<script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Field Tools">
+  <meta name="theme-color" content="#1a1a2e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <script src="db.js"></script>
+  <script src="lib/structlists.js"></script>
+  <title>Structure Lists — Field Tools</title>
+  <style>
+    :root {
+      --bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;
+      --text-primary:#111827;--text-secondary:#374151;--text-tertiary:#6b7280;--text-muted:#9ca3af;
+      --border-primary:#e5e7eb;--border-secondary:#d1d5db;
+      --accent-blue:#3b82f6;--accent-green:#22c55e;--accent-red:#ef4444;--accent-amber:#f59e0b;--accent-orange:#f97316;--accent-purple:#a855f7;
+      --input-bg:#ffffff;--input-border:#d1d5db;--shadow:0 1px 3px rgba(0,0,0,0.08);
+      --warn-bg:#fffbeb;--warn-text:#92400e;--ok-text:#15803d;--bad-text:#b91c1c;
+    }
+    [data-theme="high-contrast"] {
+      --bg-primary:#000;--bg-secondary:#0a0a0a;--bg-tertiary:#111;--text-primary:#fff;--text-secondary:#f0f0f0;--text-tertiary:#ccc;--text-muted:#999;
+      --border-primary:#333;--border-secondary:#444;--input-bg:#111;--input-border:#555;--warn-bg:#2a2000;--warn-text:#fcd34d;--ok-text:#4ade80;--bad-text:#f87171;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;padding-bottom:60px;}
+    .hidden{display:none!important;}
+    .top-nav{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;background:var(--bg-secondary);border-bottom:1px solid var(--border-primary);position:sticky;top:0;z-index:20;}
+    .nav-back{color:var(--accent-blue);text-decoration:none;font-weight:600;font-size:1em;}
+    .nav-title{flex:1;font-weight:800;font-size:1.05em;}
+    .theme-btn{background:var(--bg-tertiary);border:1px solid var(--border-primary);border-radius:8px;padding:6px 10px;color:var(--text-secondary);font-size:0.8em;}
+    .content{padding:12px 14px;max-width:1100px;margin:0 auto;}
+    .btn{border:0;border-radius:9px;padding:8px 12px;font-weight:700;font-size:0.85em;cursor:pointer;font-family:inherit;}
+    .btn-secondary{background:var(--bg-tertiary);color:var(--text-primary);border:1px solid var(--border-secondary);}
+    .btn-primary{background:var(--accent-blue);color:#fff;text-decoration:none;display:inline-block;}
+    .input,select.input{width:100%;padding:9px 10px;border:1.5px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--text-primary);font-size:16px;font-family:inherit;}
+    .muted{color:var(--text-tertiary);font-size:0.85em;}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+    .seg{display:flex;background:var(--bg-tertiary);border:1px solid var(--border-secondary);border-radius:10px;padding:3px;gap:3px;}
+    .seg button{flex:1;border:0;background:none;border-radius:8px;padding:7px 10px;font-weight:700;font-size:0.84em;color:var(--text-secondary);cursor:pointer;font-family:inherit;}
+    .seg button.on{background:var(--bg-secondary);color:var(--accent-blue);box-shadow:var(--shadow);}
+    .tools{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}
+    .search-wrap{display:flex;gap:8px;align-items:center;}
+    .search-count{font-size:0.75em;font-weight:700;color:var(--accent-blue);white-space:nowrap;}
+    .list-head{display:flex;align-items:baseline;gap:8px;margin:16px 2px 8px;}
+    .list-head h2{font-size:1em;font-weight:800;}
+    .list-head .n{font-size:0.8em;color:var(--text-tertiary);font-weight:700;}
+    .list-head .src{margin-left:auto;font-size:0.75em;color:var(--text-muted);text-align:right;}
+    .list-warn{font-size:0.8em;color:var(--warn-text);background:var(--warn-bg);border-radius:8px;padding:6px 10px;margin:0 0 8px;}
+    .cards{display:flex;flex-direction:column;gap:8px;}
+    .sheet-head{font-size:0.75em;font-weight:800;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.4px;margin:6px 2px 0;}
+    /* note cards: same look as the AEB breakouts */
+    .note-card{background:var(--bg-secondary);border:1.5px solid var(--border-primary);border-radius:14px;overflow:hidden;box-shadow:var(--shadow);}
+    .note-header{display:flex;align-items:center;gap:10px;padding:11px 14px;cursor:pointer;user-select:none;}
+    .note-badge{font-size:0.72em;font-weight:800;padding:3px 8px;border-radius:20px;flex-shrink:0;letter-spacing:.3px;white-space:nowrap;}
+    .badge-roadway{background:rgba(59,130,246,0.15);color:var(--accent-blue);}
+    .badge-drainage{background:rgba(34,197,94,0.15);color:var(--accent-green);}
+    .badge-lighting{background:rgba(249,115,22,0.15);color:var(--accent-orange);}
+    .badge-bridge,.badge-other,.badge-item{background:rgba(168,85,247,0.15);color:var(--accent-purple);}
+    .note-info{flex:1;min-width:0;}
+    .note-title{font-size:0.88em;font-weight:700;line-height:1.3;}
+    .note-sta{font-size:0.73em;color:var(--text-muted);margin-top:2px;}
+    .note-count{font-size:0.7em;color:var(--text-muted);font-weight:600;white-space:nowrap;}
+    .chev{color:var(--text-muted);font-size:0.85em;transition:transform .2s;flex-shrink:0;}
+    .note-card.open .chev{transform:rotate(180deg);}
+    .note-body{display:none;border-top:1px solid var(--border-primary);}
+    .note-card.open .note-body{display:block;}
+    .item-row{display:flex;align-items:baseline;gap:10px;padding:9px 14px;border-bottom:1px solid var(--border-primary);}
+    .item-row:last-child{border-bottom:0;}
+    .item-bid{font-size:0.78em;font-weight:800;color:var(--accent-blue);flex-shrink:0;font-variant-numeric:tabular-nums;white-space:nowrap;}
+    .item-desc{flex:1;font-size:0.82em;min-width:0;}
+    .item-qty{font-size:0.8em;color:var(--text-secondary);font-weight:700;flex-shrink:0;white-space:nowrap;font-variant-numeric:tabular-nums;}
+    .aeb{font-size:0.78em;padding:8px 14px;background:var(--bg-tertiary);border-bottom:1px solid var(--border-primary);}
+    .ok{color:var(--ok-text);} .warn{color:var(--warn-text);} .bad{color:var(--bad-text);}
+    .empty{text-align:center;padding:40px 16px;color:var(--text-tertiary);}
+    .empty b{display:block;color:var(--text-primary);font-size:1.05em;margin-bottom:6px;}
+    html.ftd .tools{flex-direction:row;align-items:center;}
+    html.ftd .tools > *{flex:1;}
+    html.ftd .note-title{font-size:0.92em;}
+  </style>
+<link rel="stylesheet" href="lib/desktop.css">
+<script src="lib/desktop.js"></script>
+<link rel="stylesheet" href="lib/ft-ui.css">
+</head>
+<body>
+<div class="top-nav">
+  <a href="index.html" class="nav-back">‹ Menu</a>
+  <span class="nav-title">Structure Lists</span>
+  <button class="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
+</div>
+<div class="content">
+  <div class="tools">
+    <select class="input" id="projSel" onchange="projectChanged()"></select>
+    <div class="seg" id="viewSeg">
+      <button data-v="list" class="on" onclick="setView('list')">By list</button>
+      <button data-v="item" onclick="setView('item')">By bid item</button>
+    </div>
+    <div class="search-wrap">
+      <input class="input" id="q" type="search" placeholder="Search note, sheet, item no., station…" oninput="render()">
+      <span class="search-count" id="qCount"></span>
+    </div>
+  </div>
+  <div class="row" id="listBar" style="justify-content:flex-end">
+    <button class="btn btn-secondary" id="expandBtn" onclick="expandAll()">Expand all</button>
+  </div>
+  <div id="out"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function toggleTheme() {
+  const hc = document.documentElement.getAttribute('data-theme') === 'high-contrast';
+  document.documentElement.setAttribute('data-theme', hc ? '' : 'high-contrast');
+  localStorage.setItem('ft_theme', hc ? '' : 'high-contrast');
+}
+const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
+const fmtQ = v => v === 'LS' ? 'LS' : (+v).toLocaleString('en-US', { maximumFractionDigits: 3 });
+const titleCase = s => String(s || '').toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+// group headings: “LIGHTING” → Lighting, but short ones like ITS stay as they are
+const groupName = s => String(s || '').length <= 4 ? String(s || '') : titleCase(s);
+const num = v => v === 'LS' ? 1 : +v || 0;
+
+let projId = '', rec = null, aeb = new Map(), view = 'list', open = new Set();
+
+async function init() {
+  const qp = new URLSearchParams(location.search).get('project');
+  const last = await ftGetSetting('ftStructView', null);
+  const all = await ftFillProjectSelect($('projSel'), '', '— Select project —');
+  const live = all.filter(p => !p.archived);
+  const want = [qp, last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : '');
+  $('projSel').value = want; projId = want;
+  if (last && last.view) view = last.view;
+  await load();
+}
+async function projectChanged() { projId = $('projSel').value; open.clear(); saveView(); await load(); }
+function saveView() { ftSetSetting('ftStructView', { projId, view }); }
+function setView(v) { view = v; open.clear(); saveView(); render(); }
+
+async function load() {
+  rec = projId ? await ftGetStructureLists(projId) : null;
+  aeb = new Map();
+  if (projId) {
+    // AEB quantities for the same bid items (an item can sit in several breakouts: add them up)
+    for (const c of await ftGetBidContractsForProject(projId).catch(() => []))
+      for (const b of c.breakouts || []) for (const i of b.items || []) {
+        const k = FTStruct.bidKey(i.bidItem); if (!k) continue;
+        const o = aeb.get(k) || { qty: 0, desc: i.description, unit: i.unitMeas, breakouts: [] };
+        o.qty += +i.quantity || 0; if (!o.breakouts.includes(b.no)) o.breakouts.push(b.no);
+        aeb.set(k, o);
+      }
+  }
+  render();
+}
+
+// One search string per note: note, sheet, description, station, item numbers and descriptions
+function hay(L, r) {
+  const its = Object.keys(r.q).map(k => { const it = L.items.find(i => i.key === k) || {}; return `${it.no || ''} ${k} ${it.desc || ''} ${(aeb.get(k) || {}).desc || ''}`; });
+  return `sheet ${r.sheet} note ${r.note} ${r.sheet}${r.note} ${r.desc} ${r.sta} ${r.county} ${its.join(' ')}`.toUpperCase();
+}
+function matches(L, r, q) { if (!q) return true; const h = hay(L, r); return q.split(/\s+/).every(w => h.includes(w)); }
+const itemDesc = (k, it) => (it && it.desc) || (aeb.get(k) || {}).desc || '';
+
+function render() {
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+  const out = $('out'), q = $('q').value.trim().toUpperCase();
+  const q1 = '?project=' + encodeURIComponent(projId);
+  if (!projId) { out.innerHTML = '<div class="empty"><b>Pick a project</b>Structure lists are read from the plan set in Plan Set Import.</div>'; $('qCount').textContent = ''; return; }
+  if (!rec || !(rec.lists || []).length) {
+    out.innerHTML = `<div class="empty"><b>No structure lists yet</b>Read them from the plan set PDF: Plan Set Import finds the roadway, drainage and lighting &amp; ITS structure lists and saves each note with its bid items.<div style="margin-top:14px"><a class="btn btn-primary" href="planset.html${q1}">Open Plan Set Import</a></div></div>`;
+    $('qCount').textContent = ''; return;
+  }
+  $('listBar').classList.toggle('hidden', false);
+  const html = view === 'item' ? renderItems(q) : renderLists(q);
+  out.innerHTML = html.h || `<div class="empty"><b>Nothing matches “${escHtml($('q').value)}”</b></div>`;
+  $('qCount').textContent = q ? `${html.n} found` : '';
+}
+
+function noteCard(L, r) {
+  const id = 'n:' + L.kind + ':' + r.id, items = new Map(L.items.map(i => [i.key, i])), keys = Object.keys(r.q);
+  const badge = r.sheet ? `Sheet ${r.sheet} · Note ${r.note || '–'}` : `Note ${r.note || '–'}`;
+  return `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
+    <div class="note-header" onclick="toggleCard(this)">
+      <span class="note-badge badge-${escHtml(L.kind)}">${escHtml(badge)}</span>
+      <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? groupName(r.group) : '(no description)'))}</div>${r.sta ? `<div class="note-sta">Sta. ${escHtml(r.sta)}</div>` : ''}</div>
+      <span class="note-count">${plural(keys.length, 'item')}</span><span class="chev">▾</span>
+    </div>
+    <div class="note-body">${keys.map(k => { const it = items.get(k) || {}; const v = r.q[k];
+      return `<div class="item-row"><span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('') || '<div class="item-row muted">No quantities on this note.</div>'}
+      ${r.county ? `<div class="item-row muted">${escHtml(titleCase(r.county))} County</div>` : ''}
+    </div></div>`;
+}
+
+function renderLists(q) {
+  let h = '', n = 0;
+  for (const L of rec.lists) {
+    const rows = L.rows.filter(r => matches(L, r, q)); if (!rows.length) continue;
+    n += rows.length;
+    const src = L.source ? `${escHtml(L.source.file || '')}${L.source.pages ? ', p. ' + escHtml(L.source.pages) : ''}${L.source.at ? ' · ' + escHtml(String(L.source.at).slice(0, 10)) : ''}` : '';
+    h += `<div class="list-head"><h2>${escHtml(L.label)}</h2><span class="n">${plural(L.rows.length, 'note')} · ${plural(L.items.length, 'bid item')}</span><span class="src">${src}</span></div>`;
+    if (!q && L.warnings && L.warnings.length) h += `<div class="list-warn">⚠ ${plural(L.warnings.length, 'total')} on the sheets didn’t match the notes read. Check against the plan sheet.</div>`;
+    let sheet = null, county = null, group = null;
+    h += '<div class="cards">';
+    for (const r of rows) {
+      if (r.county !== county) { sheet = null; group = null; }
+      if (r.county !== county && r.county) h += `<div class="sheet-head" style="color:var(--text-secondary)">${escHtml(r.county)} County</div>`;
+      if (r.sheet !== sheet && r.sheet) h += `<div class="sheet-head">Sheet ${escHtml(r.sheet)}</div>`;
+      if (r.group !== group && r.group) h += `<div class="sheet-head">${escHtml(r.group)}</div>`;
+      sheet = r.sheet; county = r.county; group = r.group;
+      h += noteCard(L, r);
+    }
+    h += '</div>';
+  }
+  return { h, n };
+}
+
+function renderItems(q) {
+  const tot = FTStruct.itemTotals(rec.lists);
+  tot.sort((a, b) => a.key.localeCompare(b.key));
+  let h = '<div class="cards">', n = 0;
+  for (const t of tot) {
+    const uses = [];
+    for (const L of rec.lists) for (const r of L.rows) if (r.q[t.key] !== undefined) uses.push({ L, r });
+    const shown = q ? uses.filter(u => matches(u.L, u.r, q) || `${t.no} ${t.key} ${itemDesc(t.key, t)}`.toUpperCase().includes(q)) : uses;
+    if (!shown.length) continue;
+    n++;
+    const a = aeb.get(t.key), id = 'i:' + t.key;
+    const unit = t.unit === 'LS' ? '' : t.unit;
+    let cmp = '';
+    if (a) {
+      const d = +(t.qty - a.qty).toFixed(3);
+      cmp = `<div class="aeb">AEB: <b>${fmtQ(a.qty)} ${escHtml(a.unit || '')}</b> (breakout ${escHtml(a.breakouts.join(', '))}) · ${Math.abs(d) < 0.001 ? '<span class="ok">✓ matches the structure lists</span>' : `<span class="warn">structure lists are ${d > 0 ? d.toLocaleString('en-US') + ' more' : (-d).toLocaleString('en-US') + ' less'}</span>`}</div>`;
+    } else if (aeb.size) cmp = '<div class="aeb warn">Not in this project’s AEB.</div>';
+    h += `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
+      <div class="note-header" onclick="toggleCard(this)">
+        <span class="note-badge badge-item">${escHtml(t.no || t.key)}</span>
+        <div class="note-info"><div class="note-title">${escHtml(itemDesc(t.key, t) || '(no description)')}</div><div class="note-sta">${escHtml(t.lists.join(', '))}</div></div>
+        <span class="item-qty">${fmtQ(t.unit === 'LS' && t.qty === 1 ? 'LS' : +t.qty.toFixed(3))} ${escHtml(unit || '')}</span><span class="chev">▾</span>
+      </div>
+      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row"><span class="item-bid">${escHtml(r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc || (r.group ? groupName(r.group) : ''))}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}</span><span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
+    </div>`;
+  }
+  return { h: n ? h + '</div>' : '', n };
+}
+
+function toggleCard(hd) {
+  const c = hd.parentElement, id = c.dataset.id;
+  c.classList.toggle('open') ? open.add(id) : open.delete(id);
+}
+function expandAll() {
+  const cards = [...document.querySelectorAll('.note-card')], all = cards.every(c => c.classList.contains('open'));
+  cards.forEach(c => { c.classList.toggle('open', !all); all ? open.delete(c.dataset.id) : open.add(c.dataset.id); });
+  $('expandBtn').textContent = all ? 'Expand all' : 'Collapse all';
+}
+
+init().catch(e => { console.error(e); $('out').innerHTML = '<div class="empty"><b>Could not load</b>' + escHtml(e.message) + '</div>'; });
+</script>
+</body>
+</html>
