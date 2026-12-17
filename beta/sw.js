@@ -17,6 +17,7 @@ const ASSETS = [
   './planset.html',
   './structures.html',
   './lib/structlists.js',
+  './lib/ocrsnip.js',
   './csvconverter.html',
   './bidestimate.html',
   './transfer.html',

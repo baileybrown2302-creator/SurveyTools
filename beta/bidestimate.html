@@ -13,6 +13,7 @@
 <link rel="icon" type="image/png" href="./icon.png">
 <link rel="apple-touch-icon" href="./icon.png">
 <script src="db.js"></script><script src="lib/betaseed.js"></script>
+<script src="lib/ocrsnip.js"></script>
 <title>Bid Items — Field Tools</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -445,6 +446,7 @@ textarea.field-input { resize: vertical; min-height: 80px; font-family: inherit;
     <div class="modal-handle"></div>
     <div class="modal-title" id="itemModalTitle">Add Item</div>
     <div class="modal-body">
+      <div id="im_snip"></div>
       <div class="field-row">
         <div class="field-group">
           <label>Bid Item # *</label>
@@ -722,6 +724,7 @@ let editingBreakoutIdx = null;
 let editingItemId = null;
 let editingItemBreakoutIdx = null;
 let pendingImport = null;    // parsed data waiting for confirmation
+let pendingPdf = null;       // its PDF, for the sheet snippets in the review
 let confirmCallback = null;
 let activeBreakoutNoteIdx = null;
 
@@ -1085,6 +1088,7 @@ function openAddItemModal(bIdx) {
   editingItemId = null;
   document.getElementById('itemModalTitle').textContent = 'Add Item';
   ['bidItem','unit','desc','qty','price','cost'].forEach(f => document.getElementById('im_'+f).value='');
+  document.getElementById('im_snip').innerHTML = '';
   document.getElementById('itemModal').classList.add('open');
 }
 function openEditItemModal() {
@@ -1100,9 +1104,10 @@ function openEditItemModal() {
   document.getElementById('im_price').value = item.unitPrice??'';
   document.getElementById('im_cost').value = item.itemCost??'';
   closeItemDetail();
+  document.getElementById('im_snip').innerHTML = '';
   document.getElementById('itemModal').classList.add('open');
 }
-function closeItemModal() { document.getElementById('itemModal').classList.remove('open'); irEdit = null; }
+function closeItemModal() { document.getElementById('itemModal').classList.remove('open'); irEdit = null; document.getElementById('im_snip').innerHTML = ''; }
 async function saveItemModal() {
   if (irEdit) return saveImportItemEdit();
   const bidItem = document.getElementById('im_bidItem').value.trim();
@@ -1230,7 +1235,7 @@ async function handlePdfFile(input) {
     }
     const parsed = parseAgreementEstimate(all, { fileName: file.name, usedOCR });
     overlay.classList.remove('open');
-    pendingImport = parsed;
+    pendingImport = parsed; pendingPdf = pdf;
     showImportReview(parsed);
   } catch(err) {
     overlay.classList.remove('open');
@@ -1419,6 +1424,12 @@ function parseBidItemRow(line, cols, payItemNo) {
   return { id: uid(), bidItem: payItemNo, quantity, unitMeas: unit, description, unitPrice, itemCost, note: '', check, importFlag: flag };
 }
 
+// Where a line is on its page (points, top = 0), for the review's sheet snippet; not saved
+function lineBox(line) {
+  const its = line.items || []; if (!its.length || !line.page) return null;
+  const h = Math.max(6, ...its.map(i => i.h || 0));
+  return { page: line.page, x0: Math.min(...its.map(i => i.x0)), x1: Math.max(...its.map(i => i.x1)), y0: line.y - h * 0.75, y1: line.y + h * 0.75 };
+}
 function parseAgreementEstimate(items, { fileName = '', usedOCR = false } = {}) {
   const lines = groupLines(items);
   const contract = { contractNo: '', projectNo: '', projectId: '', location: '', county: '', contractor: '', designer: '', breakouts: [], constructionTotal: null, usedOCR, warnings: [] };
@@ -1486,12 +1497,14 @@ function parseAgreementEstimate(items, { fileName = '', usedOCR = false } = {}) 
     if (!bk || bk.done || !cols) continue;
     const first = OCR_DIGIT(line.items[0].str.trim());
     if (/^\d{7}$/.test(first) && line.items[0].x1 < cols.qtyRight - 20) {
-      bk.items.push(parseBidItemRow(line, cols, first)); lastItemLine = line; continue;
+      const bi = parseBidItemRow(line, cols, first); bi.src = lineBox(line);
+      bk.items.push(bi); lastItemLine = line; continue;
     }
     // Wrapped description: text only in the description column just below an item
     const prev = bk.items[bk.items.length - 1];
     if (prev && lastItemLine && lastItemLine.page === line.page && line.y - lastItemLine.y < 14 && line.items.every(i => i.x0 >= cols.unitLeft + 30 && (!cols.priceRight || i.x1 < cols.priceRight - 75))) {
       prev.description = fixDescription(prev.description + ' ' + line.items.map(i => i.str).join(' ')); lastItemLine = line;
+      const b2 = lineBox(line); if (prev.src && b2) prev.src = { ...prev.src, x0: Math.min(prev.src.x0, b2.x0), x1: Math.max(prev.src.x1, b2.x1), y1: Math.max(prev.src.y1, b2.y1) };
     }
   }
 
@@ -1535,6 +1548,8 @@ function renderImportChecks(parsed) {
   else h += line(null, 'No breakout totals found to check against');
   if (parsed.contractSubTotal != null) h += line(!!parsed.contractSubTotalOk, `Contract subtotal ${fmtMoney(parsed.contractSubTotal)} ${parsed.contractSubTotalOk ? 'matches' : "doesn't match"} the breakout subtotals`);
   if (parsed.constructionTotal != null) h += line(!!parsed.constructionTotalOk, `Total construction item costs ${fmtMoney(parsed.constructionTotal)} ${parsed.constructionTotalOk ? 'matches' : "doesn't match"} the breakouts`);
+  const snipOf = it => (it.check === 'mismatch' || it.check === 'incomplete' || it.check === 'fixed') ? FTSnip.box(pendingPdf, it.src) : '';
+  if (pendingPdf && all.some(i => i.src && snipOf(i))) h += FTSnip.toggleHtml('Show the PDF under each item to check');
   h += `<div class="ir-list">` + parsed.breakouts.map((b, bi) => {
     const nBad = b.items.filter(i => i.check === 'mismatch' || i.check === 'incomplete').length;
     const nFix = b.items.filter(i => i.check === 'fixed').length;
@@ -1545,11 +1560,12 @@ function renderImportChecks(parsed) {
       ${b.items.map((it, ii) => `<div class="ir-item ${it.check}" onclick="editImportItem(${bi},${ii})">
         <div class="ir-item-top"><span class="ir-no">${esc(it.bidItem)}</span><span class="ir-desc">${esc(it.description || '(no description)')}</span></div>
         <div class="ir-item-nums">${fmtQty(it.quantity)} ${esc(it.unitMeas || '?')} × ${fmtMoney(it.unitPrice)} = ${fmtMoney(it.itemCost)}</div>
-        ${it.importFlag ? `<div class="ir-flag">${esc(it.importFlag)}</div>` : ''}
+        ${it.importFlag ? `<div class="ir-flag">${esc(it.importFlag)}</div>` : ''}${snipOf(it)}
       </div>`).join('')}
     </details>`;
   }).join('') + `</div><p style="font-size:0.8em;color:var(--text-muted);padding:6px 0 4px;">Tap an item to correct it. Contract details can be edited after import.</p>`;
   document.getElementById('ir_checks').innerHTML = h;
+  FTSnip.mount(document.getElementById('ir_checks'));
 }
 let irEdit = null;
 function editImportItem(bi, ii) {
@@ -1561,6 +1577,7 @@ function editImportItem(bi, ii) {
   document.getElementById('im_qty').value = it.quantity ?? '';
   document.getElementById('im_price').value = it.unitPrice ?? '';
   document.getElementById('im_cost').value = it.itemCost ?? '';
+  const sn = document.getElementById('im_snip'); sn.innerHTML = FTSnip.box(pendingPdf, it.src, { always: true }); FTSnip.mount(sn);
   document.getElementById('itemModal').classList.add('open');
 }
 function saveImportItemEdit() {
@@ -1581,7 +1598,7 @@ function saveImportItemEdit() {
 }
 
 function cancelImport() {
-  pendingImport = null;
+  pendingImport = null; pendingPdf = null;
   document.getElementById('importReviewSheet').classList.remove('open');
 }
 
@@ -1635,7 +1652,7 @@ async function finishImport(mode) {
     contracts.unshift(c);
   }
   await ftSaveBidContract(c);
-  pendingImport = null;
+  pendingImport = null; pendingPdf = null;
   document.getElementById('importReviewSheet').classList.remove('open');
   renderContractList();
   openContract(c.id);
