@@ -119,8 +119,11 @@ def test_list_tabs_hide_and_csv_export(new_page):
     d = dl.value
     assert '_structures_Drainage_' in d.suggested_filename and d.suggested_filename.endswith('.csv')
     rows = open(d.path(), encoding='utf-8-sig').read().splitlines()
-    assert rows[0].startswith('List,County,Sheet,Group,Note,Description,Station,Bid Item')
-    assert len(rows) > 1 and all(r.startswith('Drainage Structure List,') for r in rows[1:])
+    # like the plan sheet: item number / description / unit header rows, a row per note, a TOTAL row
+    assert rows[0] == 'County,Sheet,Note,Description,Station,202 0285,603 0170'
+    assert rows[1] == ',,,,,REMOVAL OF CULVERT PIPE,"18-INCH RCP, CLASS III"' and rows[2] == ',,,,Unit,LINFT,LINFT'
+    assert rows[3].startswith('Carson City,3,D1,REMOVE AND REPLACE') and rows[3].endswith(',60,120')
+    assert rows[-1] == ',,,,TOTAL,120,240' and len(rows) == 6
     # by bid item: one row per item, with the AEB quantity
     pg.click('#viewSeg button[data-v="item"]')
     pg.click('#tabs .tab[data-tab="all"]')
@@ -147,8 +150,13 @@ def test_excel_export_tab_per_list(new_page):
     names = wb.sheetnames
     assert 'Roadway' in names and 'Drainage' in names and names[-1] == 'Bid item totals'
     dr = list(wb['Drainage'].iter_rows(values_only=True))
-    assert dr[0][:7] == ('County', 'Sheet', 'Group', 'Note', 'Description', 'Station', 'Bid Item')
-    assert len(dr) > 1 and all(isinstance(r[8], (int, float)) or r[8] in ('LS', None, '') for r in dr[1:])
+    assert dr[0] == ('County', 'Sheet', 'Note', 'Description', 'Station', '202 0285', '603 0170')
+    assert dr[1][5:] == ('REMOVAL OF CULVERT PIPE', '18-INCH RCP, CLASS III') and dr[2][4:] == ('Unit', 'LINFT', 'LINFT')
+    assert dr[3][:3] == ('Carson City', '3', 'D1') and dr[3][5:] == (60, 120)      # quantities are numbers, sheet stays text
+    assert dr[-1][4:] == ('TOTAL', 120, 240)
+    rd = list(wb['Roadway'].iter_rows(values_only=True))
+    assert rd[0][0] == 'Sheet' and rd[3][4:] == (1200, None)                         # no County column when there is none
+    assert wb['Drainage'].freeze_panes == 'A4'
     tot = list(wb['Bid item totals'].iter_rows(values_only=True))
     assert tot[0][:4] == ('Bid Item', 'Description', 'Unit', 'Structure List Qty')
     r = next(r for r in tot[1:] if str(r[0]).replace(' ', '') == '6030170')
