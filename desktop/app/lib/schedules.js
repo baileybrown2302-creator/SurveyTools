@@ -544,8 +544,8 @@
     const ps = P(), pdfjs = await ps.loadPdfJs(), page = await pdf.getPage(p);
     const tx = await ps.pageTextItems(pdfjs, page, p);
     const textOK = ps.textLooksUsable(tx.items);
-    const scale = textOK ? 2.2 : (opts.ocrScale || 3.4);
-    const canvas = await ps.OcrPage.render(page, scale);
+    const canvas = await ps.OcrPage.render(page, textOK ? 2.2 : (opts.ocrScale || 3.4)), scale = canvas.scale;
+    ps.freePage(page);
     const { gray, green, W, H } = grayOf(canvas);
     const rp = findRules(gray, W, H, Math.round(14 * scale));
     const rules = { h: rp.h.map(r => ({ y: r.y / scale, x0: r.x0 / scale, x1: r.x1 / scale })), v: rp.v.map(r => ({ x: r.x / scale, y0: r.y0 / scale, y1: r.y1 / scale })) };
@@ -792,6 +792,7 @@
       if (opts.cancel && opts.cancel()) break;
       if (p % 10 === 1 && opts.onStatus) opts.onStatus(`Looking for schedule sheets… page ${p} of ${pdf.numPages}`);
       const page = await pdf.getPage(p), tx = await ps.pageTextItems(pdfjs, page, p);
+      ps.freePage(page);
       if (!ps.textLooksUsable(tx.items)) continue;
       textPages++;
       const hit = sheetOfPage(tx, p); if (hit) found.push(hit);
@@ -814,16 +815,16 @@
   }
   // Slow search on scanned sets: a quick OCR of each page's title block for "SCHEDULE"
   async function findSheetsOCR(pdf, opts = {}) {
-    const ps = P(), worker = await ps.createOcrWorker(), found = [];
+    const ps = P(), found = [];
+    let worker = await ps.createOcrWorker();
     await worker.setParameters({ tessedit_pageseg_mode: '11' });
     try {
       for (let p = 1; p <= pdf.numPages; p++) {
         if (opts.cancel && opts.cancel()) break;
+        if (p % ps.OCR_RECYCLE === 0) worker = await ps.freshWorker(worker, '11');
         opts.onStatus && opts.onStatus(`Searching scanned pages… ${p} of ${pdf.numPages}${found.length ? ` · found ${found.map(f => f.page).join(', ')}` : ''}`);
-        const page = await pdf.getPage(p), vp = page.getViewport({ scale: 1 }), sc = 1.6;
-        const c = await ps.OcrPage.render(page, sc);
-        const crop = document.createElement('canvas'), x0 = Math.round(vp.width * 0.78 * sc), y0 = Math.round(vp.height * 0.8 * sc);
-        crop.width = c.width - x0; crop.height = c.height - y0; crop.getContext('2d').drawImage(c, x0, y0, crop.width, crop.height, 0, 0, crop.width, crop.height);
+        const page = await pdf.getPage(p), crop = await ps.titleBlock(page, 1.6, 0.78, 0.8);
+        ps.freePage(page);
         const { data } = await worker.recognize(crop);
         const t = (data.words || []).map(w => w.text).join(' ').toUpperCase().replace(/[^A-Z]/g, '');
         if (/SCHEDULE|SCHEDUL|CHEDULE/.test(t) && !/PANELSCHEDULE/.test(t)) found.push({ page: p, sheet: '', schedule: /ITS/.test(t) ? 'ITS' : /SIGNAL/.test(t) ? 'Signal' : /LIGHT|LUMIN/.test(t) ? 'Lighting' : '', tables: [] });

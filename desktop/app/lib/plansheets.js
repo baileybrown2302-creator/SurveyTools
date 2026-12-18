@@ -49,6 +49,14 @@
     return bundled ? T.createWorker('eng', 1, { workerPath: OCR_BASE + 'worker.min.js', corePath: OCR_BASE.replace(/\/$/, ''), langPath: OCR_BASE.replace(/\/$/, ''), workerBlobURL: true, gzip: true })
       : T.createWorker('eng', 1);
   }
+  // A long OCR run grows the engine's memory: start a fresh one every OCR_RECYCLE pages
+  const OCR_RECYCLE = 20;
+  async function freshWorker(old, psm) {
+    try { await old.terminate(); } catch (e) {}
+    const w = await createOcrWorker();
+    if (psm) await w.setParameters({ tessedit_pageseg_mode: psm });
+    return w;
+  }
   // Is the OCR engine saved on this device for offline use? / save it now (service worker keeps it in 'ft-ocr')
   async function ocrCached() {
     try { if (!window.caches) return false; const c = await caches.open('ft-ocr'); for (const f of OCR_FILES) if (!(await c.match(OCR_BASE + f))) return false; return true; } catch (e) { return false; }
@@ -81,10 +89,27 @@
   }
 
   // ── OCR page: full-page sparse pass, plus number-only passes on table columns ──
+  // Phones run out of memory on big scanned sets: pages are freed after use and canvases kept under a pixel budget.
+  const MAX_PX = 24e6;          // 24 MP: an 11x17 sheet at the OCR scale fits; a 22x34 sheet is drawn a little smaller
+  const fitScale = (page, scale) => { const v = page.getViewport({ scale: 1 }); return Math.min(scale, Math.sqrt(MAX_PX / (v.width * v.height))); };
+  // Let pdf.js drop the page's decoded images (a scanned page holds one big picture each)
+  const freePage = page => { try { page && page.cleanup(); } catch (e) {} };
+  // Draw only part of a page (rect in points at scale 1), e.g. the title block: a small canvas instead of the whole sheet
+  async function renderRegion(page, scale, rect) {
+    const vp = page.getViewport({ scale, offsetX: -rect.x0 * scale, offsetY: -rect.y0 * scale }), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round((rect.x1 - rect.x0) * scale)); c.height = Math.max(1, Math.round((rect.y1 - rect.y0) * scale)); c.scale = scale;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: noClip(ctx), viewport: vp }).promise;
+    return c;
+  }
+  // The bottom-right title block of a page (where the sheet title is), drawn for a quick OCR read
+  const titleBlock = (page, scale, fx = 0.72, fy = 0.72) => { const v = page.getViewport({ scale: 1 }); return renderRegion(page, scale, { x0: v.width * fx, x1: v.width, y0: v.height * fy, y1: v.height }); };
   class OcrPage {
     constructor(worker, canvas, scale, pageNo) { this.worker = worker; this.canvas = canvas; this.scale = scale; this.page = pageNo; }
+    // the scale actually used can be lower than asked (MAX_PX): read it from canvas.scale
     static async render(page, scale) {
-      const vp = page.getViewport({ scale }), c = document.createElement('canvas');
+      scale = fitScale(page, scale);
+      const vp = page.getViewport({ scale }), c = document.createElement('canvas'); c.scale = scale;
       c.width = Math.round(vp.width); c.height = Math.round(vp.height);
       const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       await page.render({ canvasContext: noClip(ctx), viewport: vp }).promise;
@@ -94,6 +119,7 @@
       await this.worker.setParameters({ tessedit_pageseg_mode: opts.psm || '11', tessedit_char_whitelist: opts.whitelist || '' });
       const src = rect ? this.crop(rect, opts.cleanLines) : this.canvas;
       const { data } = await this.worker.recognize(src);
+      if (rect) src.width = src.height = 0;
       const ox = rect ? rect.x0 * this.scale : 0, oy = rect ? rect.y0 * this.scale : 0, s = this.scale;
       const words = (data.words || []).filter(w => w.text.trim()).map(w => ({ str: w.text.trim(), x0: (w.bbox.x0 + ox) / s, x1: (w.bbox.x1 + ox) / s, y: ((w.bbox.y0 + w.bbox.y1) / 2 + oy) / s, h: (w.bbox.y1 - w.bbox.y0) / s, conf: w.confidence, page: this.page }));
       const lines = (data.lines || []).filter(l => l.text.trim()).map(l => ({ text: l.text.trim(), x0: (l.bbox.x0 + ox) / s, x1: (l.bbox.x1 + ox) / s, y: ((l.bbox.y0 + l.bbox.y1) / 2 + oy) / s, h: (l.bbox.y1 - l.bbox.y0) / s }));
@@ -737,6 +763,7 @@
     for (let p = 1; p <= pdf.numPages; p++) {
       if (p % 10 === 1 && onStatus) onStatus(`Looking for Location Control sheets\u2026 page ${p} of ${pdf.numPages}`);
       const page = await pdf.getPage(p), { items } = await pageTextItems(pdfjs, page, p);
+      freePage(page);
       if (!textLooksUsable(items)) continue;
       textPages++;
       const c = classify(groupLines(items));
@@ -746,19 +773,20 @@
   }
   // Slow search for scanned sets: OCR the bottom-right title block of every page for "LOCATION CONTROL"
   async function findPagesOCR(pdf, onStatus, cancel) {
-    const worker = await createOcrWorker();
+    let worker = await createOcrWorker();
     await worker.setParameters({ tessedit_pageseg_mode: '11' });
     const found = [];
     try {
       for (let p = 1; p <= pdf.numPages; p++) {
         if (cancel && cancel()) break;
+        if (p % OCR_RECYCLE === 0) worker = await freshWorker(worker, '11');
         if (onStatus) onStatus(`Searching scanned pages\u2026 ${p} of ${pdf.numPages}${found.length ? ` \u00b7 found ${found.map(f => f.page).join(', ')}` : ''}`);
-        const page = await pdf.getPage(p), vp = page.getViewport({ scale: 1 }), sc = 1.6;
-        const c = await OcrPage.render(page, sc), op = new OcrPage(worker, c, sc, p);
-        const { words } = await worker.recognize(op.crop({ x0: vp.width * 0.72, x1: vp.width, y0: vp.height * 0.72, y1: vp.height })).then(r => ({ words: r.data.words || [] }));
+        const page = await pdf.getPage(p), crop = await titleBlock(page, 1.6);
+        freePage(page);
+        const { words } = await worker.recognize(crop).then(r => ({ words: r.data.words || [] }));
+        crop.width = crop.height = 0;
         const t = words.map(w => w.text).join(' ').toUpperCase().replace(/\s+/g, '');
         if (/LOCATIONCONTROL|LOCATI0NCONTROL|OCATIONCONTR/.test(t)) found.push({ page: p });
-        c.width = c.height = 0;
       }
     } finally { await worker.terminate(); }
     return found;
@@ -777,7 +805,7 @@
           usedOCR = true;
           if (!worker) { onStatus && onStatus('Loading OCR engine\u2026 (first use downloads ~10 MB)'); worker = await createOcrWorker(); }
           onStatus && onStatus(`Reading page ${p} with OCR (${n + 1} of ${pageNos.length})\u2026 this takes a while`);
-          const scale = 3.6, canvas = await OcrPage.render(page, scale), op = new OcrPage(worker, canvas, scale, p);
+          const canvas = await OcrPage.render(page, 3.6), op = new OcrPage(worker, canvas, canvas.scale, p);
           const { words } = await op.words(null, { psm: '11' });
           lines = groupLines(words);
           refine = async (rect, wl) => (await op.words(rect, { psm: '6', whitelist: wl, cleanLines: true })).lines;
@@ -793,6 +821,7 @@
         if (kind.alignment) recs.push(...parseAlignmentListing(lines.map(l => ({ ...l, page: p })), tx.w).map(r => ({ ...r, page: p })));
         if (!kind.control && !kind.alignment) warnings.push(`Page ${p}: no control table or alignment listing found`);
         if (cleanup) cleanup();
+        freePage(page);
       }
     } finally { if (worker) await worker.terminate(); }
     const lbl = [...labels][0] || '';
@@ -801,7 +830,7 @@
     return { points: controlPts, alignments: aligns, usedOCR, info: sheetInfo(infoLines), warnings, offsetSign: sign.offsetSign };
   }
 
-  const api = { loadPdfJs, loadTesseract, createOcrWorker, ocrCached, cacheOcr, OCR_BASE, OCR_FILES, pageTextItems, textLooksUsable, OcrPage, wordsOf, cleanNum, findPages, findPagesOCR, readPages, groupLines, parseControlTable, parseAlignmentListing, buildAlignments, checkPoints, parseStation, staCandidates, fmtStation, numVariants, classify, sheetInfo, coordsOf, parseBearing };
+  const api = { loadPdfJs, loadTesseract, createOcrWorker, freshWorker, OCR_RECYCLE, freePage, fitScale, renderRegion, titleBlock, ocrCached, cacheOcr, OCR_BASE, OCR_FILES, pageTextItems, textLooksUsable, OcrPage, wordsOf, cleanNum, findPages, findPagesOCR, readPages, groupLines, parseControlTable, parseAlignmentListing, buildAlignments, checkPoints, parseStation, staCandidates, fmtStation, numVariants, classify, sheetInfo, coordsOf, parseBearing };
   root.FTPlans = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
