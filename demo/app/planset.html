@@ -133,6 +133,7 @@
   <!-- Step 2: sheets found -->
   <div id="step2" class="hidden">
     <div class="muted" id="fileLine"></div>
+    <div class="status-line hidden" id="lastStop" style="color:var(--warn-text, #b45309)"></div>
     <div class="status-line" id="scanStatus"></div>
     <div class="two-col">
       <div class="card">
@@ -198,7 +199,7 @@ function isoDate() { return new Date().toISOString().split('T')[0]; }
 const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
 function show(step) { ['step1', 'step2', 'step3', 'step4'].forEach(s => $(s).classList.toggle('hidden', s !== step)); window.scrollTo(0, 0); }
 
-let projects = [], projId = '', pdfDoc = null, pdfName = '', cancelled = false, busy = false;
+let projects = [], projId = '', pdfDoc = null, pdfName = '', pdfKey = '', cancelled = false, busy = false;
 let lcFound = [], schFound = [], slFound = [], slCache = {}, planNotes = [], res = null;   // res: what was read, see readAll()
 // planNotes: the note legend of each plan sheet [{ page, sheet, notes }], for the structure lists' offsets
 
@@ -212,6 +213,7 @@ async function init() {
   const want = [qp, last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : '');
   $('projSel').value = want; projId = want;
   $('noProject').classList.toggle('hidden', live.length > 0);
+  new MutationObserver(crumb).observe($('scanStatus'), { childList: true, characterData: true, subtree: true });
   ocrStateRefresh();
 }
 function projectChanged() { projId = $('projSel').value; ftSetSetting('ftPlanSet', { projId }); }
@@ -246,19 +248,30 @@ function parsePageRanges(str, max) {
   }
   return [...set].sort((a, b) => a - b);
 }
-function setBusy(on) { busy = on; $('stopBtn').classList.toggle('hidden', !on); $('readBtn').disabled = on; $('ocrSearchBtn').disabled = on; }
+// While busy, the status line is copied to localStorage (written at once, so it survives the phone reloading the
+// page when it runs out of memory). A copy still there when the same PDF is picked again says where it stopped.
+const CRUMB = 'ft_planset_crumb';
+function crumb() { if (busy && pdfKey) try { localStorage.setItem(CRUMB, JSON.stringify({ key: pdfKey, t: $('scanStatus').textContent, at: Date.now() })); } catch (e) {} }
+function showLastStop() {
+  let c = null; try { c = JSON.parse(localStorage.getItem(CRUMB) || 'null'); } catch (e) {}
+  const el = $('lastStop'), hit = c && c.key === pdfKey && c.t;
+  el.classList.toggle('hidden', !hit);
+  if (hit) el.textContent = `Last time, this plan set stopped (the phone probably ran out of memory) at: \u201c${c.t}\u201d`;
+  try { localStorage.removeItem(CRUMB); } catch (e) {}
+}
+function setBusy(on) { busy = on; if (!on) try { localStorage.removeItem(CRUMB); } catch (e) {} $('stopBtn').classList.toggle('hidden', !on); $('readBtn').disabled = on; $('ocrSearchBtn').disabled = on; }
 
 async function pdfPicked(inp) {
   const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
   if (!projId) { showToast('Pick the project first'); return; }
   try {
     const lib = await FTPlans.loadPdfJs();
-    pdfDoc = await lib.getDocument({ data: await f.arrayBuffer() }).promise; pdfName = f.name;
+    pdfDoc = await lib.getDocument({ data: await f.arrayBuffer() }).promise; pdfName = f.name; pdfKey = [f.name, f.size, pdfDoc.numPages].join('|');
   } catch (e) { showToast('Could not open the PDF: ' + e.message); return; }
-  show('step2');
+  show('step2'); showLastStop();
   $('fileLine').textContent = `${projTitle()} \u00b7 ${pdfName} \u00b7 ${plural(pdfDoc.numPages, 'page')}`;
   lcFound = []; schFound = []; slFound = []; slCache = {}; planNotes = []; showFound();
-  $('ocrSearchBtn').classList.add('hidden');
+  $('ocrSearchBtn').classList.add('hidden'); $('ocrSearchBtn').textContent = 'Search all pages with OCR (slow)';
   cancelled = false; setBusy(true);
   try {
     const r = await scanText(pdfDoc);
@@ -266,6 +279,7 @@ async function pdfPicked(inp) {
     if (r.scanned) {
       $('scanStatus').textContent = 'This plan set is scanned (no text to search). Type the Location Control and schedule sheet pages (the index on the title sheet lists them), or search every page with OCR (slow: a few seconds a page). Structure lists can only be read from plan sets with a text layer.';
       $('ocrSearchBtn').classList.remove('hidden');
+      await restoreOcrSearch();
     } else if (cancelled) $('scanStatus').textContent = 'Search stopped. Type any pages it did not get to.';
     else $('scanStatus').textContent = lcFound.length || schFound.length || slFound.length
       ? `Found ${plural(lcFound.length, 'Location Control sheet')}, ${plural(schFound.length, 'schedule sheet')} and ${plural(slFound.length, 'structure list sheet')}. Untick any you don\u2019t want or add pages, then tap Read all.`
@@ -281,48 +295,78 @@ async function scanText(pdf) {
   for (let p = 1; p <= pdf.numPages; p++) {
     if (cancelled) break;
     if (p % 5 === 1) $('scanStatus').textContent = `Looking through the plan set\u2026 page ${p} of ${pdf.numPages}`;
-    const page = await pdf.getPage(p), tx = await FTPlans.pageTextItems(pdfjs, page, p);
-    if (!FTPlans.textLooksUsable(tx.items)) continue;
+    const page = await pdf.getPage(p);
+    try { await scanPage(pdfjs, page, p); } finally { FTPlans.freePage(page); }
+  }
+  return { lc, sch, sl, scanned: textPages < pdf.numPages * 0.3 };
+  async function scanPage(pdfjs, page, p) {
+    const tx = await FTPlans.pageTextItems(pdfjs, page, p);
+    if (!FTPlans.textLooksUsable(tx.items)) return;
     textPages++;
     const c = FTPlans.classify(FTPlans.groupLines(tx.items));
     if (c.control || c.alignment) lc.push({ page: p, control: c.control, alignment: c.alignment });
     const s = FTSched.sheetOfPage(tx, p); if (s) sch.push(s);
     if (FTStruct.isCandidate(tx.items)) {
-      try { const t = await FTStruct.readPage(pdfjs, page, p); if (t) { slCache[p] = t; sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length }); continue; } }
+      try { const t = await FTStruct.readPage(pdfjs, page, p); if (t) { slCache[p] = t; sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length }); return; } }
       catch (e) { console.warn('structure list page ' + p, e); }
     }
     // the note legend of a plan sheet (station and offset of each note, for the structure lists)
     try { const pn = await FTStruct.readPlanPage(pdfjs, page); if (pn.sheet && pn.notes.length) planNotes.push({ page: p, ...pn }); }
     catch (e) { console.warn('plan notes page ' + p, e); }
   }
-  return { lc, sch, sl, scanned: textPages < pdf.numPages * 0.3 };
 }
-// Scanned sets: one OCR read of each page's title block, looking for both kinds of sheet
+// Scanned sets: one OCR read of each page's title block, looking for both kinds of sheet.
+// Progress is saved after every page (setting ftPlanSetOcr), so if the phone runs out of memory and the page
+// reloads, picking the same PDF again continues from where it stopped and keeps the sheets already found.
+const OCR_SAVE = 'ftPlanSetOcr';
+async function restoreOcrSearch() {
+  const sv = await ftGetSetting(OCR_SAVE, null);
+  if (!sv || sv.key !== pdfKey) return;
+  lcFound = sv.lc || []; schFound = sv.sch || []; showFound();
+  for (const k of ['lc', 'sch']) if (sv.pages && sv.pages[k] != null) $(k + 'Pages').value = sv.pages[k];
+  const got = [...lcFound, ...schFound].map(x => x.page);
+  if (sv.next == null) $('scanStatus').textContent = 'The pages you read last time from this plan set are filled in. Tap Read all to read them again.';
+  else if (sv.next > pdfDoc.numPages) $('scanStatus').textContent = `Sheets found by the earlier OCR search of this plan set: ${got.length ? 'pages ' + pageRangesText(got) : 'none'}. Untick any you don\u2019t want or add pages, then tap Read all.`;
+  else {
+    $('scanStatus').textContent = `The earlier OCR search of this plan set stopped at page ${sv.next} of ${pdfDoc.numPages}${got.length ? ' (found pages ' + pageRangesText(got) + ')' : ''}${sv.cur && sv.cur.page === sv.next ? ', where the phone ran out of memory' + (sv.cur.tries >= 2 ? ' twice: Continue skips that page' : '') : ''}. Tap Continue to search the rest.`;
+    $('ocrSearchBtn').textContent = `Continue OCR search from page ${sv.next}`;
+  }
+}
 async function ocrSearch() {
   cancelled = false; setBusy(true);
-  const lc = [], sch = [];
+  const sv = await ftGetSetting(OCR_SAVE, null), resume = sv && sv.key === pdfKey && sv.next != null && sv.next <= pdfDoc.numPages ? sv : null;
+  const lc = resume ? resume.lc || [] : [], sch = resume ? resume.sch || [] : [], skipped = resume ? resume.skipped || [] : [];
+  let from = resume ? resume.next : 1, tries = resume && resume.cur && resume.cur.page === from ? resume.cur.tries : 0;
+  // the phone died twice on this page: leave it out (type it by hand if it is a sheet you need)
+  if (tries >= 2) { skipped.push(from); from++; tries = 0; }
   try {
     $('scanStatus').textContent = 'Loading OCR engine\u2026';
-    const worker = await FTPlans.createOcrWorker();
+    let worker = await FTPlans.createOcrWorker();
     await worker.setParameters({ tessedit_pageseg_mode: '11' });
     try {
-      for (let p = 1; p <= pdfDoc.numPages; p++) {
+      for (let p = from; p <= pdfDoc.numPages; p++) {
         if (cancelled) break;
+        if ((p - from) && (p - from) % FTPlans.OCR_RECYCLE === 0) worker = await FTPlans.freshWorker(worker, '11');
         const got = [...lc.map(x => x.page), ...sch.map(x => x.page)];
         $('scanStatus').textContent = `Searching scanned pages\u2026 ${p} of ${pdfDoc.numPages}${got.length ? ' \u00b7 found ' + pageRangesText(got) : ''}`;
-        const page = await pdfDoc.getPage(p), vp = page.getViewport({ scale: 1 }), sc = 1.6;
-        const c = await FTPlans.OcrPage.render(page, sc), op = new FTPlans.OcrPage(worker, c, sc, p);
-        const { data } = await worker.recognize(op.crop({ x0: vp.width * 0.72, x1: vp.width, y0: vp.height * 0.72, y1: vp.height }));
+        // saved before the page is read: if the phone reloads now, the next try knows which page it was on
+        await ftSetSetting(OCR_SAVE, { key: pdfKey, next: p, cur: { page: p, tries: p === from ? tries + 1 : 1 }, lc, sch, skipped, at: Date.now() });
+        const page = await pdfDoc.getPage(p), crop = await FTPlans.titleBlock(page, 1.6);
+        FTPlans.freePage(page);
+        const { data } = await worker.recognize(crop);
+        crop.width = crop.height = 0;
         const t = (data.words || []).map(w => w.text).join(' ').toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (/LOCATIONCONTROL|LOCATI0NCONTROL|OCATIONCONTR/.test(t)) lc.push({ page: p, control: true, alignment: true, ocr: true });
         else if (/SCHEDULE|SCHEDUL|CHEDULE/.test(t) && !/PANELSCHEDULE/.test(t)) sch.push({ page: p, sheet: '', schedule: /ITS/.test(t) ? 'ITS' : /SIGNAL/.test(t) ? 'Signal' : /LIGHT|LUMIN/.test(t) ? 'Lighting' : '', tables: [] });
-        c.width = c.height = 0;
+        await ftSetSetting(OCR_SAVE, { key: pdfKey, next: p + 1, lc, sch, skipped, at: Date.now() });
       }
     } finally { await worker.terminate(); }
+    $('ocrSearchBtn').textContent = cancelled ? 'Continue OCR search' : 'Search all pages with OCR (slow)';
     lcFound = lc; schFound = sch; showFound();
     $('scanStatus').textContent = lc.length || sch.length
       ? `Found ${plural(lc.length, 'Location Control sheet')} and ${plural(sch.length, 'schedule sheet')}${cancelled ? ' (search stopped)' : ''}. Panel schedules may be listed too; they are skipped when read.`
       : cancelled ? 'Search stopped.' : 'Nothing found by OCR. Type the pages to read.';
+    if (skipped.length) $('scanStatus').textContent += ` Skipped ${skipped.length === 1 ? 'page' : 'pages'} ${pageRangesText(skipped)}: ${skipped.length === 1 ? 'it' : 'they'} made the phone run out of memory. If ${skipped.length === 1 ? 'it is' : 'one is'} a sheet you need, type it in the pages to read.`;
   } catch (e) { $('scanStatus').textContent = 'OCR search failed: ' + e.message; }
   setBusy(false); ocrStateRefresh();
 }
@@ -353,6 +397,11 @@ async function readAll() {
   const slPages = parsePageRanges($('slPages').value, pdfDoc.numPages);
   if (!lcPages.length && !schPages.length && !slPages.length) { showToast('Type the pages to read'); return; }
   cancelled = false; setBusy(true);
+  // remember the pages to read (scanned sets only), in case the phone runs out of memory and reloads the page
+  if ([...lcPages, ...schPages].length) {
+    const sv = await ftGetSetting(OCR_SAVE, null), mine = sv && sv.key === pdfKey;
+    if (mine || $('ocrSearchBtn').offsetParent) await ftSetSetting(OCR_SAVE, { ...(mine ? sv : { key: pdfKey, next: null, lc: lcFound, sch: schFound }), pages: { lc: $('lcPages').value, sch: $('schPages').value }, at: Date.now() });
+  }
   const st = t => { $('scanStatus').textContent = t; };
   const t0 = Date.now();
   const r = { lc: null, sch: null, sl: null, lcPages, schPages, slPages, errors: [] };
@@ -372,7 +421,8 @@ async function readAll() {
         for (const p of slPages) {
           if (cancelled) break;
           st(`Structure lists: page ${p}`);
-          const t = slCache[p] || await FTStruct.readPage(pdfjs, await pdfDoc.getPage(p), p);
+          let t = slCache[p];
+          if (!t) { const pg = await pdfDoc.getPage(p); try { t = await FTStruct.readPage(pdfjs, pg, p); } finally { FTPlans.freePage(pg); } }
           if (t) { slCache[p] = t; got.push(t); } else r.slMissed.push(p);
         }
         r.sl = FTStruct.combine(got);

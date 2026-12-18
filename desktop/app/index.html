@@ -168,7 +168,7 @@
         <!-- Footer + changelog -->
         <div class="home-footer">
             <div>
-            <div class="footer-meta"><span>Last updated Dec 17, 2026</span></div>
+            <div class="footer-meta"><span>Last updated Dec 18, 2026</span></div>
             <div class="update-row">
                 <button class="update-btn" id="updBtn" onclick="checkForUpdates()">⟳ Check for updates</button>
                 <span class="update-ver" id="updVer"></span>
@@ -183,6 +183,14 @@
                 <span id="clToggleLabel">What’s new</span><span id="clChevron"></span>
             </button>
             <div class="changelog" id="changelog">
+
+                <div class="cl-entry">
+                    <div class="cl-date">Dec 18, 2026</div>
+                    <div class="cl-title">Plan Set Import: big scanned plan sets</div>
+                    <ul class="cl-items">
+                        <li>Plan Set Import: big scanned plan sets no longer run a phone out of memory part-way through the OCR search (the screen flashing white and going back to the start). If the page ever reloads, pick the same PDF again: the sheets already found are listed, a line says where it stopped, and <b>Continue OCR search</b> carries on from that page. A page that makes the phone reload twice is skipped and named, so you can type it in by hand.</li>
+                    </ul>
+                </div>
 
                 <div class="cl-entry">
                     <div class="cl-date">Dec 17, 2026</div>

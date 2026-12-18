@@ -13,13 +13,13 @@
  *                                   (html.ftsnip-off), unless opts.always (e.g. in an edit dialog)
  *   FTSnip.row(pdf, src, colspan)   the same as a table row to put under the row it shows
  *   FTSnip.mount(root)              draw the snippets inside root as they scroll into view
- *   FTSnip.render(pdf, src)         → canvas (cached)
+ *   FTSnip.render(pdf, src)         → { url, w, h, cx0 } (a JPEG kept as a blob URL, cached)
  */
 (function (root) {
   'use strict';
   const KEY = 'ft_snips';
   const ZOOM = 1.6;                 // CSS px per page point: plan text (6–8 pt) comes out readable on a phone
-  const MAX_PX = 5e6;               // canvas pixel budget per snippet (iPhone canvas memory)
+  const MAX_PX = 2.5e6;             // canvas pixel budget per snippet (phone memory); kept as a small JPEG afterwards
   const cache = new Map(), reg = new Map(), docIds = new WeakMap(), listeners = [];
   let nextDoc = 1, nextBox = 1, chain = Promise.resolve(), io = null;
 
@@ -66,9 +66,12 @@
     g.fillRect(X(s.x0 - 4), Y(s.y0), (s.x1 - s.x0 + 8) * scale, rh * scale);
     g.strokeStyle = '#ea580c'; g.lineWidth = Math.max(2, scale * 0.9);
     for (const m of s.marks || []) g.strokeRect(X(m.x0 - 2), Y(s.y0 - 1), (m.x1 - m.x0 + 4) * scale, (rh + 2) * scale);
-    c.style.width = (w * ZOOM) + 'px'; c.style.height = (h * ZOOM) + 'px';
-    c.dataset.cx0 = cx0;
-    return c;
+    try { page.cleanup(); } catch (e) {}
+    // a JPEG blob instead of the canvas: a phone keeps dozens of these without running out of memory
+    const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+    c.width = c.height = 0;
+    if (!blob) throw new Error('no picture');
+    return { url: URL.createObjectURL(blob), w: w * ZOOM, h: h * ZOOM, cx0 };
   }
   // One at a time (memory), newest results kept for re-draws of the preview
   function render(pdf, s) {
@@ -78,7 +81,7 @@
     chain = p.catch(() => {});
     cache.set(k, p);
     p.catch(() => cache.delete(k));
-    if (cache.size > 80) cache.delete(cache.keys().next().value);
+    if (cache.size > 150) { const old = cache.keys().next().value; const op = cache.get(old); cache.delete(old); op.then(r => URL.revokeObjectURL(r.url), () => {}); }
     return p;
   }
 
@@ -95,12 +98,12 @@
     el.dataset.done = '1';
     const holder = el.querySelector('.ftsnip-img');
     try {
-      const c = await render(r.pdf, r.s);
-      let pic = c;
-      if (c.isConnected) { pic = document.createElement('canvas'); pic.width = c.width; pic.height = c.height; pic.style.cssText = c.style.cssText; pic.getContext('2d').drawImage(c, 0, 0); }
-      holder.innerHTML = ''; holder.appendChild(pic);
+      const pic = await render(r.pdf, r.s), img = new Image();
+      img.alt = 'Page ' + r.s.page; img.style.width = pic.w + 'px'; img.style.height = pic.h + 'px';
+      holder.innerHTML = ''; holder.appendChild(img);
+      img.src = pic.url;
       // centre the first doubtful cell (or the row's start) when the snippet is wider than the screen
-      const m = (r.s.marks || [])[0], cx0 = +c.dataset.cx0;
+      const m = (r.s.marks || [])[0], cx0 = pic.cx0;
       if (m) holder.scrollLeft = Math.max(0, ((m.x0 + m.x1) / 2 - cx0) * ZOOM - holder.clientWidth / 2);
     } catch (e) { holder.innerHTML = '<span class="ftsnip-wait">Could not show this part of the sheet.</span>'; }
   }
@@ -120,7 +123,7 @@
     st.textContent = `.ftsnip{margin:6px 0 2px;border:1px solid var(--border-color,#cbd5e1);border-radius:8px;background:#fff;overflow:hidden;text-align:left;white-space:normal;cursor:default}
 .ftsnip-cap{font-size:11px;font-weight:600;color:#475569;background:#f1f5f9;padding:3px 8px}
 .ftsnip-img{overflow-x:auto;-webkit-overflow-scrolling:touch;min-height:40px;max-width:100%}
-.ftsnip-img canvas{display:block;max-width:none}
+.ftsnip-img img{display:block;max-width:none}
 .ftsnip-wait{display:block;padding:12px 8px;font-size:12px;color:#64748b}
 .ftsnip-tog{display:flex;align-items:center;gap:8px;font-size:0.88em;margin:8px 0;cursor:pointer}
 .ftsnip-tog input{width:18px;height:18px;flex:none}

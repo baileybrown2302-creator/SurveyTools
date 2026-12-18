@@ -3,17 +3,18 @@ Pages: planset.html, schedules.html, controlpoints.html, bidestimate.html (teste
 The PDFs in tests/data are MADE UP."""
 from conftest import open_beta_with_sample
 from test_planset import open_planset, pick_and_read, P as PLAN_P
-from test_schedules import open_schedules, import_pdf, TEXT_PDF
+from test_schedules import open_schedules, import_pdf, TEXT_PDF, SCAN_PDF
 
 # a drawn snippet: right size, real page pixels (dark ink) and the row tint
-SNIP_STATS = """el => { const c = el.querySelector('canvas'); if (!c) return null;
+SNIP_STATS = """el => { const im = el.querySelector('img'); if (!im) return null;
+  const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
   const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let dark = 0, tint = 0;
-  for (let i = 0; i < d.length; i += 4) { if (d[i] + d[i + 1] + d[i + 2] < 200) dark++; if (d[i] > 230 && d[i + 2] < 200 && d[i + 1] > 180) tint++; }
+  for (let i = 0; i < d.length; i += 4) { if (d[i] + d[i + 1] + d[i + 2] < 200) dark++; if (d[i] > 230 && d[i] - d[i + 2] > 30 && d[i + 1] > 180) tint++; }
   return { w: c.width, h: c.height, dark, tint }; }"""
 
 
 def wait_snip(pg, sel):
-    pg.wait_for_function(f"(() => {{ const e = document.querySelector({sel!r}); return e && e.querySelector('canvas'); }})()", timeout=30000)
+    pg.wait_for_function(f"(() => {{ const e = document.querySelector({sel!r}); const i = e && e.querySelector('img'); return i && i.complete && i.naturalWidth > 0; }})()", timeout=30000)
     s = pg.eval_on_selector(sel, SNIP_STATS)
     assert s['w'] > 200 and s['h'] > 30 and s['dark'] > 50 and s['tint'] > 50, s
     return s
@@ -25,11 +26,11 @@ def test_schedule_reader_keeps_row_place_and_marks_doubtful_cells(new_page):
       const r = await FTSched.readSheets(pdf, [1], {}); const it = r.items.find(i => i.kind === 'signalpole' && i.itemNo === '01A');
       const s = FTSched.snipOf({ ...it, flags: ['OCR not sure: station, offset'] });
       const c = await FTSnip.render(pdf, s);
-      return { src: it.src, s, cw: c.width, ch: c.height }; }""", pg.base + 'tests/data/sample_schedules_scanned.pdf')
+      return { src: it.src, s, cw: c.w, ch: c.h, url: c.url.slice(0, 5) }; }""", pg.base + 'tests/data/sample_schedules_scanned.pdf')
     src = r['src']
     assert src['page'] == 1 and src['x1'] > src['x0'] + 100 and 5 < src['y1'] - src['y0'] < 60, src
     assert len(r['s']['marks']) >= 2       # the station cell(s) and the offset cell are outlined
-    assert r['cw'] > 200 and r['ch'] > 30
+    assert r['cw'] > 200 and r['ch'] > 30 and r['url'] == 'blob:'
 
 
 def test_schedules_preview_shows_sheet_under_rows_to_check(new_page):
@@ -103,3 +104,56 @@ def test_control_points_plan_import_keeps_row_place(new_page):
       return pts.map(p => p._src); }""", pg.base + 'tests/data/sample_planset.pdf')
     assert len(r) == 4 and all(s and s['page'] == 2 for s in r)
     wait_snip(pg, '#previewBody .ftsnip')
+
+
+# ── Memory on big scanned sets (phones reloaded the page part-way through) ──
+
+def test_big_sheets_are_drawn_within_the_pixel_budget(new_page):
+    pg = new_page(); pg.goto(pg.base + 'planset.html'); pg.wait_for_load_state('networkidle')
+    fake = "w => ({ getViewport: () => ({ width: w, height: w * 0.647 }) })"
+    full = pg.evaluate(f"FTPlans.fitScale(({fake})(2448), 3.6)")     # 22x34 sheet
+    half = pg.evaluate(f"FTPlans.fitScale(({fake})(1224), 3.6)")     # 11x17 sheet keeps the OCR scale
+    assert half == 3.6 and 2.3 < full < 3.6
+    assert (2448 * full) * (2448 * 0.647 * full) <= 24e6 + 1
+
+
+def test_ocr_search_continues_after_a_reload(new_page):
+    import os
+    from test_planset import open_planset
+    size = os.path.getsize(SCAN_PDF)
+    pg = new_page(); open_planset(pg)
+    # what a search that died at page 3 of 3 left behind: page 1 found
+    pg.evaluate(f"""ftSetSetting('ftPlanSetOcr', {{ key: ['sample_schedules_scanned.pdf', {size}, 3].join('|'), next: 3,
+      lc: [], sch: [{{ page: 1, sheet: '', schedule: 'Signal', tables: [] }}], at: Date.now() }})""")
+    pg.set_input_files('#pdfInput', SCAN_PDF)
+    pg.wait_for_function("/stopped at page 3/.test(document.getElementById('scanStatus').textContent)", timeout=60000)
+    assert pg.inner_text('#ocrSearchBtn') == 'Continue OCR search from page 3'
+    assert pg.input_value('#schPages') == '1'
+    pg.click('#ocrSearchBtn')
+    pg.wait_for_function("/Found/.test(document.getElementById('scanStatus').textContent)", timeout=120000)
+    assert pg.input_value('#schPages') == '1, 3'
+    sv = pg.evaluate("ftGetSetting('ftPlanSetOcr', null)")
+    assert sv['next'] == 4 and [x['page'] for x in sv['sch']] == [1, 3]
+    # picking it again later lists what was found, with no search
+    pg.evaluate("startOver(true)")
+    pg.set_input_files('#pdfInput', SCAN_PDF)
+    pg.wait_for_function("/earlier OCR search/.test(document.getElementById('scanStatus').textContent)", timeout=60000)
+    assert pg.input_value('#schPages') == '1, 3'
+
+
+def test_page_that_crashed_twice_is_skipped_and_last_stop_shown(new_page):
+    import os
+    from test_planset import open_planset
+    key = f"sample_schedules_scanned.pdf|{os.path.getsize(SCAN_PDF)}|3"
+    pg = new_page(); open_planset(pg)
+    # died twice while on page 2; the status line at that moment was left behind
+    pg.evaluate(f"""ftSetSetting('ftPlanSetOcr', {{ key: '{key}', next: 2, cur: {{ page: 2, tries: 2 }}, lc: [], sch: [{{ page: 1, sheet: '', schedule: 'Signal', tables: [] }}], at: Date.now() }})""")
+    pg.evaluate(f"""localStorage.setItem('ft_planset_crumb', JSON.stringify({{ key: '{key}', t: 'Searching scanned pages\\u2026 2 of 3', at: Date.now() }}))""")
+    pg.set_input_files('#pdfInput', SCAN_PDF)
+    pg.wait_for_function("/stopped at page 2/.test(document.getElementById('scanStatus').textContent)", timeout=60000)
+    assert 'ran out of memory twice' in pg.inner_text('#scanStatus')
+    assert 'Searching scanned pages' in pg.inner_text('#lastStop') and pg.is_visible('#lastStop')
+    pg.click('#ocrSearchBtn')
+    pg.wait_for_function("/Skipped page 2/.test(document.getElementById('scanStatus').textContent)", timeout=120000)
+    assert pg.input_value('#schPages') == '1, 3'
+    assert pg.evaluate("localStorage.getItem('ft_planset_crumb')") is None     # cleared when it finished
