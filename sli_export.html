@@ -79,8 +79,15 @@
     <select class="input" id="projSel" onchange="selectProject(this.value)"></select>
     <a class="btn btn-secondary" id="schedLink" href="schedules.html">Open Schedules</a>
   </div>
-  <div id="noProject" class="box warn hidden">No projects yet. Make one in Project Manager first.</div>
-  <div id="noItems" class="box warn hidden">This project has no schedule items yet. Import the plan set in <b>Schedules</b> (or Plan Set Import) first.</div>
+  <div class="panel" id="planPanel">
+    <h2><span class="n">0</span>Plan set</h2>
+    <p class="muted" id="planLine">Read the plan set PDF: the schedule sheets, plus the Location Control sheets (alignments, control points, grid factor) when the project doesn&rsquo;t have them yet.
+      With no project for this plan set, pick &ldquo;New project from this plan set&rdquo; there. After saving, the map opens on the schedule items so you can check them against the plans.</p>
+    <div class="row" style="margin-top:8px"><button class="btn btn-primary" id="planBtn" onclick="importPlans()">&#11014; Import plan set PDF&hellip;</button>
+      <button class="btn btn-secondary hidden" id="mapBtn" onclick="showMap()">Show schedule items on the map</button></div>
+  </div>
+  <div id="noProject" class="box warn hidden">No projects yet. Import the plan set above to make one from it.</div>
+  <div id="noItems" class="box warn hidden">This project has no schedule items yet. Import the plan set above first.</div>
 
   <div id="mainArea" class="hidden">
     <p class="muted" style="margin-bottom:10px">Makes one Excel file each for <b>Lighting</b>, <b>Signal</b> and <b>ITS</b> for the QT workbook&rsquo;s SLI importer.
@@ -148,9 +155,14 @@ async function reload() {
   bidItems.sort((a, b) => natCmp(a.bidItem, b.bidItem));
   $('bidList').innerHTML = bidItems.map(b => `<option value="${escHtml(b.bidItem)}">${escHtml(b.description)}</option>`).join('');
   $('noItems').classList.toggle('hidden', !!items.length);
+  $('mapBtn').classList.toggle('hidden', !items.length);
   $('mainArea').classList.toggle('hidden', !items.length);
   render();
 }
+
+// ── Plan set import (Plan Set Import page, then the map) ──
+function importPlans() { location.href = 'planset.html?then=sli' + (projId ? '&project=' + encodeURIComponent(projId) : ''); }
+function showMap() { location.href = `stationing.html?project=${encodeURIComponent(projId)}&tab=nav&fit=sched&back=sli`; }
 
 // ── Bid item map: saved per project; the last choice for a component is also the default on other projects ──
 const projMap = () => ((conf.maps = conf.maps || {})[projId] = conf.maps[projId] || {});

@@ -129,3 +129,34 @@ def test_office_only(new_page):
     assert not os.path.exists(os.path.join(ROOT, 'demo', 'app', 'sli_export.html'))
     assert 'sli_export.html' not in open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
     assert "'sli_export.html'" in open(os.path.join(ROOT, 'desktop', 'index.html'), encoding='utf-8').read()
+
+
+def test_plan_set_import_makes_project_and_opens_map(new_page):
+    from test_planset import PDF, pick_and_read
+    pg = new_page(1280)
+    pg.goto(pg.base + 'sli_export.html')
+    pg.wait_for_selector('#noProject:not(.hidden)')
+    pg.click('#planBtn'); pg.wait_for_url('**/planset.html?then=sli')
+    pg.wait_for_function("document.getElementById('projSel').value === '__new'")
+    pick_and_read(pg)
+    assert pg.is_checked('#useGf')                      # the project has no factor yet: ticked by default
+    pg.click('#saveBtn')
+    pg.wait_for_selector('#newProjBox')
+    vals = pg.evaluate("[npContract.value, npEa.value, npName.value]")
+    assert vals[0] == '3999' and vals[2] == 'sample planset'     # contract no. read from the title sheet
+    pg.fill('#npContract', '3999'); pg.fill('#npName', 'Plan Set Sample')
+    pg.click('#npOk')
+    pg.wait_for_url('**/stationing.html?*fit=sched*', timeout=30000)
+    pg.wait_for_selector('#schedFitBar', timeout=20000)
+    bar = pg.inner_text('#schedFitBar')
+    assert ' schedule items on the map' in bar and 'Back to SLI Schedule Export' in bar
+    placed, total = [int(x) for x in bar.split(' schedule')[0].split(' of ')]
+    assert total >= 12 and placed == total
+    projs = pg.evaluate("ftGetAllProjects()")
+    assert len(projs) == 1 and projs[0]['contractNumber'] == '3999'
+    pid = projs[0]['id']
+    ps = pg.evaluate(f"ftGetSetting('ftStationing', null).then(s => s.p['{pid}'])")
+    assert ps['cf'] == 0.9997
+    pg.click('#schedFitBar a')
+    pg.wait_for_selector('#mainArea:not(.hidden)')
+    assert pg.input_value('#projSel') == pid
