@@ -167,8 +167,14 @@ let _notifyPending = false;
 function notify() { if (_notifyPending) return; _notifyPending = true; requestAnimationFrame(() => { _notifyPending = false; renderChips(); hook('onStationUpdate'); }); }
 
 // ═════════ GPS ═════════
+// Office version (desktop/desktop_frame.js sets FT_NO_GPS): never ask for location or compass; maps open on the project
+const NO_GPS = !!window.FT_NO_GPS;
+const GPS_WAIT = NO_GPS ? 'No GPS in the Office version' : 'Waiting for GPS\u2026';
+// With no position there is no nearest alignment: highlight the locked one, else the first one shown
+const idleAlign = () => (NO_GPS && !pos && (aligns.find(a => a.id === PS().lockId) || aligns.find(a => a.visible !== false))) || null;
 let gpsWatchId = null, gpsDenied = false;
 function startGPS() {
+  if (NO_GPS) return;
   if (!('geolocation' in navigator)) { const c = $('gpsChip'); if (c) { c.textContent = 'GPS not available'; c.className = 'chip bad'; } return; }
   if (gpsWatchId != null) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
   gpsWatchId = navigator.geolocation.watchPosition(p => {
@@ -233,6 +239,7 @@ function stopCompass() {
 }
 let onOrientAny = null;
 async function enableCompass(restart) {
+  if (NO_GPS) return;
   if (compassOn && !restart) return;
   if (compassOn) stopCompass();
   const cc = $('compassChip'); if (cc) { cc.textContent = '🧭 asking…'; cc.className = 'chip'; }

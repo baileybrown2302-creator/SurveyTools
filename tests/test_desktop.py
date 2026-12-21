@@ -142,3 +142,63 @@ def test_dashboard_buttons_open_the_right_screen(new_page):
     pg.click('#nav a[data-page=""]'); wait_rows(pg, 1)
     pg.get_by_role('button', name='New project').click()
     f.locator('#projectModal:not(.hidden)').wait_for(timeout=10000)
+
+
+# ── The Office version never asks for the computer's location: maps open on the project instead ──
+GEO_SPY = """(() => { window.__geo = 0; const g = { watchPosition() { window.__geo++; return 1; }, getCurrentPosition() { window.__geo++; }, clearWatch() {} };
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, get: () => g }); })()"""
+
+SEED2 = """async () => {
+  await ftSaveProject({id:'proj_t2', name:'Other job', created:'2026-11-02'});
+  for (const [i, n, e] of [[1, 4000000*3.2808333333, 800000*3.2808333333], [2, 4000300*3.2808333333, 800200*3.2808333333]])
+    await ftSaveControlPoint({id:'cp_o'+i, projectId:'proj_t2', name:'CP '+i, status:'uncategorized', northing:n, easting:e});
+}"""
+
+IN_VIEW = """([el, pts]) => { const m = FTMap.mapOf(document.getElementById(el)); if (!m) return false; const b = m.getBounds();
+  return m.getZoom() >= 13 && pts.every(([N, E]) => { const r = gridToLL(N, E); return b.contains([r.lat, r.lon]); }); }"""
+
+
+@pytest.mark.parametrize('page,el', [('stationing.html', 'planCur'), ('alignment_photo.html', 'planCanvas')])
+def test_office_map_opens_on_project_without_location(new_page, page, el):
+    pg = new_page(1440)
+    pg.add_init_script(GEO_SPY)
+    pg.goto(pg.base + 'project_manager.html')
+    pg.evaluate(SEED); pg.evaluate(SEED2)
+    pg.goto(pg.base + f'desktop/app/{page}?project=proj_t1')
+    pg.wait_for_function(IN_VIEW, arg=[el, [[1000, 2000], [3000, 2000]]], timeout=10000)
+    assert pg.locator('#gpsChip').is_hidden() and pg.locator('#compassChip').is_hidden()
+    assert pg.locator('a[title="Follow my position"]').count() == 0
+    assert pg.locator('#roAlign').inner_text() == 'CL US-50'
+    assert pg.locator('.ftmap-sta').count() > 0          # station labels still show without a position
+    # another project (control points only, no alignment): the map moves there
+    pg.evaluate("async () => { G.projId = 'proj_t2'; saveSettings(); await switchProject(); }")
+    pg.wait_for_function(IN_VIEW, arg=[el, [[4000000*3.2808333333, 800000*3.2808333333], [4000300*3.2808333333, 800200*3.2808333333]]], timeout=10000)
+    assert pg.evaluate('window.__geo') == 0
+
+
+def test_main_still_uses_location(new_page):
+    pg = new_page(430)
+    pg.add_init_script(GEO_SPY)
+    pg.goto(pg.base + 'stationing.html')
+    pg.wait_for_function('window.__geo > 0')
+    assert pg.locator('#gpsChip').is_visible()
+
+
+@pytest.mark.parametrize('page,field', [('soilcompaction.html', 'f_station'), ('thinlift.html', 'f_beginStation')])
+def test_office_has_no_fill_from_gps_button(new_page, page, field):
+    pg = new_page(1280)
+    for path, n in (('', 1), ('desktop/app/', 0)):
+        pg.goto(pg.base + path + page)
+        pg.wait_for_function("window.FTSta")
+        pg.wait_for_timeout(300)
+        assert pg.evaluate("f => +!!document.getElementById(f).dataset.ftstaGps", field) == n
+
+
+@pytest.mark.parametrize('path,n', [('', 1), ('desktop/app/', 0)])
+def test_level_loop_map_position_button(new_page, path, n):
+    pg = new_page(1280)
+    pg.goto(pg.base + path + 'leveling.html')
+    pg.wait_for_function('window.FTLevelMap')
+    pg.evaluate("FTLevelMap.open({rows: []})")
+    pg.wait_for_selector('a[title="Zoom to the loop"]')
+    assert pg.locator('a[title="Show my position"]').count() == n
