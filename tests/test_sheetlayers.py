@@ -168,5 +168,85 @@ def test_station_equation_side_from_page_order(new_page):
       const out = [{ page: 1, sheetNo: '4', placed: true, fit: f(1000) }, { page: 2, sheetNo: '5', placed: true, fit: f(31100), alts: [f(1100)] },
         { page: 3, sheetNo: '6', placed: true, fit: f(1200) }, { page: 9, sheetNo: 'ST1', placed: true, fit: f(31000), alts: [f(1000)] },
         { page: 10, sheetNo: 'ST2', placed: true, fit: f(31100) }];
+      return FTSheets.pageOrder(out).map(r => r.fit.midInt + (r.byOrder ? '*' : '') + (r.others ? '/' + r.others.map(o => o.midInt).join(',') : '')); }""")
+    # the other place is kept, so the sheet can be moved there by hand
+    assert r == ['1000', '1100*/31100', '1200', '31000/1000', '31100']
+    # a lone sheet (no other sheet of its series on the line) goes next to the sheets its notes name ("SEE SHEET 6")
+    r = pg.evaluate("""() => {
+      const T = (E) => ({ a: 1, b: 0, tx: E, ty: 0 }), f = (mid, E) => ({ alignId: 'A', midInt: mid, T: T(E) });
+      const out = [{ page: 1, sheetNo: '4', placed: true, fit: f(1000, 0), W: 100, H: 100 }, { page: 2, sheetNo: '6', placed: true, fit: f(31000, 9000), W: 100, H: 100 },
+        { page: 5, sheetNo: 'D1', placed: true, fit: f(1000, 0), alts: [f(31000, 9000)], refs: ['6'], W: 100, H: 100 }];
       return FTSheets.pageOrder(out).map(r => r.fit.midInt + (r.byOrder ? '*' : '')); }""")
-    assert r == ['1000', '1100*', '1200', '31000', '31100']
+    assert r == ['1000', '31000', '31000*']
+
+
+# A scanned sheet (a picture only, no text) with two strips on straight parts of the sample line: the top strip
+# labelled 13, 14, 15, the bottom one only "20".
+SCANNED = r"""async () => {
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'lib/jspdf.umd.min.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  const al = aligns.find(a => a.poly), W = 1224, H = 792, sc = 40 / 72, truth = [];   // 1" = 40'
+  const doc = new jspdf.jsPDF({ unit: 'pt', format: [W, H], orientation: 'landscape' });
+  const strip = (cy, from, to, labels) => {
+    // the strip's line runs left to right across the page through (W/2, cy), at the centre station
+    const mid = (from + to) / 2, I = FTAlign.resolveSta(al, mid).internal, c = FTAlign.pointAt(al.poly, I, 0), c1 = FTAlign.pointAt(al.poly, I + 1, 0), r = Math.atan2(c1.y - c.y, c1.x - c.x);
+    const a = sc * Math.cos(r), b = sc * Math.sin(r), T = { a, b, tx: c.x - a * W / 2 - b * cy, ty: c.y - b * W / 2 + a * cy };
+    truth.push(T);
+    doc.setLineWidth(1);
+    for (let k = from - 40; k < to + 40; k += 10) {
+      const g0 = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, k).internal, 0), g1 = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, k + 10).internal, 0);
+      const p0 = FTSheets.inverse(T, g0.x, g0.y), p1 = FTSheets.inverse(T, g1.x, g1.y); doc.line(p0.x, p0.y, p1.x, p1.y);
+    }
+    doc.setFontSize(13);
+    for (let k = Math.ceil(from / 100) * 100; k <= to; k += 100) {
+      const g = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, k).internal, 0), p = FTSheets.inverse(T, g.x, g.y);
+      doc.setLineWidth(1.2); doc.line(p.x, p.y, p.x, p.y - 9);
+      if (labels.includes(k)) { const s = String(k / 100); doc.text(s, p.x - doc.getTextWidth(s) / 2, p.y + 17); }
+    }
+  };
+  strip(230, 1300, 1600, [1300, 1400, 1500]);
+  strip(560, 1900, 2150, [2000]);
+  doc.setLineWidth(1.5); doc.line(30, 20, W - 30, 20); doc.line(W - 30, 20, W - 30, H - 20); doc.line(W - 30, H - 20, 30, H - 20); doc.line(30, H - 20, 30, 20);
+  doc.line(30, 400, W - 30, 400);
+  doc.setFontSize(10);
+  for (let i = 0; i < 8; i++) { doc.text('NOTE ' + (i + 1) + ' CONSTRUCT DITCH PER PLANS', 60, 300 + i * 12); doc.text('NOTE ' + (i + 9) + ' PLACE RIPRAP PER PLANS', 60, 630 + i * 12); }
+  doc.setFontSize(16); doc.text('DRAINAGE PLAN', W - 260, H - 40);
+  // scan it: draw the page to a picture and make a PDF of only that picture
+  const pdf = await FTSheets.openPdf(new Uint8Array(doc.output('arraybuffer'))), page = await pdf.getPage(1), vp = page.getViewport({ scale: 2 });
+  const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  const scan = new jspdf.jsPDF({ unit: 'pt', format: [W, H], orientation: 'landscape' });
+  scan.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, W, H);
+  window._truth = truth;
+  window._scanBytes = new Uint8Array(scan.output('arraybuffer'));
+}"""
+
+
+def test_scanned_sheet_with_two_strips(new_page):
+    pg = new_page(width=1280, height=900); open_beta_with_sample(pg)
+    pg.goto(pg.base + f'beta/stationing.html?project={P}&tab=nav')
+    pg.wait_for_function("typeof FTSheets !== 'undefined' && aligns.some(a => a.poly)", timeout=15000)
+    pg.evaluate(SCANNED)
+    found = pg.evaluate("""async () => { const pdf = await FTSheets.openPdf(window._scanBytes); window._pdf = pdf;
+      return (await FTSheets.scanPdf(pdf)).map(r => ({ page: r.page, part: r.part, placed: r.placed, scanned: r.scanned, why: r.why || '', type: r.type, T: r.fit && r.fit.T, frame: r.frame, keep: r.keep })); }""")
+    assert len(found) == 2, [(r['why'], r['type'], r['frame']) for r in found]
+    one, two = found
+    assert one['scanned'] and one['placed'] and two['placed'] and (one['part'], two['part']) == (1, 2), found
+    assert one['type'] == 'drainage'
+    truth = pg.evaluate('window._truth')
+    for k, r, ys in ((0, one, (60, 380)), (1, two, (420, 740))):
+        T, F = truth[k], r['T']
+        for x in (60, 1164):
+            for y in ys:
+                e1, n1 = T['a'] * x + T['b'] * y + T['tx'], T['b'] * x - T['a'] * y + T['ty']
+                e2, n2 = F['a'] * x + F['b'] * y + F['tx'], F['b'] * x - F['a'] * y + F['ty']
+                assert ((e1 - e2) ** 2 + (n1 - n2) ** 2) ** 0.5 < 4, (k, x, y, F, T)
+    # the border is found in the picture, and the strips are split between them
+    assert all(abs(a - b) < 3 for a, b in zip(one['frame'], [30, 20, 1194, 772])), one['frame']
+    assert one['keep'][0]['ny'] < -0.9 and two['keep'][0]['ny'] > 0.9 and 330 < one['keep'][0]['y'] < 470
+    # both strips saved as sheets of the page, each cut to its half
+    n = pg.evaluate("""async () => { const list = (await FTSheets.scanPdf(window._pdf)).filter(r => r.placed);
+      return FTSheets.addSheets(window._pdf, list, { file: 'scan.pdf', px: 1200 }); }""")
+    assert n == 2
+    clips = pg.evaluate("FTSheets.load(G.projId, true).then(r => r.sheets.map(s => [s.part, Math.min(...s.clip.map(p => p[1])), Math.max(...s.clip.map(p => p[1]))]))")
+    by = {c[0]: c for c in clips}
+    assert by[1][1] < 30 and 330 < by[1][2] < 470 and 330 < by[2][1] < 470 and by[2][2] > 760, clips
