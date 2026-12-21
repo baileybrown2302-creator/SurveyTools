@@ -420,6 +420,7 @@
       if (R.side >= 0) { it.side = parseSide(cell(row, R.side)); if (!it.side && it.offAbs) it.flags.push('no LT/RT'); }
       if (it.offAbs != null) it.off = it.side === 'LT' ? -it.offAbs : it.offAbs;
       it.existing = (R.ex != null && R.ex >= 0 && isX(cell(row, R.ex))) || !!row.green;
+      if (row.green) it.green = true;   // drawn in green on the sheet (kept so exports can show it green)
       if (R.remove >= 0 && isX(cell(row, R.remove))) it.removeExisting = true;
       if (R.type >= 0) it.type = cell(row, R.type).replace(/\bNO[,.]?\s*(?=\d)/g, 'NO. ').replace(/BOX\.\s*MOD/, 'BOX, MOD');
       if (R.lumType >= 0) it.lumType = cell(row, R.lumType);
@@ -463,7 +464,7 @@
     // heads take their pole's number and location (after repairs)
     for (const h of items.filter(i => i.kind === 'head')) {
       const p = h.pole; delete h.pole;
-      Object.assign(h, { itemNo: p.itemNo + '-H' + h.n, parentNo: p.itemNo, align: p.align, sta: p.sta, off: p.off, offAbs: p.offAbs, side: p.side, existing: p.existing });
+      Object.assign(h, { itemNo: p.itemNo + '-H' + h.n, parentNo: p.itemNo, align: p.align, sta: p.sta, off: p.off, offAbs: p.offAbs, side: p.side, existing: p.existing, green: p.green });
       delete h.n;
     }
     return items;

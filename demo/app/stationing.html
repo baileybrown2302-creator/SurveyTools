@@ -602,11 +602,29 @@ function exportStakeCSV() {
 }
 function onProjectChange() { fillTargetForm(); }
 
+// Shown inside the SLI Schedule Export page's Map tab: no top bar
+if (new URLSearchParams(location.search).get('embed')) { document.documentElement.classList.add('ft-embed'); const es = document.createElement('style'); es.textContent = '.ft-embed .top-nav{display:none!important}'; document.head.appendChild(es); }
 initTabs(['cur', 'nav', 'setup']);
 const _sw = window.switchTab;
 window.switchTab = t => { tab = t; if (t === 'nav') fillTargetForm(); _sw(t); };
 document.querySelectorAll('.mode-tab[data-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'nav') fillTargetForm(); }, true));
-stationingInit().then(() => { const q = new URLSearchParams(location.search); if (q.get('tab') === 'nav') switchTab('nav'); if (q.get('sched')) navToSchedItem(q.get('sched')); });
+stationingInit().then(() => { const q = new URLSearchParams(location.search); if (q.get('tab') === 'nav') switchTab('nav'); if (q.get('sched')) navToSchedItem(q.get('sched')); if (q.get('fit') === 'sched') showSchedOnMap(q.get('back')); });
+// After a plan set import (Office SLI export): the Navigate map zoomed to the schedule items, to check them against the plans
+async function showSchedOnMap(back) {
+  switchTab('nav');
+  const el = document.getElementById('planNav');
+  for (let i = 0; i < 40 && !(FTMap.mapOf && FTMap.mapOf(el)); i++) { if (typeof drawPlan === 'function') drawPlan(el, {}); await new Promise(r => setTimeout(r, 100)); }
+  if (!FTMap.mapOf(el)) return;
+  const r = await FTMap.fitSched(el);
+  const bar = document.createElement('div');
+  bar.id = 'schedFitBar';
+  bar.style.cssText = 'margin:8px 0;padding:9px 11px;border-radius:9px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:.9em;line-height:1.4';
+  const miss = r.total - r.placed;
+  bar.innerHTML = `<b>${r.placed} of ${r.total} schedule items on the map</b> (conduit runs are drawn between their ends). Check them against the plan sheets: tap one for its number, station and offset.` +
+    (miss ? ` ${miss} ${miss === 1 ? 'has' : 'have'} no station, or ${miss === 1 ? 'its' : 'their'} alignment isn\u2019t set (Schedules \u203a Alignments).` : '') +
+    (back === 'sli' ? ` <a href="sli_export.html" style="font-weight:700">\u2039 Back to SLI Schedule Export</a>` : '');
+  el.parentNode.insertBefore(bar, el);
+}
 </script>
 </body>
 </html>

@@ -142,8 +142,9 @@ Finish (once, just before asking the owner to merge):
   served without a charset.
 - Watch apostrophes inside single-quoted JS strings and inside HTML attribute templates; they have broken pages before.
 - Compass and GPS need user gestures on iOS. Computers with no touch screen don't get the automatic compass-help pop-up.
-- Don't add automatic combined/grid-factor detection. The owner sets factors in the office; the Control
-  Points import only **offers** the sheet's factor.
+- Grid factor: Plan Set Import ticks "Use grid factor" by default (owner, 2026-12-21) only when the project has no
+  factor yet, and sets the sheet's zone if none is set; it never changes a factor already set. Elsewhere (e.g. the
+  Control Points import) the sheet's factor is only **offered**. Don't add any other automatic factor detection.
 - Keep features working offline; CDN libraries need a bundled copy or a graceful fallback.
 
 ## Working efficiently (tokens)

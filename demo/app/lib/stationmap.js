@@ -643,5 +643,18 @@ const FTMap = (() => {
   }
   // Tabs hide maps; make them re-measure when shown again
   function hidden() { maps.forEach(st => { st.wasHidden = true; }); }
-  return { update, hidden, refreshTicks, TICK_DEFAULTS, schedWhere: it => { return schWhere(it); }, schedReload: () => schLoad(true), mapOf: el => (maps.get(el) || {}).m, structParse: strParse, structWhere: (r, L) => strWhere(r, L) };
+  // Zoom a map to the project's schedule items (and show them if the filter hid them). → { placed, total }
+  async function fitSched(el) {
+    await schLoad(true);
+    if (Array.isArray(G.mapHide) && G.mapHide.some(id => id === 'sch' || id.startsWith('sch/'))) { G.mapHide = G.mapHide.filter(id => !(id === 'sch' || id.startsWith('sch/'))); saveSettings(); }
+    const pts = [], list = schCache.items.filter(i => i.kind !== 'conduit');   // conduit runs are drawn between their ends
+    for (const it of list) { const w = schWhere(it); if (w) pts.push(ll(w.N, w.E)); }
+    const st = maps.get(el);
+    if (st) {
+      st.schKey = ''; drawSched(st); st.follow = false;
+      if (pts.length) st.m.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 19 }); else { const b = alBounds(); if (b) st.m.fitBounds(b, { padding: [20, 20] }); }
+    }
+    return { placed: pts.length, total: list.length };
+  }
+  return { update, hidden, refreshTicks, fitSched, TICK_DEFAULTS, schedWhere: it => { return schWhere(it); }, schedReload: () => schLoad(true), mapOf: el => (maps.get(el) || {}).m, structParse: strParse, structWhere: (r, L) => strWhere(r, L) };
 })();

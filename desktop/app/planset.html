@@ -121,7 +121,7 @@
     </div>
     <label class="label" for="projSel">Project</label>
     <select class="input" id="projSel" onchange="projectChanged()"></select>
-    <div id="noProject" class="muted hidden" style="margin-top:6px">No projects yet. Make one in <a href="project_manager.html">Project Manager</a> first.</div>
+    <div id="noProject" class="muted hidden" style="margin-top:6px">No projects yet: keep <b>New project from this plan set</b> (you fill in its numbers before saving), or make one in <a href="project_manager.html">Project Manager</a>.</div>
     <div style="margin-top:12px">
       <label class="drop" for="pdfInput" id="dropLbl"><span class="ftd-hide">Tap to choose the plan set PDF</span><span class="ftd-only">Click to choose the plan set PDF</span></label>
       <input type="file" id="pdfInput" accept="application/pdf,.pdf" class="hidden" onchange="pdfPicked(this)">
@@ -213,14 +213,17 @@ async function init() {
   const all = await ftFillProjectSelect($('projSel'), '', '\u2014 Select project \u2014');
   projects = all;
   const live = all.filter(p => !p.archived);
-  const want = [qp, last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : '');
+  $('projSel').insertAdjacentHTML('beforeend', '<option value="__new">\uff0b New project from this plan set</option>');
+  const want = [qp, last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : !live.length ? '__new' : '');
   $('projSel').value = want; projId = want;
   $('noProject').classList.toggle('hidden', live.length > 0);
   new MutationObserver(crumb).observe($('scanStatus'), { childList: true, characterData: true, subtree: true });
   ocrStateRefresh();
 }
 function projectChanged() { projId = $('projSel').value; ftSetSetting('ftPlanSet', { projId }); }
-const projTitle = () => { const p = projects.find(p => p.id === projId); return p ? ftProjectTitle(p) : ''; };
+const projTitle = () => { const p = projects.find(p => p.id === projId); return p ? ftProjectTitle(p) : projId === NEW ? 'New project' : ''; };
+// ?then=sli: opened from the Office SLI Schedule Export; after saving, the map opens on the schedule items
+const NEW = '__new', THEN = new URLSearchParams(location.search).get('then') || '';
 
 // \u2500\u2500 OCR engine (same as the Schedules / Control Points imports) \u2500\u2500
 async function ocrStateRefresh() {
@@ -435,6 +438,7 @@ async function readAll() {
     if (cancelled) { st('Stopped.'); setBusy(false); return; }
     r.secs = Math.round((Date.now() - t0) / 1000);
     await loadProjectData(r);
+    if (!cancelled) await planAlignments(r, st);
     res = r;
     renderResults();
     show('step3');
@@ -453,6 +457,44 @@ async function loadProjectData(r) {
   r.points = r.lc ? r.lc.points.map(planPointToRecord) : [];
   r.points.forEach(p => { p._exists = r.have.pointNames.has(String(p.name).toLowerCase()); });
   r.items = r.sch ? r.sch.items : [];
+}
+// Station labels on the schedules with no alignment on the Location Control sheets (or in the project), e.g. "CA":
+// look for them on the other sheets of the plan set (roadway plans, typical sections) and build them from a tie to a
+// known alignment. Such an alignment is marked "built from the plans, not the LC sheets" everywhere it shows.
+let pageTextCache = null;
+async function allPageText(st) {
+  const key = pdfName + '|' + pdfDoc.numPages;
+  if (pageTextCache && pageTextCache.key === key) return pageTextCache.pages;
+  const pdfjs = await FTPlans.loadPdfJs(), pages = [];
+  for (let p = 1; p <= pdfDoc.numPages && !cancelled; p++) {
+    if (p % 10 === 1) st(`Looking for alignments that aren\u2019t on the Location Control sheets\u2026 page ${p} of ${pdfDoc.numPages}`);
+    const pg = await pdfDoc.getPage(p);
+    try { const { items } = await FTPlans.pageTextItems(pdfjs, pg, p); if (items.length) pages.push({ page: p, lines: FTPlans.groupLines(items).map(l => l.text) }); }
+    finally { FTPlans.freePage(pg); }
+  }
+  if (!cancelled) pageTextCache = { key, pages };
+  return pages;
+}
+async function planAlignments(r, st) {
+  r.planAl = [];
+  if (!r.sch || !r.items.length) return;
+  const lcAl = r.lc ? r.lc.alignments : [], mapped = r.have.schProj.alignMap || {};
+  const labels = [...new Set(r.items.filter(i => i.sta != null && i.align).map(i => i.align))]
+    .filter(l => ![...lcAl, ...r.have.aligns].some(a => normName(a.name) === normName(l)) && !(mapped[l] && r.have.aligns.some(a => a.id === mapped[l])));
+  if (!labels.length) return;
+  const pages = await allPageText(st), bases = lcAl.filter(a => a.els && a.els.length && !a.fromPlans);
+  for (const l of labels) {
+    const f = FTPlans.findAlignmentTies(l, pages, bases), its = r.items.filter(i => i.align === l && i.sta != null);
+    const e = { label: l, items: its.length, pages: f.pages };
+    const tie = f.ties[0], base = tie && bases.find(b => b.name === tie.other);
+    if (base) {
+      const sts = [...f.stations, ...its.map(i => i.sta)];
+      const a = FTPlans.alignmentFromTie(base, tie, l, Math.min(...sts), Math.max(...sts));
+      a.fromPlans.pages = f.pages;
+      lcAl.push(a); e.built = a.fromPlans.note;
+    }
+    r.planAl.push(e);
+  }
 }
 function planPointToRecord(p) {
   const staTxt = s => s ? `${s.align ? `"${s.align}" ` : ''}${FTPlans.fmtStation(s.sta)}${s.type ? ' ' + s.type : ''}` : '';
@@ -507,24 +549,26 @@ function renderResults() {
   }
 
   // Alignments + sheet info
-  if (r.lc && (alN || (r.lc.info && (r.lc.info.datum || r.lc.info.gridFactor)))) {
+  if ((r.lc && (alN || (r.lc.info && (r.lc.info.datum || r.lc.info.gridFactor)))) || (r.planAl || []).length) {
     let b = '';
-    for (const [i, a] of r.lc.alignments.entries()) {
+    for (const e of (r.planAl || []).filter(x => !x.built)) b += chk('warn', '\u26a0', `\u201c${escHtml(e.label)}\u201d is used by ${plural(e.items, 'schedule item')} but isn\u2019t on the Location Control sheets, and no other sheet ties it to a known alignment${e.pages.length ? ` (it is mentioned on PDF page${e.pages.length > 1 ? 's' : ''} ${escHtml(pageRangesText(e.pages))})` : ''}. Those items won\u2019t show on the map until it is added in Schedules \u2192 Alignments.`);
+    for (const [i, a] of (r.lc ? r.lc.alignments : []).entries()) {
       const iss = a.issues.filter(x => !x.fixed), fx = a.issues.filter(x => x.fixed);
       const dup = r.have.aligns.find(x => String(x.name).trim().toLowerCase() === String(a.name).trim().toLowerCase());
       b += `<div class="al-item"><label><input type="checkbox" class="al-cb" data-i="${i}" checked onchange="renderAlignMap()"> Alignment \u201c${escHtml(a.name)}\u201d</label>
+        ${a.fromPlans ? `<div class="meta"><span class="warn"><b>Built from the plans (roadway sheets), not the Location Control sheets:</b></span> ${escHtml(a.fromPlans.note)}. Check it on the map before staking from it.</div>` : ''}
         <div class="meta">${FTPlans.fmtStation(a.start)} to ${FTPlans.fmtStation(a.end)} \u00b7 ${plural(a.els.length, 'piece')}${a.eqs.length ? ' \u00b7 ' + plural(a.eqs.length, 'station equation') : ''} \u00b7 ${iss.length ? `<span class="warn"><b>${plural(iss.length, 'check')} failed</b></span>` : '<span class="ok"><b>all lengths, bearings &amp; curves check</b></span>'}${dup ? ' \u00b7 replaces the one already in the project' : ''}</div>
         ${fx.map(x => `<div class="meta">\u21bb ${escHtml(x.at)}: ${escHtml(x.msg)}</div>`).join('')}
         ${iss.slice(0, 6).map(x => `<div class="iss">\u26a0 ${escHtml(x.at)}: ${escHtml(x.msg)}</div>`).join('')}${iss.length > 6 ? `<div class="iss">\u2026 ${iss.length - 6} more</div>` : ''}</div>`;
     }
     if (alN) b += '<div class="muted" style="margin-top:6px">Ticked alignments are added to the project for Station / Offset, Station Photos and the schedule items\u2019 map.</div>';
-    const inf = r.lc.info || {};
+    const inf = (r.lc && r.lc.info) || {};
     if (inf.datum || inf.gridFactor) {
       b += `<div style="margin-top:10px">${chk('', '\u2139', `Sheets say: ${escHtml([inf.datum, inf.zone && inf.zone + ' Zone', inf.gridFactor && 'grid factor ' + inf.gridFactor].filter(Boolean).join(', '))}. Check these in Station / Offset \u2192 Setup.`)}</div>`;
       const gf = inf.gridFactor, cur = r.have.cf;
       if (gf > 0.9 && gf < 1.1) {
         if (cur && Math.abs(cur - 1) > 1e-9) { if (Math.abs(cur - gf) > 1e-9) b += chk('warn', '\u26a0', `This project\u2019s factor in Setup is ${cur}, the sheets say ${gf}. Left as is; change it in Station / Offset \u2192 Setup if the sheets are right.`); }
-        else b += `<label class="chk" style="cursor:pointer;margin-top:8px"><input type="checkbox" id="useGf" style="width:18px;height:18px;flex:none"> <span>Use grid factor ${gf} for this project (it has none set yet). Only the factor in Station / Offset \u2192 Setup changes; coordinates stay as printed.</span></label>`;
+        else b += `<label class="chk" style="cursor:pointer;margin-top:8px"><input type="checkbox" id="useGf" checked style="width:18px;height:18px;flex:none"> <span>Use grid factor ${gf} for this project (it has none set yet). Only the factor in Station / Offset \u2192 Setup changes; coordinates stay as printed.</span></label>`;
       }
     }
     h.push(`<div class="card"><h3>Alignments &amp; datum<span class="n">${alN ? plural(alN, 'alignment') : ''}</span></h3>${b}</div>`);
@@ -662,6 +706,7 @@ async function saveAll() {
   const alIdx = [...document.querySelectorAll('.al-cb:checked')].map(c => +c.dataset.i);
   const mapSel = Object.fromEntries([...document.querySelectorAll('#alignMap select')].map(s => [s.dataset.l, s.value]));
   if (!wantPts && !wantSch && !wantGf && !wantSl && !alIdx.length) { showToast('Nothing ticked to save'); return; }
+  if (projId === NEW && !(await newProjectFromPlans(r))) return;
   $('saveBtn').disabled = true;
   const done = [], errs = [];
   try {
@@ -689,7 +734,8 @@ async function saveAll() {
       try {
         const gf = r.lc.info.gridFactor, set = (await ftGetSetting('ftStationing', null)) || { g: {}, p: {} };
         set.p = set.p || {}; set.p[projId] = set.p[projId] || {}; set.p[projId].cf = gf;
-        await ftSetSetting('ftStationing', set); done.push(`grid factor ${gf} set`);
+        const z = zoneOf(r.lc.info); if (z && !set.p[projId].zone) set.p[projId].zone = z;
+        await ftSetSetting('ftStationing', set); done.push(`grid factor ${gf} set` + (z && set.p[projId].zone === z ? ` (zone ${z})` : ''));
       } catch (e) { errs.push('Grid factor not set: ' + e.message); }
     }
     // 4. schedule items
@@ -722,12 +768,54 @@ async function saveAll() {
       } catch (e) { errs.push('Structure lists not saved: ' + e.message); console.error(e); }
     }
   } finally { $('saveBtn').disabled = false; }
+  if (THEN === 'sli' && wantSch && !errs.length) { location.href = `sli_export.html?project=${encodeURIComponent(projId)}&imported=1`; return; }
   showDone(done, errs, { pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl });
+}
+// Coordinate zone named on the Location Control sheets (only used when the project has none set)
+function zoneOf(inf) {
+  if (!inf) return '';
+  if (inf.zone === 'West') return /94/.test(inf.datum || '') ? 'NV_W94' : 'NV_W';
+  return inf.zone === 'Central' ? 'NV_C' : inf.zone === 'East' ? 'NV_E' : '';
+}
+// "New project from this plan set": a filled-in box (contract no., NDOT EA, name from the title sheet) to OK first
+async function newProjectFromPlans(r) {
+  let txt = '';
+  try { for (const p of [1, 2]) { if (p > pdfDoc.numPages) break; const pg = await pdfDoc.getPage(p); txt += ' ' + (await pg.getTextContent()).items.map(i => i.str).join(' '); } } catch (e) {}
+  const T = txt.replace(/\s+/g, ' ').toUpperCase();
+  const contract = (T.match(/CONTRACT\s*(?:NO\.?|NUMBER|#)?\s*:?\s*(\d{3,6})\b/) || [])[1] || '';
+  const ea = (T.match(/\b(?:E\.?\s?A\.?|PROJECT\s*ID)\s*(?:NO\.?|#)?\s*:?\s*(\d{5,6})\b/) || [])[1] || '';
+  const name = pdfName.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
+  return new Promise(res => {
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:300;padding:12px';
+    ov.innerHTML = `<div id="newProjBox" style="background:var(--bg-secondary);color:var(--text-primary);border-radius:14px;padding:16px;width:100%;max-width:440px">
+      <div style="font-weight:800;font-size:1.1em;margin-bottom:4px">New project from this plan set</div>
+      <div class="muted" style="margin-bottom:8px">Filled in from the plan set where it could be read. Check it, then Create.</div>
+      <label class="label" for="npContract">Contract No.</label><input class="input" id="npContract" value="${escHtml(contract)}">
+      <label class="label" for="npEa">NDOT EA (Project ID)</label><input class="input" id="npEa" value="${escHtml(ea)}">
+      <label class="label" for="npName">Project name</label><input class="input" id="npName" value="${escHtml(name)}">
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn btn-secondary" id="npCancel">Cancel</button><button class="btn btn-primary" id="npOk">Create and save</button></div></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#npCancel').onclick = () => { ov.remove(); res(false); };
+    ov.querySelector('#npOk').onclick = async () => {
+      const c = ov.querySelector('#npContract').value.trim(), e = ov.querySelector('#npEa').value.trim(), n = ov.querySelector('#npName').value.trim();
+      if (!c && !e && !n) { showToast('Type a contract number, EA or name'); return; }
+      const proj = { id: 'proj_' + uid(), projectNumber: '', name: n, contractNumber: c, projectId: e, fundingSource: '', contractor: '', route: '', location: '', county: '', designer: '',
+        description: 'Made from plan set ' + pdfName, archived: false, created: new Date().toISOString() };
+      await ftSaveProject(proj);
+      projects.push(proj); projId = proj.id;
+      $('projSel').insertAdjacentHTML('afterbegin', `<option value="${escHtml(proj.id)}">${escHtml(ftProjectTitle(proj))}</option>`); $('projSel').value = projId;
+      r.have.schProj.projectId = projId;
+      await ftSetSetting('ftPlanSet', { projId });
+      ov.remove(); res(true);
+    };
+  });
 }
 async function saveAlignments(list) {
   const existing = await FTAlign.getForProject(projId), units = res.have.units;
   for (const a of list) {
     let rec = { id: uid().slice(0, 14), projId, name: a.name, file: pdfName || 'Location Control sheets', units: 'usft', staStart: a.staStart, els: a.els, eqs: a.eqs, visible: true, imported: Date.now() };
+    if (a.fromPlans) { rec.fromPlans = a.fromPlans; rec.file = (pdfName || 'plan set') + ' (built from the plans, not the LC sheets)'; }
     rec = FTAlign.convertAlign(rec, units);
     const dup = existing.find(x => String(x.name).trim().toLowerCase() === String(a.name).trim().toLowerCase());
     if (dup) { rec.id = dup.id; rec.visible = dup.visible; }
@@ -738,7 +826,7 @@ async function saveAlignments(list) {
 // Same rules as the Schedules import: new rows become items; rows already here keep status, history, note and photos
 async function saveScheduleItems(list, items) {
   const existing = new Map(items.map(i => [i.id, i])), n = { added: 0, updated: 0, missing: 0 }, seen = new Set(), recs = [];
-  const PLAN = ['schedule', 'kind', 'itemNo', 'align', 'sta', 'off', 'offAbs', 'side', 'existing', 'removeExisting', 'type', 'lumType', 'comments', 'from', 'to', 'lengthFt', 'dirDrill', 'fields', 'sub', 'flags'];
+  const PLAN = ['schedule', 'kind', 'itemNo', 'align', 'sta', 'off', 'offAbs', 'side', 'existing', 'green', 'removeExisting', 'type', 'lumType', 'comments', 'from', 'to', 'lengthFt', 'dirDrill', 'fields', 'sub', 'flags'];
   for (const it of list) {
     const id = FTSched.idOf(projId, it); if (seen.has(id)) continue; seen.add(id);
     const old = existing.get(id), rec = old ? { ...old } : { id, projectId: projId, status: 'not_started', history: [], note: '', photos: 0 };
@@ -767,7 +855,7 @@ function showDone(done, errs, what) {
   const q = '?project=' + encodeURIComponent(projId), links = [];
   if (what.pts) links.push(`<a href="controlpoints.html"><b>Control Points</b><span>status of each monument</span></a>`);
   if (what.al) links.push(`<a href="stationing.html"><b>Station / Offset</b><span>check the alignment on the map, Setup</span></a>`);
-  if (what.sch) links.push(`<a href="schedules.html${q}"><b>Schedules</b><span>fix rows marked \u201ccheck\u201d</span></a>`);
+  if (what.sch) links.push(`<a href="schedules.html${q}"><b>Schedules</b><span>fix rows marked \u201ccheck\u201d</span></a>`, `<a href="stationing.html${q}&tab=nav&fit=sched"><b>Map</b><span>the schedule items on the map, to check against the plans</span></a>`);
   if (what.sl) links.push(`<a href="structures.html${q}"><b>Structure Lists</b><span>notes and their bid items</span></a>`);
   $('doneLinks').innerHTML = links.join('');
   show('step4');
