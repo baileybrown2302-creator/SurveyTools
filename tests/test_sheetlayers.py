@@ -131,3 +131,17 @@ def test_sheets_placed_cut_and_layered(new_page):
     # settings kept after a reload
     pg.reload()
     pg.wait_for_function("typeof FTSheets !== 'undefined' && document.querySelectorAll('.leaflet-ftsheets-pane img.ftsheet-img').length === 1", timeout=15000)
+
+
+def test_station_equation_side_from_page_order(new_page):
+    # sheet 5's labels fit on both sides of a station equation: the place next to sheets 4 and 6 wins
+    pg = new_page(); open_beta_with_sample(pg)
+    pg.goto(pg.base + f'beta/stationing.html?project={P}&tab=nav')
+    pg.wait_for_function("typeof FTSheets !== 'undefined'")
+    r = pg.evaluate("""() => {
+      const f = mid => ({ alignId: 'A', midInt: mid });
+      const out = [{ page: 1, sheetNo: '4', placed: true, fit: f(1000) }, { page: 2, sheetNo: '5', placed: true, fit: f(31100), alts: [f(1100)] },
+        { page: 3, sheetNo: '6', placed: true, fit: f(1200) }, { page: 9, sheetNo: 'ST1', placed: true, fit: f(31000), alts: [f(1000)] },
+        { page: 10, sheetNo: 'ST2', placed: true, fit: f(31100) }];
+      return FTSheets.pageOrder(out).map(r => r.fit.midInt + (r.byOrder ? '*' : '')); }""")
+    assert r == ['1000', '1100*', '1200', '31000', '31100']

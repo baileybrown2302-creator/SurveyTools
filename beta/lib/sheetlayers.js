@@ -281,7 +281,8 @@ const FTSheets = (() => {
   const KIND = { tick: { w: 1, tol: 6 }, sta: { w: 0.5, tol: 15 }, match: { w: 0.35, tol: 45 } };
   // Clues → best fit on one of the alignments: { al, T, inliers, rms, scale } or null.  opts.range: title "LE" 119+87 TO 134+62
   function placeLabels(labels, als, units, opts = {}) {
-    const ftPer = units === 'm' ? 1 / 0.3048 : 1, rg = opts.range, matches = opts.matches || [];
+    const ftPer = units === 'm' ? 1 / 0.3048 : 1, rg = opts.range, matches = opts.matches || [], cands = new Map();
+    opts = { ...opts, units };
     let list = als.filter(a => a.poly);
     if (rg) { const named = list.filter(a => normName(a.name) === normName(rg.name)); if (named.length) list = named; }
     // alignments named on the sheet ("LE") first; the others only if none of those fits
@@ -289,7 +290,6 @@ const FTSheets = (() => {
       const named = list.filter(a => opts.names.includes(normName(a.name)));
       if (named.length && named.length < list.length) { const b = placeLabels(labels, named, units, { ...opts, names: null }); if (b) return b; }
     }
-    let best = null;
     for (const al of list) {
       const pts = [], add = (o, kind) => {
         if (rg && normName(al.name) === normName(rg.name) && (o.v < rg.from - 300 || o.v > rg.to + 300)) return;
@@ -324,10 +324,21 @@ const FTSheets = (() => {
         let T = fitLSQ([p, q]); if (!T) continue;
         let sc = score(T); if (!sc) continue;
         for (let k = 0; k < 3 && sc.inl.length > 2; k++) { const T2 = fitLSQ(sc.inl), sc2 = T2 && score(T2); if (sc2 && sc2.wt >= sc.wt - 1e-9) { T = T2; sc = sc2; } else break; }
-        if (!best || sc.wt > best.wt + 1e-9 || (Math.abs(sc.wt - best.wt) < 1e-9 && sc.rms < best.rms)) best = { al, T, inliers: sc.inl, rms: sc.rms, wt: sc.wt, nSta: sc.nSta, scale: scaleOf(T) };
+        // one candidate per place on the alignment (a station equation can put the same labels in two places)
+        const mi = sc.inl.map(q => q.internal).sort((x, y) => x - y)[sc.inl.length >> 1], key = al.id + ':' + Math.round(mi / 500), c = cands.get(key);
+        if (!c || sc.wt > c.wt + 1e-9 || (Math.abs(sc.wt - c.wt) < 1e-9 && sc.rms < c.rms)) cands.set(key, { al, T, inliers: sc.inl, rms: sc.rms, wt: sc.wt, nSta: sc.nSta, scale: scaleOf(T), midInt: mi });
       }
     }
-    if (!best) return null;
+    // best first; other places on the same alignment that fit about as well are kept as alternatives (picked by page order later)
+    const ok = [...cands.values()].sort((x, y) => y.wt - x.wt || x.rms - y.rms).map(c => check(c, opts)).filter(Boolean);
+    if (!ok.length) return null;
+    const best = ok[0];
+    best.alts = ok.slice(1).filter(c => c.al === best.al && c.wt >= best.wt * 0.85 && Math.abs(c.midInt - best.midInt) > 300);
+    return best;
+  }
+  // A candidate fit → itself (tightened) or null when it can't be trusted
+  function check(best, opts) {
+    const ftPer = opts.units === 'm' ? 1 / 0.3048 : 1;
     // labels at their tick marks are exact: with 2 or more, the final fit uses only those
     const tk0 = best.inliers.filter(p => p.kind === 'tick');
     if (new Set(tk0.map(p => p.sta)).size >= 2) { const T = fitLSQ(tk0); if (T) { best.T = T; best.scale = scaleOf(T); } }
@@ -384,7 +395,30 @@ const FTSheets = (() => {
   }
   async function openPdf(data) { const pdfjs = await pdfjsLib(); return pdfjs.getDocument({ data }).promise; }
   // Look at every page → [{ page, sheetNo, type, placed, why, fit:{alignId, alignName, T, n, rms, scale, labelSta, matchSta}, W, H }]
-  const r_n = b => b.inliers.filter(q => q.kind === 'tick').length || 1;
+  function makeFit(b, matches) {
+    const tk = b.inliers.filter(q => q.kind === 'tick'), n = tk.length || 1;
+    return { alignId: b.al.id, alignName: b.al.name, T: b.T, n: b.inliers.length, ticks: tk.length, rms: Math.round(b.rms * 100) / 100, scale: b.scale,
+      labelSta: b.inliers.filter(q => q.kind !== 'match').map(q => q.sta), matchSta: matches.map(m => m.v),
+      midInt: b.inliers.map(q => q.internal).sort((x, y) => x - y)[b.inliers.length >> 1],
+      nTickSta: new Set(tk.map(q => q.sta)).size, pivot: { x: tk.reduce((t, q) => t + q.x, 0) / n, y: tk.reduce((t, q) => t + q.y, 0) / n } };
+  }
+  // Where the labels fit in two places (a station equation brings the same stations back), the sheets of a series run in
+  // page order along the alignment: take the place next to the neighbouring pages' sheets
+  function pageOrder(out) {
+    const fam = r => String(r.sheetNo || '').toUpperCase().replace(/[-\s]/g, '').replace(/\d.*$/, '') || (r.sheetNo ? '#' : '');
+    const placed = out.filter(r => r.placed);
+    for (const r of placed) {
+      if (!r.alts) continue;
+      const same = x => x !== r && x.placed && fam(x) === fam(r) && x.fit.alignId === r.fit.alignId && !x.alts;
+      const prev = placed.filter(x => x.page < r.page && same(x)).pop(), next = placed.find(x => x.page > r.page && same(x));
+      const ref = prev && next ? (prev.fit.midInt + next.fit.midInt) / 2 : (prev || next) ? (prev || next).fit.midInt : null;
+      if (ref == null) continue;
+      const all = [r.fit, ...r.alts].sort((x, y) => Math.abs(x.midInt - ref) - Math.abs(y.midInt - ref));
+      const was = r.fit; r.fit = all[0]; r.byOrder = all[0] !== was; r.hadAlts = true; delete r.alts;
+    }
+    for (const r of out) delete r.alts;
+    return out;
+  }
   // Sheets of one series (4, 5, 6 … / ST1, ST2 … / LT03 …) are drawn at one scale: a fit far from the series' scale is
   // a coincidence and is dropped; a fit from only 2 labels takes the series' scale (turned about its labels)
   function seriesCheck(out) {
@@ -428,15 +462,12 @@ const FTSheets = (() => {
       const b = placeLabels(labels, als, units, { range: rg, matches, scales: printedScales(tx.items), names: namesOn(tx.items, als) });
       if (!b) { r.why = 'station labels did not match an alignment'; out.push(r); continue; }
       r.placed = true;
-      const kinds = k => b.inliers.filter(q => q.kind === k).length;
-      r.fit = { alignId: b.al.id, alignName: b.al.name, T: b.T, n: b.inliers.length, ticks: kinds('tick'), rms: Math.round(b.rms * 100) / 100, scale: b.scale,
-        labelSta: b.inliers.filter(q => q.kind !== 'match').map(q => q.sta), matchSta: matches.map(m => m.v),
-        midInt: b.inliers.map(q => q.internal).sort((x, y) => x - y)[b.inliers.length >> 1],
-        nTickSta: new Set(b.inliers.filter(q => q.kind === 'tick').map(q => q.sta)).size, pivot: { x: b.inliers.filter(q => q.kind === 'tick').reduce((t, q) => t + q.x, 0) / r_n(b), y: b.inliers.filter(q => q.kind === 'tick').reduce((t, q) => t + q.y, 0) / r_n(b) } };
+      r.fit = makeFit(b, matches);
+      if (b.alts.length) r.alts = b.alts.map(c => makeFit(c, matches));
       if (!r.sheetNo && r.fit.nTickSta < 3) { r.placed = false; r.why = 'too few station labels'; delete r.fit; }
       out.push(r);
     }
-    return seriesCheck(out);
+    return seriesCheck(pageOrder(out));
   }
   // Draw a page to a JPEG Blob, long side ≈ px pixels
   async function renderPage(pdf, p, px) {
@@ -705,5 +736,5 @@ const FTSheets = (() => {
   }
 
   return { attach, refresh, TYPES, pageText, stationLabels, staValue, sheetType, matchStations, placeLabels, fitLSQ, apply, inverse, scanPdf, openPdf, addSheets, load, toGround, clipFor, removeSheet,
-    state: () => rec, sheetNumberOf: sheetNumber, pageSegments, snapLabels, matchLines, titleText, titleRange, printedScales, mapState: m => maps.get(m) };
+    state: () => rec, sheetNumberOf: sheetNumber, pageSegments, snapLabels, matchLines, titleText, titleRange, printedScales, pageOrder, mapState: m => maps.get(m) };
 })();
