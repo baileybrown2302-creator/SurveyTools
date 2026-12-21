@@ -388,3 +388,26 @@ def test_map_filter_has_no_schedules_without_items(new_page):
     pg.click('a[title^="Map filter"]')
     pg.wait_for_selector('.ftmap-filt input[data-id="cp"]')
     assert pg.locator('.ftmap-filt input[data-id="sch"]').count() == 0
+
+
+def test_rows_split_when_a_row_rule_is_missing(new_page):
+    # a rule between two rows that isn't found (faint or broken on a scan) used to join them into one item
+    # ("05 20" + "05 21" read as 052021). Drop rules from the made-up sample and read again.
+    pg = new_page(); open_schedules(pg)
+    r = pg.evaluate("""async url => { const lib = await FTPlans.loadPdfJs(), pdf = await lib.getDocument(url).promise;
+      const read = async drop => { const m = await FTSched.pageModel(pdf, 1, {}); m.titles = FTSched.titlesFromWords(m.words);
+        const out = {};
+        for (const t of m.titles) {
+          const tb = FTSched.tableFrame(m, t); if (!tb) continue;
+          let tab = FTSched.readTable(m, tb, t.kind); if (!tab || tab.rows.length < 4) continue;
+          if (drop) {
+            // remove the full rule under the 2nd data row and every rule piece at that height
+            const y = tab.rows[1].y1;
+            m.rules.h = m.rules.h.filter(h => Math.abs(h.y - y) > 0.8 || h.x1 < tb.x0 || h.x0 > tb.x1);
+            tab = FTSched.readTable(m, tb, t.kind);
+          }
+          out[t.kind + '@' + Math.round(t.y)] = FTSched.itemsFromTable(tab, { schedule: 'X', page: 1 }).filter(i => i.kind !== 'head').map(i => i.itemNo);
+        }
+        return out; };
+      return { before: await read(false), after: await read(true) }; }""", pg.base + 'tests/data/sample_schedules_text.pdf')
+    assert r['before'] and r['before'] == r['after'], r
