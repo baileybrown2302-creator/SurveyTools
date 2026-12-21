@@ -53,6 +53,7 @@ const FTMap = (() => {
     btn(FILT_ICON, 'Map filter: choose what is shown', b => toggleFilter(st, b), 'topright').addTo(m);
     st.filtBtn = m.getContainer().querySelector('a[title^="Map filter"]').parentNode;
     st.filtBtn.classList.toggle('on', hidList().length > 0);
+    if (typeof FTSheets !== 'undefined') FTSheets.attach(m, el);   // plan sheets as map layers (only pages that load lib/sheetlayers.js)
     btn('⛶', 'Zoom to alignment', () => { st.follow = false; const b = alBounds(); if (b) m.fitBounds(b, { padding: [20, 20] }); }).addTo(m);
     m.on('dragstart', () => { st.follow = false; });
     m.on('click', () => closePick(st));
@@ -633,7 +634,7 @@ const FTMap = (() => {
     if (!st) { st = create(el); maps.set(el, st); }
     if (st.wasHidden) { st.m.invalidateSize(); st.wasHidden = false; }
     st.opts = opts;
-    const k = alignKey(); if (k !== st.alKey) { st.alKey = k; drawAligns(st); }
+    const k = alignKey(); if (k !== st.alKey) { st.alKey = k; drawAligns(st); if (typeof FTSheets !== 'undefined') FTSheets.refresh(); }
     highlight(st, opts.highlight || (current && current.al));
     // throttle the rest (~6 Hz)
     const now = Date.now();

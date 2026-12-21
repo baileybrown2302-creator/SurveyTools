@@ -36,6 +36,7 @@ const ASSETS = [
   './lib/sample_alignment.xml',
   './lib/stationfield.js',
   './lib/stationmap.js',
+  './lib/sheetlayers.js',
   './lib/levelmap.js',
   './lib/leaflet/leaflet.js',
   './lib/leaflet/leaflet.css',
