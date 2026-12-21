@@ -1,0 +1,122 @@
+"""Plan sheets as map layers (lib/sheetlayers.js, Beta Station / Offset map).
+A made-up plan set is drawn in the page with jsPDF along the Beta sample alignment: sheets are placed from their
+station labels, cut at the match line, grouped by sheet type, and profile / typical-section pages are left out."""
+from conftest import open_beta_with_sample
+
+P = 'beta_test'
+
+# Draw a 4-page plan set. Each sheet has a known page → ground placement (scale ft/pt, turn, centre station);
+# labels "11+00" … are written at the page points of those stations on the alignment.
+MAKE_PDF = r"""async () => {
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'lib/jspdf.umd.min.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  const al = aligns.find(a => a.poly), W = 1224, H = 792;
+  const doc = new jspdf.jsPDF({ unit: 'pt', format: [W, H], orientation: 'landscape' });
+  const truth = [];
+  const sheet = (title, sheetNo, s, deg, centreSta, from, to, extra) => {
+    const r = deg * Math.PI / 180, c = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, centreSta).internal, 0);
+    // page → ground: E = a x + b y + tx, N = b x − a y + ty  (a = s cos, b = s sin)
+    const a = s * Math.cos(r), b = s * Math.sin(r), T = { a, b, tx: c.x - a * W / 2 - b * H / 2, ty: c.y - b * W / 2 + a * H / 2 };
+    truth.push(T);
+    doc.setFontSize(9);
+    for (let i = 0; i < 30; i++) doc.text('NOTE ' + i + ' CONSTRUCT PER PLANS', 40, 40 + i * 11);
+    doc.setFontSize(10);
+    for (let k = from; k <= to; k += 100) {
+      const g = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, k).internal, 0), p = FTSheets.inverse(T, g.x, g.y);
+      doc.text(Math.floor(k / 100) + '+00', p.x, p.y, { align: 'center', baseline: 'middle' });
+    }
+    if (extra) extra(T);
+    doc.setFontSize(14); doc.text(title, W - 260, H - 40);
+    doc.setFontSize(8); doc.text('SHEET NO.', W - 70, H - 70); doc.setFontSize(12); doc.text(sheetNo, W - 66, H - 52);
+  };
+  // p1 Roadway 10+00 … 18+00, match line at 18+00 (written beside the line)
+  sheet('ROADWAY PLAN', 'R-1', 0.5, 20, 1400, 1000, 1700, T => {
+    const g = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, 1700).internal, 30), p = FTSheets.inverse(T, g.x, g.y);
+    doc.setFontSize(9); doc.text('MATCH LINE STA 17+00', p.x, p.y);
+  });
+  doc.addPage([W, H], 'landscape');
+  sheet('DRAINAGE PLAN', 'D-1', 0.8, -35, 1700, 1100, 2400);
+  doc.addPage([W, H], 'landscape');
+  sheet('TYPICAL SECTIONS', 'TS-1', 0.5, 0, 1500, 1000, 1500);
+  doc.addPage([W, H], 'landscape');
+  doc.setFontSize(9); for (let i = 0; i < 30; i++) doc.text('LIGHTING NOTE ' + i, 40, 40 + i * 11);
+  doc.setFontSize(14); doc.text('LIGHTING PLAN', W - 260, H - 40);
+  window._truth = truth;
+  window._pdfBytes = new Uint8Array(doc.output('arraybuffer'));
+  return truth.length;
+}"""
+
+
+def open_map(pg):
+    open_beta_with_sample(pg)
+    pg.goto(pg.base + f'beta/stationing.html?project={P}&tab=nav')
+    pg.wait_for_function("typeof FTSheets !== 'undefined' && document.querySelector('a[title=\"Plan sheets on the map\"]') && aligns.some(a => a.poly)", timeout=15000)
+    pg.evaluate(MAKE_PDF)
+
+
+def test_labels_and_types(new_page):
+    pg = new_page(); open_beta_with_sample(pg)
+    pg.goto(pg.base + f'beta/stationing.html?project={P}&tab=nav')
+    pg.wait_for_function("typeof FTSheets !== 'undefined'")
+    v = lambda t: pg.evaluate('t => FTSheets.staValue(t)', t)
+    assert v('105+00')['v'] == 10500 and v('STA 105+50.25')['v'] == 10550.25 and v('1+250')['metric']
+    assert v('4520') is None and v('NOTE 5') is None
+    ty = lambda t, n='': pg.evaluate('([t, n]) => FTSheets.sheetType(t, n)', [t, n])
+    assert ty('ROADWAY PLAN') == 'roadway' and ty('DRAINAGE PLAN') == 'drainage' and ty('STREET LIGHTING PLAN') == 'sli'
+    assert ty('SITE PREPARATION PLAN') == 'siteprep' and ty('', 'LT3') == 'sli' and ty('SHEET') == 'other'
+    assert ty('TYPICAL SECTIONS') is None and ty('PROFILE') is None and ty('CROSS SECTIONS') is None
+    assert ty('PLAN AND PROFILE') == 'roadway'
+
+
+def test_sheets_placed_cut_and_layered(new_page):
+    pg = new_page(width=1280, height=900); open_map(pg)
+    found = pg.evaluate("""async () => { const pdf = await FTSheets.openPdf(window._pdfBytes); window._pdf = pdf;
+      return (await FTSheets.scanPdf(pdf)).map(r => ({ page: r.page, placed: r.placed, type: r.type, sheetNo: r.sheetNo, why: r.why || '', T: r.fit && r.fit.T, n: r.fit && r.fit.n, matchSta: r.fit && r.fit.matchSta, W: r.W, H: r.H })); }""")
+    by = {r['page']: r for r in found}
+    assert by[1]['placed'] and by[1]['type'] == 'roadway' and by[1]['sheetNo'] == 'R-1' and by[1]['n'] >= 5
+    assert by[2]['placed'] and by[2]['type'] == 'drainage' and by[2]['sheetNo'] == 'D-1'
+    assert not by[3]['placed'] and 'section' in by[3]['why']           # typical sections are left out
+    assert not by[4]['placed'] and by[4]['why'] == 'no station labels'
+    assert by[1]['matchSta'] == [1700]
+    # placement within ~1.5 ft of the drawn one at the sheet corners
+    truth = pg.evaluate('window._truth')
+    for k, page in ((0, 1), (1, 2)):
+        T, F = truth[k], by[page]['T']
+        for x, y in ((0, 0), (1224, 0), (0, 792), (1224, 792)):
+            e1, n1 = T['a'] * x + T['b'] * y + T['tx'], T['b'] * x - T['a'] * y + T['ty']
+            e2, n2 = F['a'] * x + F['b'] * y + F['tx'], F['b'] * x - F['a'] * y + F['ty']
+            assert ((e1 - e2) ** 2 + (n1 - n2) ** 2) ** 0.5 < 1.5, (page, x, y)
+    # save the placed sheets: pictures stored, drawn on the map, roadway cut at 17+00
+    n = pg.evaluate("""async () => { const list = (await FTSheets.scanPdf(window._pdf)).filter(r => r.placed);
+      return FTSheets.addSheets(window._pdf, list, { file: 'sample.pdf', px: 1200 }); }""")
+    assert n == 2
+    rec = pg.evaluate("FTSheets.load(G.projId, true).then(r => r.sheets.map(s => ({ id: s.id, type: s.type, clip: s.clip.length, area: Math.abs(s.clip.reduce((t, p, i, a) => { const q = a[(i + 1) % a.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2) })))")
+    assert sorted(r['type'] for r in rec) == ['drainage', 'roadway']
+    road = next(r for r in rec if r['type'] == 'roadway')
+    assert 0.2 < road['area'] / (1224 * 792) < 0.95                                       # cut at the match line (17+00)
+    assert pg.evaluate("Promise.all(FTSheets.state().sheets.map(s => ftGetSetting('ftSheetImg:' + s.id))).then(b => b.every(x => x instanceof Blob && x.size > 1000))")
+    pg.wait_for_function("document.querySelectorAll('.leaflet-ftsheets-pane img.ftsheet-img').length === 2", timeout=10000)
+    # the panel: one row per sheet type; turning Drainage off leaves one sheet
+    pg.click('a[title="Plan sheets on the map"]')
+    pg.wait_for_selector('.ftsheet-pn input[data-type="drainage"]')
+    assert pg.locator('.ftsheet-pn .ftsheet-type').count() == 2
+    pg.uncheck('.ftsheet-pn input[data-type="drainage"]')
+    pg.wait_for_function("document.querySelectorAll('.leaflet-ftsheets-pane img.ftsheet-img').length === 1")
+    # see-through slider changes the roadway picture
+    pg.locator('.ftsheet-pn input[data-op="roadway"]').fill('0.4')
+    pg.wait_for_function("document.querySelector('.leaflet-ftsheets-pane img.ftsheet-img').style.opacity === '0.4'")
+    # zoom to the sheet: its picture loads
+    rid = road['id']
+    pg.evaluate("document.querySelector('.ftsheet-list').open = true")
+    pg.click(f'.ftsheet-pn [data-zoom="{rid}"]')
+    pg.wait_for_function("(document.querySelector('.leaflet-ftsheets-pane img.ftsheet-img').getAttribute('src') || '').startsWith('blob:')", timeout=10000)
+    # adjust: one step east moves the sheet 1 ft and is saved
+    pg.click(f'.ftsheet-pn [data-adj="{rid}"]')
+    pg.wait_for_selector('.ftsheet-adj')
+    pg.click('.ftsheet-adj [data-m="1,0"]')
+    pg.click('.ftsheet-adj [data-done]')
+    pg.wait_for_timeout(300)
+    adj = pg.evaluate(f"ftGetSetting('ftSheetLayers:' + G.projId).then(r => r.sheets.find(s => s.id === '{rid}').adj)")
+    assert adj['dE'] == 1 and adj['dN'] == 0
+    # settings kept after a reload
+    pg.reload()
+    pg.wait_for_function("typeof FTSheets !== 'undefined' && document.querySelectorAll('.leaflet-ftsheets-pane img.ftsheet-img').length === 1", timeout=15000)

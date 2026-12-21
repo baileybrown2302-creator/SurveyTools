@@ -204,3 +204,34 @@ details.adv>fieldset[disabled]{opacity:0.55;}
 .ftf-note{color:#6b7280;font-size:11.5px;padding:2px 6px 6px;}
 .ftf-foot{display:flex;gap:6px;padding:8px 10px;border-top:1px solid #e5e7eb;}
 .ftf-foot button{flex:1;padding:7px;border:1.5px solid #2563eb;border-radius:7px;background:#fff;color:#2563eb;font-weight:700;font-size:12.5px;cursor:pointer;}
+/* Plan sheets on the map (lib/sheetlayers.js) */
+.ftsheet-pn{position:absolute;z-index:1001;top:6px;right:54px;left:6px;margin-left:auto;max-width:360px;max-height:calc(100% - 12px);display:flex;flex-direction:column;background:#fff;color:#111;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,0.35);font:13px/1.3 -apple-system,Segoe UI,sans-serif;}
+.ftmap.ftmap-full .ftsheet-pn{top:max(env(safe-area-inset-top, 0px), 48px);}
+.ftsheet-body{padding:6px 10px 10px;}
+.ftsheet-note{color:#374151;font-size:12.5px;line-height:1.4;margin:4px 0 8px;}
+.ftsheet-type{padding:5px 0;border-bottom:1px solid #f0f0f0;}
+.ftsheet-type label{display:flex;align-items:center;gap:7px;font-weight:700;cursor:pointer;}
+.ftsheet-type input[type=checkbox],.ftsheet-row input[type=checkbox]{width:19px;height:19px;margin:0;flex:none;accent-color:#2563eb;}
+.ftsheet-type input[type=range]{width:100%;margin:4px 0 0;accent-color:#2563eb;}
+.ftsheet-n{margin-left:auto;color:#6b7280;font-size:11.5px;background:#f3f4f6;border-radius:9px;padding:1px 7px;}
+.ftsheet-look{display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-weight:700;}
+.ftsheet-look select{flex:1;min-width:0;font-size:14px;padding:4px;}
+.ftsheet-list,.ftsheet-found details{margin:6px 0;}
+.ftsheet-list summary,.ftsheet-found summary{font-weight:700;cursor:pointer;padding:4px 0;}
+.ftsheet-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:5px 0;border-bottom:1px solid #f0f0f0;}
+.ftsheet-row.cur{background:#fffbeb;}
+.ftsheet-row label,label.ftsheet-row{display:flex;align-items:center;gap:7px;flex:1 1 60%;min-width:0;cursor:pointer;}
+.ftsheet-row small{display:block;color:#6b7280;font-size:11px;}
+.ftsheet-row select{flex:1 1 40%;min-width:0;font-size:13px;padding:3px;}
+.ftsheet-acts{display:flex;gap:4px;margin-left:auto;}
+.ftsheet-acts button,.ftsheet-btns button,.ftsheet-clear,.ftsheet-adj button{padding:6px 9px;border:1.5px solid #2563eb;border-radius:7px;background:#fff;color:#2563eb;font-weight:700;font-size:12.5px;cursor:pointer;}
+.ftsheet-status{color:#374151;font-size:12px;margin:6px 0;min-height:1em;}
+.ftsheet-add{display:block;text-align:center;padding:9px;border-radius:8px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;margin-top:4px;}
+.ftsheet-btns{display:flex;gap:6px;margin-top:8px;}
+.ftsheet-btns .ftsheet-go{flex:1;background:#2563eb;color:#fff;}
+.ftsheet-skip{color:#6b7280;font-size:11.5px;padding:1px 0;}
+.ftsheet-clear{width:100%;margin-top:8px;border-color:#dc2626;color:#dc2626;}
+.ftsheet-adj{position:absolute;z-index:1001;left:6px;right:6px;bottom:24px;max-width:440px;margin:0 auto;background:#fff;color:#111;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,0.35);padding:8px;font:12.5px/1.3 -apple-system,Segoe UI,sans-serif;}
+.ftsheet-adj-b{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
+.ftsheet-adj-b button{min-width:38px;font-size:15px;padding:6px 8px;}
+.ftmap.ftsheet-adjusting{cursor:move;}
