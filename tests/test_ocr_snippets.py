@@ -157,3 +157,32 @@ def test_page_that_crashed_twice_is_skipped_and_last_stop_shown(new_page):
     pg.wait_for_function("/Skipped page 2/.test(document.getElementById('scanStatus').textContent)", timeout=120000)
     assert pg.input_value('#schPages') == '1, 3'
     assert pg.evaluate("localStorage.getItem('ft_planset_crumb')") is None     # cleared when it finished
+
+
+def test_check_dialog_picture_zooms(new_page):
+    pg = new_page(width=1280, height=900); pg.goto(pg.base + 'planset.html'); pg.wait_for_load_state('networkidle')
+    pg.evaluate("""async url => { const lib = await FTPlans.loadPdfJs(); const pdf = await lib.getDocument(url).promise;
+      FTSnip.review({ title: 'Check', list: [{ label: 'Row', pdf, src: { page: 2, x0: 60, x1: 500, y0: 120, y1: 130 }, fields: [{ k: 'a', label: 'A', value: '1' }] }], save: () => true }); }""",
+        pg.base + 'tests/data/sample_planset.pdf')
+    sel = '.ftrv .ftsnip-zoom'
+    wait_snip(pg, sel)
+    size = lambda: pg.eval_on_selector(sel + ' img', 'i => i.getBoundingClientRect().width')
+    w0 = size()
+    assert 'Scroll or double-click the picture to zoom' in pg.inner_text('.ftrv')
+    # mouse wheel over the picture zooms in (and not the dialog)
+    box = pg.locator(sel + ' .ftsnip-img').bounding_box()
+    pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    for _ in range(4):
+        pg.mouse.wheel(0, -100)
+    pg.wait_for_timeout(200)
+    assert size() > w0 * 1.5
+    assert pg.inner_text(sel + ' [data-z="0"]') != '1\u00d7'
+    # 1x button goes back, + zooms in, - zooms out
+    pg.click(sel + ' [data-z="0"]'); assert abs(size() - w0) < 1
+    pg.click(sel + ' [data-z="1"]'); assert abs(size() - w0 * 1.5) < 2
+    pg.click(sel + ' [data-z="-1"]'); assert abs(size() - w0) < 1
+    # double-click zooms in; the drawing is sharper than the inline previews
+    pg.dblclick(sel + ' .ftsnip-img'); assert abs(size() - w0 * 2.5) < 2
+    nat = pg.eval_on_selector(sel + ' img', 'i => i.naturalWidth')
+    assert nat >= w0 * 3
+    assert pg.locator('.ftrv').is_visible()     # buttons didn't close the dialog
