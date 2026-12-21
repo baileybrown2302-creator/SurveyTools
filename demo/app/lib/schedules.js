@@ -209,7 +209,8 @@
     for (const c of cols) c.path = mergeLines(c.parts).replace(/\s+/g, ' ').trim().toUpperCase();
     // rows
     const rowYs = fullYs.filter(y => y > hb + 0.5 && y <= y1 + 1);
-    const edges = [hb, ...rowYs]; if (y1 - edges[edges.length - 1] > tH * 1.2) edges.push(y1);
+    let edges = [hb, ...rowYs]; if (y1 - edges[edges.length - 1] > tH * 1.2) edges.push(y1);
+    edges = splitMissedRules(edges, words, cols, H);
     const rows = [];
     for (let i = 0; i < edges.length - 1; i++) {
       const ra = edges[i], rb = edges[i + 1]; if (rb - ra < 2) continue;
@@ -245,6 +246,36 @@
       rows.push(row);
     }
     return { kind, box: { x0, y0, x1, y1 }, cols, rows, headerBottom: hb, page: page.page };
+  }
+  // A rule between two rows that wasn't found (faint, broken or not full width on a scan) leaves two rows in one band,
+  // read as one item ("05 20" + "05 21" \u2192 052021). A band about twice as tall as the table's usual row, with a
+  // new value in its first column on each text line, is split between those lines. A signal pole's head lines
+  // don't split: its number is on the first line only.
+  function splitMissedRules(edges, words, cols, H) {
+    const bands = [];
+    for (let i = 0; i < edges.length - 1; i++) bands.push({ a: edges[i], b: edges[i + 1], ws: words.filter(wd => wd.y > edges[i] && wd.y < edges[i + 1]) });
+    const hs = bands.filter(b => b.ws.length && b.b - b.a >= 2).map(b => b.b - b.a), typ = median(hs);
+    if (!typ || hs.length < 3) return edges;
+    const out = [edges[0]];
+    for (const bd of bands) {
+      if (bd.ws.length && bd.b - bd.a > typ * 1.7) {
+        const first = cols.find(c => bd.ws.some(wd => (wd.x0 + wd.x1) / 2 >= c.x0 && (wd.x0 + wd.x1) / 2 < c.x1));
+        const wh = median(bd.ws.map(wd => wd.h)) || 6;
+        const lines = cluster(bd.ws.map(wd => wd.y), Math.max(1.2, wh * 0.55));
+        const idLines = first ? lines.filter(ly => bd.ws.some(wd => Math.abs(wd.y - ly) < wh * 0.55 && (wd.x0 + wd.x1) / 2 >= first.x0 && (wd.x0 + wd.x1) / 2 < first.x1)) : [];
+        if (idLines.length >= 2 && idLines.length <= Math.round((bd.b - bd.a) / typ) + 1) {
+          for (let k = 1; k < idLines.length; k++) {
+            // at a (partial) rule between the two lines when there is one, else halfway
+            const lo = Math.max(...lines.filter(ly => ly < idLines[k])), hi = idLines[k];
+            const r = H.filter(x => x.y > lo + wh * 0.3 && x.y < hi - wh * 0.3).sort((x, y) => (y.x1 - y.x0) - (x.x1 - x.x0))[0];
+            const cut = r ? r.y : (lo + hi) / 2;
+            if (cut > bd.a + 1 && cut < bd.b - 1) out.push(cut);
+          }
+        }
+      }
+      out.push(bd.b);
+    }
+    return out;
   }
   function cluster(vals, tol) {
     const s = [...vals].sort((a, b) => a - b), out = [];
