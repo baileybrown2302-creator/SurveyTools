@@ -35,9 +35,21 @@ def sheets(path):
     return wb, {ws.title: [[c if c is not None else '' for c in r] for r in ws.iter_rows(values_only=True)] for ws in wb.worksheets}
 
 
+def std_rows(rows, head):
+    """Data rows of a standard schedule tab as dicts: column letters for the standard part, FT ... names for the Field Tools block"""
+    from openpyxl.utils import get_column_letter
+    hd = rows[head - 1]
+    out = []
+    for r in rows[head:]:
+        d = {get_column_letter(i + 1): v for i, v in enumerate(r)}
+        d.update({h: v for h, v in zip(hd, r) if isinstance(h, str) and h.startswith('FT ')})
+        out.append(d)
+    return out
+
+
 def test_lighting_file_layout_quantities_and_bid_items(new_page):
     pg = new_page(1280, downloads=True); setup(pg); open_export(pg)
-    assert 'CONDUIT SCHEDULE' in pg.inner_text('#summary') and 'PULL BOX SCHEDULE' in pg.inner_text('#summary')
+    assert 'COND SCHED WORKSHEET' in pg.inner_text('#summary') and 'PULL BOX SCHEDULE' in pg.inner_text('#summary')
     # bid items suggested from the AEB: sizes, conductors, pull box types (plain NO. 7, not MODIFIED), removal
     bids = pg.evaluate("Object.fromEntries(Object.entries(bidMap()).map(([k, v]) => [k, v.bidItem]))")
     assert bids['2" CONDUIT'] == '6231790' and bids['1" CONDUIT'] == '6231740' and bids['3" CONDUIT'] == '6231795'
@@ -52,21 +64,28 @@ def test_lighting_file_layout_quantities_and_bid_items(new_page):
     dl = d.value
     assert dl.suggested_filename.startswith('3999_SLI_Sample_SLI_Lighting_') and dl.suggested_filename.endswith('.xlsx')
     wb, sh = sheets(dl.path())
-    assert list(sh) == ['CONDUIT SCHEDULE', 'PULL BOX SCHEDULE', 'SERVICE PEDESTAL SCHEDULE', 'STREET LUMINAIRE SCHEDULE', 'QUANTITIES', 'INFO']
-    cols = ['Discipline', 'Number', 'Plan Sheet', 'Alignment', 'Station', 'Offset', 'LT/RT', 'Station - Offset', 'Type', 'Existing', 'Green',
-            'Remove Existing', 'From', 'To', 'Length (LF)', 'Dir. Drill', 'Parent', 'Comments', 'Details', 'OCR Check']
-    for t in ['CONDUIT SCHEDULE', 'PULL BOX SCHEDULE', 'SERVICE PEDESTAL SCHEDULE', 'STREET LUMINAIRE SCHEDULE']:
-        assert sh[t][0] == cols, t
-    pb = {r[1]: dict(zip(cols, r)) for r in sh['PULL BOX SCHEDULE'][1:]}
-    assert list(pb) == ['01a', '01b', '01c', '01d', '01e']
-    assert pb['01a']['Station - Offset'] == '"S1" 11+45, 34 RT' and pb['01a']['Type'] == 'NO. 3 1/2'
-    assert pb['01b']['Existing'] == 'X' and pb['01d']['Remove Existing'] == 'X'
-    cr = {r[1]: dict(zip(cols, r)) for r in sh['CONDUIT SCHEDULE'][1:]}
-    assert (cr['0103']['From'], cr['0103']['To'], cr['0103']['Length (LF)'], cr['0103']['Dir. Drill']) == ('PULL BOX (01a)', 'PULL BOX (01b)', 250, 'X')
+    std = ['COND SCHED WORKSHEET', 'PULL BOX SCHEDULE', 'STREET LUMINAIRE SCHEDULE', 'POLE SCHEDULE', 'SIGNAL POLE SCHED WORKSHEET', 'CABINET SCHEDULE',
+           'SERVICE PED SCHEDULE', 'CCTV SCHEDULE', 'DMS SCHEDULE', 'RWIS SCHEDULE', 'LOOP SCHEDULE']
+    assert list(sh) == std + ['QUANTITIES', 'INFO']          # every standard tab, even the empty ones
+    # the SLI Standard Schedule's title and header rows, merged cells included
+    pbws = wb['PULL BOX SCHEDULE']
+    assert pbws['B5'].value == 'PULL BOX SCHEDULE' and pbws['B6'].value == 'NO.' and pbws['D6'].value == 'STATION' and pbws['J6'].value == 'PULL BOX TYPE'
+    assert 'B6:C7' in [str(m) for m in pbws.merged_cells.ranges]
+    cws = wb['COND SCHED WORKSHEET']
+    assert (cws['B6'].value, cws['H6'].value, cws['M7'].value, cws['P8'].value, cws['AJ8'].value) == ('CON. RUN', 'LEN. LINFT', 'PLASTIC', '2"', '#8')
+    pb = std_rows(sh['PULL BOX SCHEDULE'], 7)
+    assert [r['FT NUMBER'] for r in pb] == ['01a', '01b', '01c', '01d', '01e']
+    a = pb[0]
+    assert (a['B'], a['C'], a['D'], a['E'], a['F'], a['G'], a['J']) == ('01', 'a', 'S1', '11+45', 34, 'RT', 'NO. 3 1/2')
+    assert a['FT STATION - OFFSET'] == '"S1" 11+45, 34 RT' and a['A'] == 1
+    assert pb[1]['H'] == 'X' and pb[1]['FT EXISTING'] == 'X' and pb[3]['I'] == 'X' and pb[3]['FT REMOVE EXISTING'] == 'X'
+    cr = {r['FT NUMBER']: r for r in std_rows(sh['COND SCHED WORKSHEET'], 8)}
+    r3 = cr['0103']
+    assert (r3['B'], r3['C'], r3['D'], r3['F'], r3['H'], r3['I']) == ('01', '03', 'PULL BOX (01a)', 'PULL BOX (01b)', 250, 'X')
+    assert (r3['FT FROM'], r3['FT TO'], r3['FT LENGTH (LF)']) == ('PULL BOX (01a)', 'PULL BOX (01b)', 250)
     # green rows on the plan (0105 is drawn green) keep green text
-    ws = wb['CONDUIT SCHEDULE']
-    row = [r for r in ws.iter_rows(min_row=2) if r[1].value == '0105'][0]
-    assert cr['0105']['Green'] == 'X' and row[1].font.color is not None and row[1].font.color.rgb.endswith('008000')
+    row = [r for r in cws.iter_rows(min_row=9) if r[1].value == '01' and r[2].value == '05'][0]
+    assert cr['0105']['FT GREEN'] == 'X' and row[1].font.color is not None and row[1].font.color.rgb.endswith('008000')
     # quantities: count x length for conduit, existing items none, bid items filled
     qc = sh['QUANTITIES'][0]
     assert qc == ['Discipline', 'Schedule', 'Number', 'Component', 'Count', 'Length (LF)', 'Quantity', 'Unit', 'Bid Item', 'Bid Description']
@@ -78,7 +97,7 @@ def test_lighting_file_layout_quantities_and_bid_items(new_page):
     pbq = {(r['Number'], r['Component']): r for r in q if r['Schedule'] == 'PULL BOX SCHEDULE'}
     assert pbq[('01a', 'NO. 3 1/2 PULL BOX')]['Quantity'] == 1 and ('01d', 'REMOVAL OF PULL BOX') in pbq and ('01d', 'NO. 5 PULL BOX') in pbq
     info = dict((r[0], r[1]) for r in sh['INFO'][1:])
-    assert info['Format'] == 'FT-SLI 1' and info['Discipline'] == 'Lighting' and info['Project'] == '3999 : SLI Sample'
+    assert info['Format'] == 'FT-SLI 2' and info['Layout'] == 'SLI Standard Schedule v4.1' and info['Discipline'] == 'Lighting' and info['Project'] == '3999 : SLI Sample'
 
 
 def test_ocr_check_before_export(new_page):
@@ -117,9 +136,8 @@ def test_export_warns_when_items_left_to_check(new_page):
         pg.click('#expBtns button[data-d="Lighting"]')
     assert msgs and '1 item still needs a check' in msgs[0]
     _, sh = sheets(d.value.path())
-    hd = sh['PULL BOX SCHEDULE'][0]
-    r = dict(zip(hd, [x for x in sh['PULL BOX SCHEDULE'] if x[1] == '01a'][0]))
-    assert r['OCR Check'] == 'station read uncertain'
+    r = [x for x in std_rows(sh['PULL BOX SCHEDULE'], 7) if x['FT NUMBER'] == '01a'][0]
+    assert r['FT OCR CHECK'] == 'station read uncertain'
 
 
 def test_office_only(new_page):
@@ -146,10 +164,16 @@ def test_plan_set_import_makes_project_and_opens_map(new_page):
     assert vals[0] == '3999' and vals[2] == 'sample planset'     # contract no. read from the title sheet
     pg.fill('#npContract', '3999'); pg.fill('#npName', 'Plan Set Sample')
     pg.click('#npOk')
-    pg.wait_for_url('**/stationing.html?*fit=sched*', timeout=30000)
-    pg.wait_for_selector('#schedFitBar', timeout=20000)
-    bar = pg.inner_text('#schedFitBar')
-    assert ' schedule items on the map' in bar and 'Back to SLI Schedule Export' in bar
+    # back on the export page (the export first), the map in its own tab on the same page
+    pg.wait_for_url('**/sli_export.html?*imported=1*', timeout=30000)
+    pg.wait_for_selector('#mainArea:not(.hidden)')
+    assert 'Plan set imported' in pg.inner_text('#importedBox') and pg.is_visible('#exportView') and not pg.is_visible('#mapView')
+    pg.click('#mapTabBtn')
+    assert pg.is_visible('#mapView') and not pg.is_visible('#exportView')
+    fr = pg.frame_locator('#mapFrame')
+    fr.locator('#schedFitBar').wait_for(timeout=20000)
+    assert not fr.locator('.top-nav').is_visible()            # no second top bar inside the tab
+    bar = fr.locator('#schedFitBar').inner_text()
     placed, total = [int(x) for x in bar.split(' schedule')[0].split(' of ')]
     assert total >= 12 and placed == total
     projs = pg.evaluate("ftGetAllProjects()")
@@ -157,6 +181,27 @@ def test_plan_set_import_makes_project_and_opens_map(new_page):
     pid = projs[0]['id']
     ps = pg.evaluate(f"ftGetSetting('ftStationing', null).then(s => s.p['{pid}'])")
     assert ps['cf'] == 0.9997
-    pg.click('#schedFitBar a')
-    pg.wait_for_selector('#mainArea:not(.hidden)')
-    assert pg.input_value('#projSel') == pid
+    pg.click('#vtabs button[data-v="export"]')
+    assert pg.is_visible('#exportView')
+
+
+def test_alignment_missing_from_lc_sheets_is_built_from_the_plans():
+    """A label used on the schedules but not on the LC sheets ("CA") is tied to a known alignment by the roadway sheets' text"""
+    import json, subprocess
+    from conftest import ROOT
+    js = r"""
+      const P = require('./lib/plansheets.js');
+      const pages = [{ page: 3, lines: ['"CA" > "LE"', '\u201cCA\u201d 99+45.00 P.O.T. TO "CA" 100+00.00 P.O.T.', '"LE" 100+00.00 P.O.T. TO "LE" 104+18.26 P.O.T.'] },
+                     { page: 13, lines: ['BEGIN CONSTRUCTION', '"CA" 99+45.00 P.O.T.'] }];
+      const le = { name: 'Le', staStart: 10000, end: 10200, eqs: [], els: [{ t: 'L', s: { x: 1000, y: 5000 }, e: { x: 1000, y: 5200 } }] };
+      const f = P.findAlignmentTies('CA', pages, [le]);
+      const a = P.alignmentFromTie(le, f.ties[0], 'CA', Math.min(...f.stations, 10023), Math.max(...f.stations, 10054));
+      const eq = P.findAlignmentTies('CA', [{ page: 7, lines: ['"CA" 101+00.00 BK. = "X" 10+00.00 AH.'] }], [{ name: 'X' }]);
+      console.log(JSON.stringify({ f, a, eq }));"""
+    out = json.loads(subprocess.run(['node', '-e', js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+    f, a, eq = out['f'], out['a'], out['eq']
+    assert f['pages'] == [3, 13] and f['ties'][0]['at'] == 10000 and f['ties'][0]['otherAt'] == 10000 and f['ties'][0]['other'] == 'Le'
+    assert a['name'] == 'CA' and a['staStart'] == 9945 and a['end'] == 10200
+    assert a['els'][0] == {'t': 'L', 's': {'x': 1000, 'y': 4945}, 'e': {'x': 1000, 'y': 5000}}     # 55' back on Le's line
+    assert 'not' not in a['fromPlans']['note'] and '"CA" ends where "Le" begins' in a['fromPlans']['note'] and 'PDF page 3' in a['fromPlans']['note']
+    assert eq['ties'][0]['how'] == 'equation' and eq['ties'][0]['at'] == 10100 and eq['ties'][0]['otherAt'] == 1000

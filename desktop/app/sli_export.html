@@ -9,6 +9,7 @@
   <meta name="theme-color" content="#1a1a2e">
   <link rel="icon" type="image/png" href="icon.png">
   <script src="db.js"></script>
+  <script src="lib/alignments.js"></script>
   <script src="lib/schedules.js"></script>
   <script src="lib/ocrsnip.js"></script>
   <script src="lib/xlsxwrite.js"></script>
@@ -64,6 +65,10 @@
     .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:0.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;}
     .toast.show{opacity:1;}
     .exp-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+    .vtabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--border-secondary);}
+    .vtabs button{background:none;border:0;border-bottom:3px solid transparent;padding:8px 14px;font-size:15px;font-weight:600;color:var(--text-tertiary);cursor:pointer;}
+    .vtabs button.on{color:var(--accent-blue);border-bottom-color:var(--accent-blue);}
+    #mapFrame{width:100%;height:calc(100vh - 190px);min-height:420px;border:1px solid var(--border-primary);border-radius:10px;background:var(--bg-secondary);}
   </style>
 <link rel="stylesheet" href="lib/desktop.css">
 <script src="lib/desktop.js"></script>
@@ -80,20 +85,30 @@
     <select class="input" id="projSel" onchange="selectProject(this.value)"></select>
     <a class="btn btn-secondary" id="schedLink" href="schedules.html">Open Schedules</a>
   </div>
+  <div class="vtabs" id="vtabs"><button data-v="export" class="on" onclick="setView('export')">Export to Excel</button><button data-v="map" id="mapTabBtn" onclick="setView('map')">Map</button></div>
+  <div id="mapView" class="hidden">
+    <div class="row" style="margin-bottom:8px"><span class="muted" style="flex:1">The schedule items on the project&rsquo;s map, to check against the plan sheets. Click one for its number, station and offset.</span>
+      <button class="btn btn-secondary" onclick="reloadMap()">Reload map</button><button class="btn btn-secondary" onclick="popMap()">Open in its own window</button></div>
+    <iframe id="mapFrame" title="Map of the schedule items"></iframe>
+  </div>
+  <div id="exportView">
+  <div id="importedBox" class="box ok hidden"></div>
+  <div id="planAlBox" class="box warn hidden"></div>
   <div class="panel" id="planPanel">
     <h2><span class="n">0</span>Plan set</h2>
     <p class="muted" id="planLine">Read the plan set PDF: the schedule sheets, plus the Location Control sheets (alignments, control points, grid factor) when the project doesn&rsquo;t have them yet.
-      With no project for this plan set, pick &ldquo;New project from this plan set&rdquo; there. After saving, the map opens on the schedule items so you can check them against the plans.</p>
+      With no project for this plan set, pick &ldquo;New project from this plan set&rdquo; there. After saving you come back here; the <b>Map</b> tab shows the schedule items so you can check them against the plans.</p>
     <div class="row" style="margin-top:8px"><button class="btn btn-primary" id="planBtn" onclick="importPlans()">&#11014; Import plan set PDF&hellip;</button>
-      <button class="btn btn-secondary hidden" id="mapBtn" onclick="showMap()">Show schedule items on the map</button></div>
+      <button class="btn btn-secondary hidden" id="mapBtn" onclick="setView('map')">Show schedule items on the map</button></div>
   </div>
   <div id="noProject" class="box warn hidden">No projects yet. Import the plan set above to make one from it.</div>
   <div id="noItems" class="box warn hidden">This project has no schedule items yet. Import the plan set above first.</div>
 
   <div id="mainArea" class="hidden">
     <p class="muted" style="margin-bottom:10px">Makes one Excel file each for <b>Lighting</b>, <b>Signal</b> and <b>ITS</b> for the QT workbook&rsquo;s SLI importer.
-      Every file has the same tab names and column headers on every project: one tab per schedule (CONDUIT SCHEDULE, PULL BOX SCHEDULE, &hellip;),
-      a QUANTITIES tab and an INFO tab. Rows drawn green on the plans stay green in Excel.</p>
+      Every file follows the <b>SLI Standard Schedule</b>: the same tab names (COND SCHED WORKSHEET, PULL BOX SCHEDULE, STREET LUMINAIRE SCHEDULE, &hellip;)
+      and the standard header rows on every project, plus a Field Tools block to the right of each schedule, a QUANTITIES tab and an INFO tab.
+      Rows drawn green on the plans stay green in Excel.</p>
 
     <div class="panel">
       <h2><span class="n">1</span>What will be exported</h2>
@@ -115,6 +130,7 @@
       <div class="exp-btns" id="expBtns"></div>
       <p class="muted" style="margin-top:8px">The files go to your Downloads folder. In the QT workbook, run the SLI importer and pick them there (you can pick all three at once).</p>
     </div>
+  </div>
   </div>
 </div>
 <datalist id="bidList"></datalist>
@@ -142,6 +158,12 @@ async function init() {
   $('noProject').classList.toggle('hidden', !!projects.length);
   $('projSel').classList.toggle('hidden', !projects.length);
   if (want) await selectProject(want);
+  const q = new URLSearchParams(location.search);
+  if (q.get('imported')) {
+    $('importedBox').classList.remove('hidden');
+    $('importedBox').innerHTML = `&#10003; Plan set imported: ${items.length} schedule item${items.length !== 1 ? 's' : ''}. Check them on the <a href="#" onclick="setView('map');return false"><b>Map</b></a> tab, then export below.`;
+  }
+  if (q.get('view') === 'map') setView('map');
 }
 async function selectProject(id) {
   projId = id; $('projSel').value = id;
@@ -158,12 +180,33 @@ async function reload() {
   $('noItems').classList.toggle('hidden', !!items.length);
   $('mapBtn').classList.toggle('hidden', !items.length);
   $('mainArea').classList.toggle('hidden', !items.length);
+  if (mapFor && mapFor !== projId && !$('mapView').classList.contains('hidden')) reloadMap();
+  await renderPlanAlignments();
   render();
 }
 
 // ── Plan set import (Plan Set Import page, then the map) ──
 function importPlans() { location.href = 'planset.html?then=sli' + (projId ? '&project=' + encodeURIComponent(projId) : ''); }
-function showMap() { location.href = `stationing.html?project=${encodeURIComponent(projId)}&tab=nav&fit=sched&back=sli`; }
+// ── Map tab: the Navigate map of Station / Offset (schedule items shown, zoomed to them), in this page ──
+const mapUrl = embed => `stationing.html?project=${encodeURIComponent(projId)}&tab=nav&fit=sched${embed ? '&embed=1' : ''}`;
+let mapFor = null;
+function setView(v) {
+  if (v === 'map' && !items.length) { showToast('No schedule items yet: import the plan set first'); v = 'export'; }
+  document.querySelectorAll('#vtabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  $('exportView').classList.toggle('hidden', v !== 'export');
+  $('mapView').classList.toggle('hidden', v !== 'map');
+  if (v === 'map' && mapFor !== projId) reloadMap();
+}
+function reloadMap() { mapFor = projId; $('mapFrame').src = mapUrl(true); }
+function popMap() { window.open(mapUrl(false), 'ftSliMap'); }
+const showMap = () => setView('map');
+// Alignments the plan set import built from the roadway sheets (not on the Location Control sheets)
+async function renderPlanAlignments() {
+  const list = (await FTAlign.getForProject(projId).catch(() => [])).filter(a => a && a.fromPlans);
+  $('planAlBox').classList.toggle('hidden', !list.length);
+  $('planAlBox').innerHTML = list.length ? `<b>Built from the plans, not the Location Control sheets:</b> ` + list.map(a => `alignment &ldquo;${escHtml(a.name)}&rdquo;${a.fromPlans.note ? ' (' + escHtml(a.fromPlans.note) + ')' : ''}`).join('; ') +
+    '. Check it against the roadway sheets before staking from it.' : '';
+}
 
 // ── Bid item map: saved per project; the last choice for a component is also the default on other projects ──
 const projMap = () => ((conf.maps = conf.maps || {})[projId] = conf.maps[projId] || {});

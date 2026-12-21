@@ -602,6 +602,8 @@ function exportStakeCSV() {
 }
 function onProjectChange() { fillTargetForm(); }
 
+// Shown inside the SLI Schedule Export page's Map tab: no top bar
+if (new URLSearchParams(location.search).get('embed')) { document.documentElement.classList.add('ft-embed'); const es = document.createElement('style'); es.textContent = '.ft-embed .top-nav{display:none!important}'; document.head.appendChild(es); }
 initTabs(['cur', 'nav', 'setup']);
 const _sw = window.switchTab;
 window.switchTab = t => { tab = t; if (t === 'nav') fillTargetForm(); _sw(t); };
