@@ -115,11 +115,27 @@ def test_sheets_placed_cut_and_layered(new_page):
     # see-through slider changes the roadway picture
     pg.locator('.ftsheet-pn input[data-op="roadway"]').fill('0.4')
     pg.wait_for_function("document.querySelector('.leaflet-ftsheets-pane img.ftsheet-img').style.opacity === '0.4'")
+    # each layer opens to its sheets, each with its own switch
+    rid, did = road['id'], next(r for r in rec if r['type'] == 'drainage')['id']
+    IMGS = "document.querySelectorAll('.leaflet-ftsheets-pane img.ftsheet-img').length"
+    pg.click('.ftsheet-pn [data-open="roadway"]')
+    pg.uncheck(f'.ftsheet-pn input[data-sh="{rid}"]')
+    pg.wait_for_function(IMGS + " === 0")
+    assert not pg.locator('.ftsheet-pn input[data-type="roadway"]').is_checked()
+    pg.check(f'.ftsheet-pn input[data-sh="{rid}"]')
+    pg.wait_for_function(IMGS + " === 1")
+    # the drainage sheet moved into Roadway: turning one of its 2 sheets off leaves the layer partly on
+    pg.check('.ftsheet-pn input[data-type="drainage"]')
+    pg.click('.ftsheet-pn [data-open="drainage"]')
+    pg.select_option(f'.ftsheet-pn select[data-ty="{did}"]', 'roadway')
+    pg.wait_for_function(IMGS + " === 2")
+    pg.uncheck(f'.ftsheet-pn input[data-sh="{did}"]')
+    pg.wait_for_function(IMGS + " === 1")
+    assert pg.evaluate("document.querySelector('.ftsheet-pn input[data-type=\"roadway\"]').indeterminate")
+    assert '1 of 2' in pg.inner_text('.ftsheet-pn .ftsheet-type')
     # zoom to the sheet: its picture loads
-    rid = road['id']
-    pg.evaluate("document.querySelector('.ftsheet-list').open = true")
     pg.click(f'.ftsheet-pn [data-zoom="{rid}"]')
-    pg.wait_for_function("(document.querySelector('.leaflet-ftsheets-pane img.ftsheet-img').getAttribute('src') || '').startsWith('blob:')", timeout=10000)
+    pg.wait_for_function("[...document.querySelectorAll('.leaflet-ftsheets-pane img.ftsheet-img')].some(i => (i.getAttribute('src') || '').startsWith('blob:'))", timeout=10000)
     # adjust: one step east moves the sheet 1 ft and is saved
     pg.click(f'.ftsheet-pn [data-adj="{rid}"]')
     pg.wait_for_selector('.ftsheet-adj')
