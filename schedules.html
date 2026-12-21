@@ -214,7 +214,7 @@
     </div>
     <div id="impStep3" class="hidden">
       <div class="status-line" id="pvSummary"></div>
-      <div class="toggles"><label><input type="checkbox" id="pvFlagOnly" onchange="renderPreview()"> Show only rows that need a check</label><span id="pvSnipTog"></span></div>
+      <div class="toggles"><label><input type="checkbox" id="pvFlagOnly" onchange="renderPreview()"> Show only rows that need a check</label><span id="pvSnipTog"></span><button type="button" class="btn btn-primary btn-small hidden" id="pvReviewBtn" onclick="pvReview()"></button></div>
       <div class="pv-wrap"><table class="pv" id="pvTable"></table></div>
       <div class="sec"><h4>Alignment for each station label</h4><div class="map-grid" id="pvAlignMap"></div></div>
       <div class="row" style="margin-top:12px">
@@ -350,7 +350,7 @@ function render() {
     `<button class="fchip ${F.status === s.k ? 'on' : ''}" style="${s.color ? '--c:' + s.color : ''}" onclick="setF('status','${s.k}')">${s.label}<span class="n">${stc[s.k] || 0}</span></button>`).join('');
   const list = sorted(baseFiltered());
   const flagged = items.filter(i => (i.flags || []).length || i.missing).length;
-  $('countLine').textContent = items.length ? `${list.length} of ${items.length} items${flagged ? ` · ${flagged} need a check` : ''}` : '';
+  $('countLine').innerHTML = items.length ? `${list.length} of ${items.length} items${flagged ? ` · ${flagged} need a check <button type="button" class="btn btn-secondary btn-small" id="reviewBtn" style="padding:2px 8px;margin-left:4px" onclick="reviewSaved()">Check one by one</button>` : ''}` : '';
   $('selectBtn').textContent = selectMode ? 'Done' : 'Select';
   if (!items.length) {
     $('cardList').innerHTML = $('tableWrap').innerHTML = `<div class="empty">No schedule items in this project yet.<br><br>Use <b>Import plan PDF</b> to read the lighting, signal and ITS schedule sheets.</div>`;
@@ -449,7 +449,8 @@ async function openItem(id) {
     ${it.type || it.lumType ? `<div class="muted" style="margin-top:3px">Type: ${escHtml([it.type, it.lumType].filter(Boolean).join(' · '))}</div>` : ''}
     ${it.comments ? `<div class="muted" style="margin-top:3px">${escHtml(it.comments)}</div>` : ''}
     ${parent ? `<div class="muted" style="margin-top:3px">On pole <a href="#" onclick="openItem('${escHtml(jsq(parent.id))}');return false">${escHtml(parent.itemNo)}</a></div>` : ''}
-    ${flags.length ? `<div class="flags"><b>Check against the plans:</b> ${escHtml(flags.join('; '))} <button class="btn btn-secondary btn-small" style="margin-left:6px;padding:3px 8px" onclick="clearFlags()">Checked</button></div>` : ''}
+    ${flags.length ? `<div class="flags"><b>Check against the plans:</b> ${escHtml(flags.join('; '))}${FTSnip.pic(it.snip)}
+      <div class="row" style="margin-top:6px">${(it.flags || []).length && it.kind !== 'head' ? `<button class="btn btn-primary btn-small" style="padding:3px 8px" onclick="reviewSaved(['${escHtml(jsq(it.id))}'])">Correct from the sheet</button>` : ''}<button class="btn btn-secondary btn-small" style="padding:3px 8px" onclick="clearFlags()">Checked, it\u2019s right</button></div></div>` : ''}
     <div class="row" style="margin-top:10px">
       ${it.sta != null ? `<button class="btn btn-primary btn-small" onclick="navigateTo()" ${al ? '' : 'disabled title="Set the alignment for this label first (Alignments)"'}>➤ Navigate / map</button>` : ''}
       ${it.sta != null && !al ? `<span class="muted">Set an alignment for "${escHtml(it.align || '?')}" (Alignments button) to navigate.</span>` : ''}
@@ -466,6 +467,7 @@ async function openItem(id) {
     ${subRows.length ? `<div class="sec"><h4>Lines in this row</h4><table class="kv">${subRows.map(r => `<tr><td colspan="2">${escHtml(Object.entries(r).filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join(' · '))}</td></tr>`).join('')}</table></div>` : ''}
     <div class="muted" style="margin-top:10px">${escHtml([it.source && it.source.file, it.source && it.source.sheet ? 'sheet ' + it.source.sheet : '', it.source && it.source.page ? 'PDF page ' + it.source.page : ''].filter(Boolean).join(' · '))}</div>`;
   $('itemSheet').innerHTML = h;
+  FTSnip.mount($('itemSheet'));
   $('itemModal').classList.remove('hidden');
   renderPhotos(it);
 }
@@ -482,7 +484,24 @@ async function setStatus(k) {
   await reload(); openItem(it.id);
 }
 async function saveNote(v) { const it = cur(); if (!it) return; it.note = v.trim(); await ftSaveScheduleItem(it); render(); }
-async function clearFlags() { const it = cur(); if (!it) return; it.flags = []; it.missing = false; it.checked = true; await ftSaveScheduleItem(it); await reload(); openItem(it.id); }
+async function clearFlags() { const it = cur(); if (!it) return; it.flags = []; it.missing = false; it.checked = true; delete it.snip; await ftSaveScheduleItem(it); await reload(); openItem(it.id); }
+// Saved items that still need a check, one at a time with the sheet picture kept at import (ids: just these)
+function reviewSaved(ids) {
+  const rows = (ids ? ids.map(id => items.find(i => i.id === id)).filter(Boolean) : sorted(items.filter(i => i.kind !== 'head' && (i.flags || []).length))).filter(i => (i.flags || []).length);
+  if (!rows.length) { showToast('Nothing left to check'); return; }
+  const back = openId;
+  FTSnip.review({
+    title: 'Check against the plan sheet',
+    list: rows.map(it => ({ label: reviewLabel(it), why: it.flags.join('; '), saved: it.snip, fields: S.reviewFields(it) })),
+    save: async (j, vals) => {
+      const it = rows[j], r = S.applyReview(it, vals, items); if (typeof r === 'string') return r;
+      delete it.snip; it.missing = false;
+      await ftSaveScheduleItem(it);
+      for (const h of items.filter(x => x.kind === 'head' && x.parentId === it.id)) await ftSaveScheduleItem(h);
+    },
+    done: async n => { if (!n) return; await reload(); if (back && items.some(i => i.id === back)) openItem(back); showToast(`${n} item${n !== 1 ? 's' : ''} checked`); }
+  });
+}
 function alignFor(it) { const id = it.alignId || (schedProj.alignMap || {})[it.align || '']; return id && aligns.find(a => a.id === id); }
 function navigateTo() { const it = cur(); if (!it) return; location.href = `stationing.html?project=${encodeURIComponent(projId)}&tab=nav&sched=${encodeURIComponent(it.id)}`; }
 
@@ -781,22 +800,30 @@ function renderPreview() {
   }
   $('pvTable').innerHTML = h + '</tbody>';
   FTSnip.mount($('pvTable'));
+  pvReviewBtnRefresh();
 }
 function pvOn(i, on) { const it = preview[i]; it._on = on; preview.filter(x => x.kind === 'head' && x.parentNo === it.itemNo && x.schedule === it.schedule).forEach(x => x._on = on); renderPreview(); }
 function pvEdit(i, k, v) {
-  const it = preview[i];
-  if (k === 'sta') { const p = S.parseSta(v); it.sta = p ? p.sta : null; it.flags = it.flags.filter(f => !/station/i.test(f)); }
-  else if (k === 'off') { const n = S.parseOff(v); it.offAbs = n; it.flags = it.flags.filter(f => !/offset/i.test(f)); }
-  else if (k === 'side') { it.side = S.parseSide(v); it.flags = it.flags.filter(f => !/LT\/RT/i.test(f)); }
-  else if (k === 'itemNo') {
-    const old = it.itemNo; it.itemNo = String(v).trim(); it.flags = it.flags.filter(f => !/number/i.test(f));
-    preview.filter(x => x.kind === 'head' && x.parentNo === old && x.schedule === it.schedule).forEach(x => { x.parentNo = it.itemNo; x.itemNo = it.itemNo + x.itemNo.slice(old.length); });
-  }
-  else if (k === 'align') { it.align = String(v).trim().toUpperCase(); renderPvAlignMap(); }
-  else it[k] = v;
-  if (it.offAbs != null) it.off = it.side === 'LT' ? -it.offAbs : it.offAbs;
-  if (it.kind === 'signalpole') preview.filter(x => x.kind === 'head' && x.parentNo === it.itemNo && x.schedule === it.schedule).forEach(x => Object.assign(x, { align: it.align, sta: it.sta, off: it.off, offAbs: it.offAbs, side: it.side }));
+  S.applyEdit(preview[i], k, v, preview);
+  if (k === 'align') renderPvAlignMap();
   renderPreview();
+}
+// Step through the rows the reader wasn't sure of: the sheet, the values, Correct / Skip
+function pvReviewBtnRefresh() {
+  const n = preview.filter(i => i._on && i.kind !== 'head' && i.flags.length).length;
+  $('pvReviewBtn').textContent = `Check ${n === 1 ? 'it' : 'them'} one by one (${n})`;
+  $('pvReviewBtn').classList.toggle('hidden', !n);
+}
+function reviewLabel(it) { return `${it.itemNo} \u00b7 ${KINDS[it.kind] ? KINDS[it.kind].short || it.kind : it.kind} \u00b7 ${it.schedule}${it.sheet ? ' \u00b7 sheet ' + it.sheet : ''}${it.page ? ' \u00b7 PDF page ' + it.page : ''}`; }
+function pvReview() {
+  const rows = preview.filter(i => i._on && i.kind !== 'head' && i.flags.length);
+  if (!rows.length) return;
+  FTSnip.review({
+    title: 'Check the rows the reader wasn\u2019t sure of',
+    list: rows.map(it => ({ label: reviewLabel(it), why: it.flags.join('; '), pdf: pdfDoc, src: S.snipOf(it), fields: S.reviewFields(it) })),
+    save: (j, vals) => { const r = S.applyReview(rows[j], vals, preview); if (typeof r === 'string') return r; rows[j]._snip = true; },
+    done: n => { renderPreview(); renderPvAlignMap(); if (n) showToast(`${n} row${n !== 1 ? 's' : ''} checked`); }
+  });
 }
 function renderPvAlignMap() {
   const labels = [...new Set(preview.filter(i => i.sta != null).map(i => i.align || ''))].sort();
@@ -809,6 +836,12 @@ async function saveImport() {
   if (!keep.length) { showToast('Nothing to save'); return; }
   $('saveImpBtn').disabled = true;
   try {
+    // rows still to check keep a picture of their part of the sheet, to check later without the PDF
+    const todo = keep.filter(i => i.flags.length && i.src && i.kind !== 'head');
+    for (const [j, it] of todo.entries()) {
+      $('pvSummary').textContent = `Saving the sheet pictures of the rows to check\u2026 ${j + 1} of ${todo.length}`;
+      it._keepSnip = await FTSnip.keep(pdfDoc, S.snipOf(it));
+    }
     const n = await saveItems(keep);
     const map = Object.assign({}, schedProj.alignMap || {});
     $('pvAlignMap').querySelectorAll('select').forEach(s => { map[s.id.slice(3)] = s.value; });
@@ -832,6 +865,8 @@ async function saveItems(list) {
     rec.source = { file: pdfName, page: it.page, sheet: it.sheet };
     rec.missing = false;
     if (old && old.checked) rec.flags = rec.flags.filter(f => !/OCR not sure/.test(f));   // was checked by a person already
+    if (it.checked) rec.checked = true;
+    if (rec.flags.length && it._keepSnip) rec.snip = it._keepSnip; else if (!rec.flags.length) delete rec.snip;
     if (it.kind === 'head') { rec.parentNo = it.parentNo; rec.parentId = S.idOf(projId, { schedule: it.schedule, kind: 'signalpole', itemNo: it.parentNo }); }
     recs.push(rec); old ? n.updated++ : n.added++;
   }

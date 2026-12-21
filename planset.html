@@ -47,6 +47,7 @@
     .btn-success{background:var(--accent-green);color:#fff;}
     .btn-secondary{background:var(--bg-tertiary);color:var(--text-primary);border:1px solid var(--border-secondary);}
     .btn-small{padding:7px 11px;font-size:0.84em;}
+    .rv-btn{margin:6px 0 4px;}
     .btn-full{width:100%;}
     .btn:disabled{opacity:.5;}
     .input,select.input{width:100%;padding:9px 10px;border:1.5px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--text-primary);font-size:16px;font-family:inherit;}
@@ -491,9 +492,11 @@ function renderResults() {
         if (bad) b += chk('bad', '\u2717', `${plural(bad, 'point')} ${bad === 1 ? 'doesn\u2019t' : 'don\u2019t'} match: check against the sheet; ${bad === 1 ? 'it\u2019ll' : 'they\u2019ll'} be marked \u201c\u26a0 check\u201d`);
         if (noc) b += chk('warn', '\u2013', `${plural(noc, 'point')} couldn\u2019t be checked (no station / offset or alignment)`);
       } else b += chk('warn', '\u2013', 'No Project Alignment sheet in these pages, so points couldn\u2019t be checked.');
+      const nRv = r.points.filter(p => !p._exists && p._check && (p._check.status === 'mismatch' || p._check.status === 'fixed')).length;
+      if (nRv) b += `<button class="btn btn-primary btn-small rv-btn" onclick="reviewPoints()">Check ${nRv === 1 ? 'it' : 'them'} one by one against the sheet (${nRv})</button>`;
       if (dup) b += chk('', '\u2139', `${plural(dup, 'point')} with the same name ${dup === 1 ? 'is' : 'are'} already in the project and will be left as ${dup === 1 ? 'it is' : 'they are'} (greyed out).`);
       b += `<div class="tbl-wrap"><table class="pv"><thead><tr><th>Name</th><th>Northing</th><th>Easting</th><th>Elev</th><th>Station</th><th>Offset</th><th>Check</th></tr></thead><tbody>`
-        + r.points.map(p => { const s = p._check && p._check.status, sn = !p._exists && (s === 'mismatch' || s === 'fixed') ? FTSnip.row(pdfDoc, p._src, 7) : ''; return `<tr class="${p._exists ? 'skip' : s === 'mismatch' || s === 'fixed' ? 'flag' : ''}"><td><b>${escHtml(p.name)}</b></td><td>${fmtN(p.northing)}</td><td>${fmtN(p.easting)}</td><td>${p.elevation ?? ''}</td><td>${escHtml(p.newStation)}</td><td>${p.distanceNew ?? ''}</td><td class="wrap">${p._exists ? 'already in project' : s === 'ok' ? '<span class="ok">\u2713</span>' : s === 'fixed' ? '<span class="warn">corrected</span>' : s === 'mismatch' ? '<span class="bad">check the sheet</span>' : '\u2013'}</td></tr>${sn}`; }).join('')
+        + r.points.map(p => { const s = p._check && p._check.status, sn = !p._exists && (s === 'mismatch' || s === 'fixed') ? FTSnip.row(pdfDoc, p._src, 7) : ''; return `<tr class="${p._exists ? 'skip' : s === 'mismatch' || s === 'fixed' ? 'flag' : ''}"><td><b>${escHtml(p.name)}</b></td><td>${fmtN(p.northing)}</td><td>${fmtN(p.easting)}</td><td>${p.elevation ?? ''}</td><td>${escHtml(p.newStation)}</td><td>${p.distanceNew ?? ''}</td><td class="wrap">${p._exists ? 'already in project' : s === 'ok' ? '<span class="ok">\u2713</span>' : s === 'checked' ? '<span class="ok">\u2713 checked</span>' : s === 'fixed' ? '<span class="warn">corrected</span>' : s === 'mismatch' ? '<span class="bad">check the sheet</span>' : '\u2013'}</td></tr>${sn}`; }).join('')
         + '</tbody></table></div>';
     }
     const nNew = r.points.filter(p => !p._exists).length;
@@ -536,7 +539,7 @@ function renderResults() {
       if (r.sch.warnings && r.sch.warnings.length) b += chk('warn', '\u26a0', escHtml(r.sch.warnings.join(' \u00b7 ')));
       const ids = new Set(r.have.schItems.map(i => i.id)), upd = r.items.filter(i => ids.has(FTSched.idOf(projId, i))).length;
       if (upd) b += chk('', '\u2139', `${plural(upd, 'item')} ${upd === 1 ? 'is' : 'are'} already in the project: plan values are updated; statuses, notes and photos are kept.`);
-      b += flagged.length ? chk('warn', '\u26a0', `${plural(flagged.length, 'row')} the reader wasn\u2019t sure about ${flagged.length === 1 ? 'is' : 'are'} marked \u201ccheck\u201d. Compare ${flagged.length === 1 ? 'it' : 'them'} with the plan sheet in Schedules after saving.`) : chk('ok', '\u2713', 'Every row read cleanly.');
+      b += flagged.length ? chk('warn', '\u26a0', `${plural(flagged.length, 'row')} the reader wasn\u2019t sure about ${flagged.length === 1 ? 'is' : 'are'} marked \u201ccheck\u201d. Check ${flagged.length === 1 ? 'it' : 'them'} here one by one, or later in Schedules (the sheet picture is kept).`) + `<button class="btn btn-primary btn-small rv-btn" onclick="reviewItems()">Check them one by one against the sheet (${flagged.filter(i => i.kind !== 'head').length})</button>` : chk('ok', '\u2713', 'Every row read cleanly.');
       if (flagged.length) b += `<div class="tbl-wrap" style="max-height:30vh"><table class="pv"><thead><tr><th>Item</th><th>Kind</th><th>Station</th><th>Offset</th><th>Check</th></tr></thead><tbody>`
         + flagged.slice(0, 200).map(i => `<tr class="flag"><td><b>${escHtml(i.itemNo)}</b></td><td>${escHtml(FTSched.KINDS[i.kind] ? FTSched.KINDS[i.kind].short || i.kind : i.kind)}</td><td>${i.sta != null ? escHtml((i.align ? `"${i.align}" ` : '') + FTSched.fmtSta(i.sta)) : ''}</td><td>${i.offAbs != null ? escHtml(i.offAbs + ' ' + (i.side || '')) : ''}</td><td class="wrap">${escHtml(i.flags.join('; '))}</td></tr>${FTSnip.row(pdfDoc, FTSched.snipOf(i), 5)}`).join('')
         + '</tbody></table></div>';
@@ -551,6 +554,41 @@ function renderResults() {
   $('results').innerHTML = (snips ? `<div class="card">${FTSnip.toggleHtml('Show the plan sheet under each row to check')}<div class="muted">A picture of that part of the sheet, the row highlighted and doubtful values outlined. Slide it sideways to see the whole row.</div></div>` : '') + h.join('');
   FTSnip.mount($('results'));
   renderAlignMap();
+}
+// Step through the rows the reader wasn't sure of (the sheet, the values, Correct / Skip), then redraw keeping what's ticked
+function rerender() {
+  const ids = ['incPoints', 'incSched', 'incStruct', 'useGf'], was = Object.fromEntries(ids.filter(id => $(id)).map(id => [id, $(id).checked]));
+  const al = Object.fromEntries([...document.querySelectorAll('.al-cb')].map(c => [c.dataset.i, c.checked]));
+  const map = Object.fromEntries([...document.querySelectorAll('#alignMap select')].map(x => [x.dataset.l, x.value]));
+  const y = window.scrollY;
+  renderResults();
+  for (const [id, v] of Object.entries(was)) if ($(id) && !$(id).disabled) $(id).checked = v;
+  document.querySelectorAll('.al-cb').forEach(c => { if (c.dataset.i in al) c.checked = al[c.dataset.i]; });
+  renderAlignMap();
+  document.querySelectorAll('#alignMap select').forEach(x => { if (x.dataset.l in map && [...x.options].some(o => o.value === map[x.dataset.l])) x.value = map[x.dataset.l]; });
+  window.scrollTo(0, y);
+}
+function reviewPoints() {
+  const pts = res.points.filter(p => !p._exists && p._check && (p._check.status === 'mismatch' || p._check.status === 'fixed'));
+  if (!pts.length) return;
+  FTSnip.review({
+    title: 'Check points against the plan sheet',
+    list: pts.map(p => ({ label: p.name + (p._src ? ' \u00b7 PDF page ' + p._src.page : ''), why: p._check.fix || p.importFlag || '', pdf: pdfDoc, src: p._src, fields: FTPlans.pointReviewFields(p) })),
+    save: (j, vals) => { const r = FTPlans.applyPointReview(pts[j], vals); if (typeof r === 'string') return r; },
+    done: n => { if (n) { rerender(); showToast(`${plural(n, 'point')} checked`); } }
+  });
+}
+function reviewItems() {
+  const rows = res.items.filter(i => i.kind !== 'head' && i.flags && i.flags.length);
+  if (!rows.length) return;
+  const K = FTSched.KINDS;
+  FTSnip.review({
+    title: 'Check the rows the reader wasn\u2019t sure of',
+    list: rows.map(it => ({ label: `${it.itemNo} \u00b7 ${K[it.kind] ? K[it.kind].short || it.kind : it.kind} \u00b7 ${it.schedule}${it.sheet ? ' \u00b7 sheet ' + it.sheet : ''} \u00b7 PDF page ${it.page}`,
+      why: it.flags.join('; '), pdf: pdfDoc, src: FTSched.snipOf(it), fields: FTSched.reviewFields(it) })),
+    save: (j, vals) => { const r = FTSched.applyReview(rows[j], vals, res.items); if (typeof r === 'string') return r; },
+    done: n => { if (n) { rerender(); showToast(`${plural(n, 'row')} checked`); } }
+  });
 }
 // Structure lists: one block per list (roadway, drainage, lighting & ITS), each note with its bid items
 const fmtQ = v => v === 'LS' ? 'LS' : (+v).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -633,7 +671,13 @@ async function saveAll() {
     if (wantPts) {
       try {
         let n = 0;
-        for (const p of r.points) { if (p._exists) continue; const { _check, _exists, _src, ...clean } = p; clean.projectId = projId; await ftSaveControlPoint(clean); n++; }
+        for (const p of r.points) {
+          if (p._exists) continue;
+          const { _check, _exists, _src, ...clean } = p; clean.projectId = projId;
+          // still marked "check": keep a picture of its row on the sheet, to check it later in Control Points
+          if (clean.importFlag && _src) { const k = await FTSnip.keep(pdfDoc, _src); if (k) clean.importSnip = k; }
+          await ftSaveControlPoint(clean); n++;
+        }
         done.push(`${plural(n, 'control point')} added`);
       } catch (e) { errs.push('Control points not saved: ' + e.message); }
     }
@@ -654,6 +698,7 @@ async function saveAll() {
           if (v.startsWith('new:')) { const a = aligns.find(x => normName(x.name) === normName(v.slice(4))); map[l] = a ? a.id : ''; }
           else map[l] = v;
         }
+        for (const it of r.items) if (it.kind !== 'head' && it.flags && it.flags.length && it.src) it._keepSnip = await FTSnip.keep(pdfDoc, FTSched.snipOf(it));
         const n = await saveScheduleItems(r.items, r.have.schItems);
         const sp = r.have.schProj;
         sp.alignMap = map;
@@ -698,6 +743,8 @@ async function saveScheduleItems(list, items) {
     rec.source = { file: pdfName, page: it.page, sheet: it.sheet };
     rec.missing = false;
     if (old && old.checked) rec.flags = rec.flags.filter(f => !/OCR not sure/.test(f));
+    if (it.checked) rec.checked = true;
+    if (rec.flags.length && it._keepSnip) rec.snip = it._keepSnip; else if (!rec.flags.length) delete rec.snip;
     if (it.kind === 'head') { rec.parentNo = it.parentNo; rec.parentId = FTSched.idOf(projId, { schedule: it.schedule, kind: 'signalpole', itemNo: it.parentNo }); }
     recs.push(rec); old ? n.updated++ : n.added++;
   }
