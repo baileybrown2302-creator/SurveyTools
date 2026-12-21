@@ -1,5 +1,5 @@
 /* FTXlsx: writes a small .xlsx workbook (Excel / Numbers / Google Sheets) with no outside library, so it works offline.
-   FTXlsx.build([{ name, rows, widths, head, merges }]) -> Uint8Array   (merges: ['B5:CS5', ...])
+   FTXlsx.build([{ name, rows, widths, head, merges }]) -> Uint8Array   (merges: ['B5:CS5', ...]; headFrom: first row with the header style, default 1)
      rows: arrays of cells. A cell is a string, a number, null, or { v, bold, fill: '#rrggbb', color: '#rrggbb' (text) }.
      The first row of every sheet is the header (or the first `head` rows): bold, wrapped, frozen; the last
      header row gets the filter buttons.
@@ -47,7 +47,7 @@
         let cells = '';
         r.forEach((c, ci) => {
           const v = c && typeof c === 'object' ? c.v : c;
-          const s = ri < head ? 1 : styleOf(c), ref = colName(ci) + (ri + 1), sa = s ? ` s="${s}"` : '';
+          const s = ri < head && ri >= (sh.headFrom || 1) - 1 ? 1 : styleOf(c), ref = colName(ci) + (ri + 1), sa = s ? ` s="${s}"` : '';
           if (v == null || v === '') { if (s) cells += `<c r="${ref}"${sa}/>`; return; }
           if (typeof v === 'number' && isFinite(v)) cells += `<c r="${ref}"${sa}><v>${v}</v></c>`;
           else cells += `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;

@@ -343,7 +343,7 @@
     });
     for (const r of rows) for (let c = 0; c < r.length; c++) if (r[c] === undefined) r[c] = null;
     const merges = t.merges.concat([`${colName(gap)}${L.top}:${colName(gap + FTCOLS.length - 1)}${L.top}`]);
-    return { name, rows, head: L.bot, merges, widths: t.w.concat([3], FTW) };
+    return { name, rows, head: L.bot, headFrom: 5, merges, widths: t.w.concat([3], FTW) };
   }
 
   function quantityLines(items, discipline, bid) {
@@ -367,7 +367,7 @@
     out.push({ name: 'INFO', rows: [['Field', 'Value'], ['Format', FORMAT], ['Discipline', discipline], ['Project', (meta && meta.project) || ''],
       ['Contract No.', (meta && meta.contractNo) || ''], ['NDOT EA', (meta && meta.ea) || ''], ['Exported', (meta && meta.at) || new Date().toLocaleString()],
       ['Items', n.length], ['Items still to check', chk], ['Layout', 'SLI Standard Schedule v4.1'], ['Tabs', TAB_ORDER.join(', ')]] });
-    if (meta && meta.project) for (const s of out.slice(0, TAB_ORDER.length)) s.rows[3][1] = meta.project;
+    if (meta && meta.project) for (const s of out.slice(0, TAB_ORDER.length)) s.rows[3][1] = { v: meta.project, bold: true };
     return out;
   }
 

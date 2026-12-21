@@ -205,3 +205,13 @@ def test_alignment_missing_from_lc_sheets_is_built_from_the_plans():
     assert a['els'][0] == {'t': 'L', 's': {'x': 1000, 'y': 4945}, 'e': {'x': 1000, 'y': 5000}}     # 55' back on Le's line
     assert 'not' not in a['fromPlans']['note'] and '"CA" ends where "Le" begins' in a['fromPlans']['note'] and 'PDF page 3' in a['fromPlans']['note']
     assert eq['ties'][0]['how'] == 'equation' and eq['ties'][0]['at'] == 10100 and eq['ties'][0]['otherAt'] == 1000
+
+
+def test_project_name_is_plain_text_above_the_headers(new_page):
+    pg = new_page(1280, downloads=True); setup(pg); open_export(pg)
+    with pg.expect_download() as d:
+        pg.click('#expBtns button[data-d="Lighting"]')
+    wb, _ = sheets(d.value.path())
+    c = wb['PULL BOX SCHEDULE']['B4']
+    assert c.value == '3999 : SLI Sample' and not c.alignment.wrap_text and c.font.b      # runs across the row, not wrapped in column B
+    assert wb['PULL BOX SCHEDULE']['B6'].alignment.wrap_text                                # header rows keep their style
