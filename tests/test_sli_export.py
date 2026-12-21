@@ -241,3 +241,19 @@ def test_possible_bid_items_and_aeb_import_from_the_export(new_page):
     comp, bid = first.get_attribute('data-c'), first.get_attribute('data-b')
     first.click()
     pg.wait_for_function(f"bidMap()[{comp!r}] && bidMap()[{comp!r}].bidItem === {bid!r}")
+
+
+def test_ground_and_power_conductor_columns_with_no_group_label():
+    """Two "POWER #8" columns (the GROUND / POWER labels not in the text): ground first, then power, as on the standard"""
+    import json, subprocess
+    from conftest import ROOT
+    js = """global.window = global; require('./lib/schedules.js'); require('./lib/sliexport.js');
+      const c = [{ path: 'CON. RUN' }, { path: 'CON. RUN' }, { path: 'POWER #8' }, { path: 'POWER #8' }];
+      FTSched.dedupePaths(c);
+      const L = FTSli.layout('COND SCHED WORKSHEET'), col = h => FTSli.matchCol(L, h).path.join(' > ');
+      const it = { kind: 'conduit', schedule: 'Lighting', itemNo: '0301', lengthFt: 16, fields: { 'CONDUIT 3"': '1', 'POWER GRD #8': '1', 'POWER PWR #8': '2' }, sub: [] };
+      console.log(JSON.stringify({ paths: c.map(x => x.path), g: col('POWER GRD #8'), p: col('POWER PWR #8'), q: FTSli.components(it) }));"""
+    out = json.loads(subprocess.run(['node', '-e', js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+    assert out['paths'] == ['CON. RUN', 'CON. RUN', 'POWER GRD #8', 'POWER PWR #8']
+    assert out['g'] == 'POWER > GROUND > #8' and out['p'] == 'POWER > POWER > #8'
+    assert {q['component']: q['qty'] for q in out['q']} == {'3" CONDUIT': 16, '#8 CONDUCTOR': 48}

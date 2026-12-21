@@ -125,6 +125,19 @@
 
   // ═══════════════════════ Tables on one page ═══════════════════════
   // page = { words:[{str,x0,x1,y,h,conf?}] in points, rules (points), w, h, titles:[{kind,x0,x1,y,h}] }
+  // Two columns with the same header would overwrite each other's values. The usual case: the GROUND / POWER labels over
+  // the conductor columns are missing from the text (drawn sideways or as lines), leaving "POWER #8" twice; the standard
+  // schedule has GROUND first, then POWER. Other repeats (CON. RUN over sheet # | run #, ...) are left as they are:
+  // columnRoles finds those by position.
+  function dedupePaths(cols) {
+    const by = new Map();
+    for (const c of cols) if (c.path) { if (!by.has(c.path)) by.set(c.path, []); by.get(c.path).push(c); }
+    for (const [p, list] of by) {
+      if (list.length < 2) continue;
+      const m = p.match(/^(.*?\bPOWER)\s+((?:#|NO\.\s*)\S+)$/);
+      if (m && list.length === 2 && !/\b(GRD|GROUND|PWR)\b/.test(p)) { list[0].path = `${m[1]} GRD ${m[2]}`; list[1].path = `${m[1]} PWR ${m[2]}`; }
+    }
+  }
   // Returns [{ kind, box, cols:[{x0,x1,path}], rows:[{y0,y1,cells:{colIndex: text}, sub:[{colIndex:text}], conf, green}] }]
   function tablesOnPage(page) {
     const out = [];
@@ -207,6 +220,7 @@
       else { const c = cols.find(cc => cx >= cc.x0 && cx <= cc.x1); if (c) c.parts.push(part); }
     }
     for (const c of cols) c.path = mergeLines(c.parts).replace(/\s+/g, ' ').trim().toUpperCase();
+    dedupePaths(cols);
     // rows
     const rowYs = fullYs.filter(y => y > hb + 0.5 && y <= y1 + 1);
     let edges = [hb, ...rowYs]; if (y1 - edges[edges.length - 1] > tH * 1.2) edges.push(y1);
@@ -1003,7 +1017,7 @@
     return it;
   }
 
-  const api = { KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
+  const api = { dedupePaths, KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
     parseSta, parseOff, parseSide, itemNoOf, searchKey, fmtSta, idOf, endpointRef, findEndpoint, scheduleOfSheet, sheetNoOf, titlesFromWords, titlesFromOcr,
     pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf, applyEdit, reviewFields, applyReview };
   root.FTSched = api;
