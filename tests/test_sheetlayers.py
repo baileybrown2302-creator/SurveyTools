@@ -36,6 +36,8 @@ MAKE_PDF = r"""async () => {
       const p0 = FTSheets.inverse(T, g0.x, g0.y), p1 = FTSheets.inverse(T, g1.x, g1.y); doc.line(p0.x, p0.y, p1.x, p1.y);
     }
     if (extra) extra(T);
+    // the sheet border
+    doc.setLineWidth(1.5); doc.line(30, 20, W - 30, 20); doc.line(W - 30, 20, W - 30, H - 20); doc.line(W - 30, H - 20, 30, H - 20); doc.line(30, H - 20, 30, 20);
     doc.setFontSize(14); doc.text(title, W - 260, H - 40);
     doc.setFontSize(8); doc.text('SHEET NO.', W - 70, H - 70); doc.setFontSize(12); doc.text(sheetNo, W - 66, H - 52);
   };
@@ -103,10 +105,14 @@ def test_sheets_placed_cut_and_layered(new_page):
     n = pg.evaluate("""async () => { const list = (await FTSheets.scanPdf(window._pdf)).filter(r => r.placed);
       return FTSheets.addSheets(window._pdf, list, { file: 'sample.pdf', px: 1200 }); }""")
     assert n == 2
-    rec = pg.evaluate("FTSheets.load(G.projId, true).then(r => r.sheets.map(s => ({ id: s.id, type: s.type, clip: s.clip.length, area: Math.abs(s.clip.reduce((t, p, i, a) => { const q = a[(i + 1) % a.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2) })))")
+    rec = pg.evaluate("FTSheets.load(G.projId, true).then(r => r.sheets.map(s => ({ id: s.id, type: s.type, clip: s.clip.length, pts: s.clip, area: Math.abs(s.clip.reduce((t, p, i, a) => { const q = a[(i + 1) % a.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2) })))")
     assert sorted(r['type'] for r in rec) == ['drainage', 'roadway']
     road = next(r for r in rec if r['type'] == 'roadway')
     assert 0.2 < road['area'] / (1224 * 792) < 0.95                                       # cut at the match line (17+00)
+    # the border and the paper outside it are trimmed off ("MATCH AT SAWCUT" is a note, not a cut)
+    drain = next(r for r in rec if r['type'] == 'drainage')
+    assert sorted(drain['pts']) == [[32.5, 22.5], [32.5, 769.5], [1191.5, 22.5], [1191.5, 769.5]], drain['pts']
+    assert all(32 <= x <= 1192 and 22 <= y <= 770 for x, y in road['pts'])
     assert pg.evaluate("Promise.all(FTSheets.state().sheets.map(s => ftGetSetting('ftSheetImg:' + s.id))).then(b => b.every(x => x instanceof Blob && x.size > 1000))")
     pg.wait_for_function("document.querySelectorAll('.leaflet-ftsheets-pane img.ftsheet-img').length === 2", timeout=10000)
     # the panel: one row per sheet type; turning Drainage off leaves one sheet
