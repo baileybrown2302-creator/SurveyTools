@@ -93,7 +93,9 @@
     .done-list a span{font-weight:500;color:var(--text-tertiary);font-size:0.85em;margin-left:auto;text-align:right;}
     .toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%) translateY(20px);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:0.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;max-width:90vw;}
     .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
-    html.ftd .two-col{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start;}
+    html.ftd .two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;align-items:stretch;margin:6px 0 10px;}
+    html.ftd .two-col > .card{display:flex;flex-direction:column;margin-bottom:0;}
+    html.ftd .two-col .sheet-list{flex:1;max-height:min(52vh,520px);overflow-y:auto;padding-right:4px;}
   </style>
 <link rel="stylesheet" href="lib/desktop.css">
 <script src="lib/desktop.js"></script>
@@ -374,7 +376,7 @@ const SCH_NAMES = { signalpole: 'signal pole', lightpole: 'luminaire', pole: 'po
 function showFound() {
   $('lcList').innerHTML = lcFound.length ? lcFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('lc')"> <b>Page ${p.page}</b> <span class="muted">${p.ocr ? 'Location Control' : [p.control && 'control points', p.alignment && 'project alignment'].filter(Boolean).join(', ')}</span></label>`).join('')
     : '<div class="none">None found.</div>';
-  $('schList').innerHTML = schFound.length ? schFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('sch')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml(p.schedule || '')} ${escHtml([...new Set(p.tables || [])].map(t => SCH_NAMES[t] || t).join(', '))}</span></label>`).join('')
+  $('schList').innerHTML = schFound.length ? schFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('sch')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml([p.schedule, [...new Set(p.tables || [])].map(t => SCH_NAMES[t] || t).join(', ')].filter(Boolean).join(' ') || 'Schedule sheet')}</span></label>`).join('')
     : '<div class="none">None found.</div>';
   $('slList').innerHTML = slFound.length ? slFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('sl')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml(p.label)} \u00b7 ${plural(p.rows, 'note')}</span></label>`).join('')
     : '<div class="none">None found.</div>';
