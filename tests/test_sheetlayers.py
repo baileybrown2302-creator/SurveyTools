@@ -43,6 +43,9 @@ MAKE_PDF = r"""async () => {
   sheet('ROADWAY PLAN', 'R-1', 0.5, 20, 1400, 1000, 1700, T => {
     const g = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, 1700).internal, 30), p = FTSheets.inverse(T, g.x, g.y);
     doc.setFontSize(9); doc.text('MATCH LINE STA 17+00', p.x, p.y);
+    // a note that says MATCH is not a sheet edge
+    const g2 = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, 1400).internal, 40), p2 = FTSheets.inverse(T, g2.x, g2.y);
+    doc.text('MATCH AT SAWCUT 14+00', p2.x, p2.y);
   });
   doc.addPage([W, H], 'landscape');
   sheet('DRAINAGE PLAN', 'D-1', 0.8, -35, 1700, 1100, 2400, null, true);

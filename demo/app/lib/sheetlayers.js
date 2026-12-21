@@ -203,8 +203,9 @@ const FTSheets = (() => {
   function matchLines(items) {
     const out = [];
     for (const it of items) {
-      if (!/MATCH|BREAK\s*LINE/i.test(it.str)) continue;
-      const near = items.filter(o => Math.hypot(o.x - it.x, o.y - it.y) < Math.max(it.w, it.h * 8));
+      // "MATCH LINE" / "BREAK LINE" only: a note such as "MATCH AT SAWCUT" is not a sheet edge
+      if (!/MATCH\s*LINE|BREAK\s*LINE/i.test(it.str)) continue;
+      const near = items.filter(o => Math.hypot(o.x - it.x, o.y - it.y) < Math.max(it.w * 0.6, it.h * 4));
       near.sort((a, b) => Math.hypot(a.x - it.x, a.y - it.y) - Math.hypot(b.x - it.x, b.y - it.y));
       for (const o of near) { const s = staValue(o.str); if (s) { if (!out.some(m => Math.abs(m.v - s.v) < 0.01)) out.push({ v: s.v, x: it.x, y: it.y, str: it.str }); break; } }
     }
@@ -367,8 +368,11 @@ const FTSheets = (() => {
     let poly = [[0, 0], [W, 0], [W, H], [0, H]];
     const al = aligns.find(a => a.id === fit.alignId); if (!al || !al.poly) return poly;
     const labs = fit.labelSta || [], mid = labs.length ? labs.slice().sort((a, b) => a - b)[labs.length >> 1] : null;
+    const lo = labs.length ? Math.min(...labs) : null, hi = labs.length ? Math.max(...labs) : null;
     for (const ms of fit.matchSta || []) {
       if (mid == null || Math.abs(ms - mid) < 1) continue;
+      // a sheet edge is at or past the sheet's outer labels, never between them
+      if (ms > lo + 60 && ms < hi - 60) continue;
       const r = FTAlign.resolveSta(al, ms); if (r.status === 'outside' || r.status === 'gap') continue;
       // station equation: the place nearest this sheet's own labels
       let I = r.internal;
