@@ -411,3 +411,11 @@ def test_rows_split_when_a_row_rule_is_missing(new_page):
         return out; };
       return { before: await read(false), after: await read(true) }; }""", pg.base + 'tests/data/sample_schedules_text.pdf')
     assert r['before'] and r['before'] == r['after'], r
+
+
+def test_drag_and_drop_a_pdf_opens_the_import(new_page):
+    from test_planset import DROP_JS
+    pg = new_page(width=1280); open_schedules(pg)
+    assert pg.evaluate("document.getElementById('importModal').classList.contains('hidden')")
+    assert pg.evaluate(DROP_JS, [pg.base + 'tests/data/sample_schedules_text.pdf', 'sample_schedules_text.pdf'])
+    pg.wait_for_function("!document.getElementById('importModal').classList.contains('hidden') && document.getElementById('pageInput').value !== ''", timeout=30000)

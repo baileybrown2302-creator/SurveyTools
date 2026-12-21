@@ -616,30 +616,36 @@ const FTSheets = (() => {
     pn.innerHTML = `<div class="ftf-head"><b>Plan sheets</b><button class="ftf-x" data-x title="Close">\u2715</button></div>
       <div class="ftf-body ftsheet-body">
         ${r.sheets.length ? '' : `<div class="ftsheet-note">Lay the plan sheets over the map. Pick the plan set PDF: every plan sheet with station labels along an alignment of this project is placed on that alignment. Details, typical sections and profiles are left out.</div>`}
-        ${types.map(t => `<div class="ftsheet-type"><label><input type="checkbox" data-type="${t.id}" ${typeOn(t.id) ? 'checked' : ''}> ${E(t.label)} <span class="ftsheet-n">${by[t.id].length}</span></label>
-          <input type="range" min="0.15" max="1" step="0.05" value="${typeOp(t.id)}" data-op="${t.id}" title="See-through" aria-label="${E(t.label)} see-through"></div>`).join('')}
-        ${r.sheets.length ? `<label class="ftsheet-look">Look <select data-look>${Object.entries(LOOKS).map(([k, v]) => `<option value="${k}" ${k === lk ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-          <details class="ftsheet-list" ${st.listOpen ? 'open' : ''}><summary>Sheets (${r.sheets.length})</summary>
-          ${r.sheets.slice().sort((a, b) => a.page - b.page).map(s => `<div class="ftsheet-row${st.adjust === s.id ? ' cur' : ''}">
+        ${types.map(t => { const list = by[t.id].slice().sort((a, b) => a.page - b.page), on = list.filter(x => x.on !== false).length, open = (st.openTypes || new Set()).has(t.id);
+          return `<div class="ftsheet-type"><div class="ftsheet-th"><label><input type="checkbox" data-type="${t.id}" ${typeOn(t.id) && on ? 'checked' : ''}> ${E(t.label)}</label>
+            <span class="ftsheet-n">${on === list.length ? list.length : on + ' of ' + list.length}</span><button class="ftf-tw${open ? ' op' : ''}" data-open="${t.id}" title="Show the sheets" aria-label="Show the ${E(t.label)} sheets">›</button></div>
+          <input type="range" min="0.15" max="1" step="0.05" value="${typeOp(t.id)}" data-op="${t.id}" title="See-through" aria-label="${E(t.label)} see-through">
+          ${open ? `<div class="ftsheet-sheets">${list.map(s => `<div class="ftsheet-row${st.adjust === s.id ? ' cur' : ''}">
             <label><input type="checkbox" data-sh="${s.id}" ${s.on !== false ? 'checked' : ''}> <span>${s.sheetNo ? 'Sheet ' + E(s.sheetNo) : 'Page ' + s.page}<small> p.${s.page} \u00b7 ${E((s.fit && s.fit.alignName) || '')}</small></span></label>
-            <select data-ty="${s.id}" aria-label="Sheet type">${TYPES.map(t => `<option value="${t.id}" ${t.id === s.type ? 'selected' : ''}>${E(t.label)}</option>`).join('')}</select>
-            <span class="ftsheet-acts"><button data-zoom="${s.id}">Zoom</button><button data-adj="${s.id}">${st.adjust === s.id ? 'Done' : 'Adjust'}</button><button data-del="${s.id}" title="Remove this sheet">\u2715</button></span></div>`).join('')}
-          </details>` : ''}
+            <select data-ty="${s.id}" aria-label="Sheet type">${TYPES.map(o => `<option value="${o.id}" ${o.id === s.type ? 'selected' : ''}>${E(o.label)}</option>`).join('')}</select>
+            <span class="ftsheet-acts"><button data-zoom="${s.id}">Zoom</button><button data-adj="${s.id}">${st.adjust === s.id ? 'Done' : 'Adjust'}</button><button data-del="${s.id}" title="Remove this sheet">\u2715</button></span></div>`).join('')}</div>` : ''}</div>`; }).join('')}
+        ${r.sheets.length ? `<label class="ftsheet-look">Look <select data-look>${Object.entries(LOOKS).map(([k, v]) => `<option value="${k}" ${k === lk ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
         <div class="ftsheet-status" data-status>${E(st.status || '')}</div>
         ${st.found ? foundHtml(st) : `<label class="ftsheet-add">${r.sheets.length ? 'Add sheets from a plan PDF' : 'Pick the plan set PDF'}<input type="file" accept="application/pdf,.pdf" data-file hidden></label>`}
         ${r.sheets.length && !st.found ? '<button class="ftsheet-clear" data-clear>Remove all sheets</button>' : ''}
       </div>`;
     pn.querySelector('[data-x]').onclick = () => { pn.remove(); st.panel = null; };
-    pn.querySelectorAll('[data-type]').forEach(i => i.onchange = () => { (r.types[i.dataset.type] = r.types[i.dataset.type] || {}).on = i.checked; save(); redrawAll(); });
+    // a layer: on / off (turning on a layer whose sheets are all off turns them all on); partly on shows as a dash
+    pn.querySelectorAll('[data-type]').forEach(i => {
+      const t = i.dataset.type, list = r.sheets.filter(x => x.type === t), on = list.filter(x => x.on !== false).length;
+      i.indeterminate = typeOn(t) && on > 0 && on < list.length;
+      i.onchange = () => { (r.types[t] = r.types[t] || {}).on = i.checked; if (i.checked && !on) list.forEach(x => { x.on = true; }); save(); redrawAll(); };
+    });
+    pn.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { const o = st.openTypes = st.openTypes || new Set(), t = b.dataset.open; if (o.has(t)) o.delete(t); else o.add(t); renderPanel(st); });
     pn.querySelectorAll('[data-op]').forEach(i => i.oninput = () => {
       (r.types[i.dataset.op] = r.types[i.dataset.op] || {}).op = +i.value;
       maps.forEach(s2 => s2.layers.forEach(l => { if (l.sh.type === i.dataset.op && l.img) l.img.style.opacity = i.value; }));
       clearTimeout(st.opT); st.opT = setTimeout(save, 400);
     });
     const lsel = pn.querySelector('[data-look]'); if (lsel) lsel.onchange = () => { r.look = lsel.value; save(); maps.forEach(applyLook); };
-    const det = pn.querySelector('details'); if (det) det.ontoggle = () => { st.listOpen = det.open; };
-    pn.querySelectorAll('[data-sh]').forEach(i => i.onchange = () => { const s = r.sheets.find(x => x.id === i.dataset.sh); s.on = i.checked; save(); redrawAll(); });
-    pn.querySelectorAll('[data-ty]').forEach(i => i.onchange = () => { const s = r.sheets.find(x => x.id === i.dataset.ty); s.type = i.value; save(); redrawAll(); });
+    // one sheet on / off; turning a sheet on also turns its layer on
+    pn.querySelectorAll('[data-sh]').forEach(i => i.onchange = () => { const s = r.sheets.find(x => x.id === i.dataset.sh); s.on = i.checked; if (i.checked) (r.types[s.type] = r.types[s.type] || {}).on = true; save(); redrawAll(); });
+    pn.querySelectorAll('[data-ty]').forEach(i => i.onchange = () => { const s = r.sheets.find(x => x.id === i.dataset.ty); s.type = i.value; (st.openTypes = st.openTypes || new Set()).add(i.value); save(); redrawAll(); });
     pn.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => zoomTo(st, b.dataset.zoom));
     pn.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => setAdjust(st, st.adjust === b.dataset.adj ? null : b.dataset.adj));
     pn.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (st.adjust === b.dataset.del) setAdjust(st, null); removeSheet(b.dataset.del); });
@@ -656,6 +662,7 @@ const FTSheets = (() => {
   function setStatus(st, t) { st.status = t; const s = st.panel && st.panel.querySelector('[data-status]'); if (s) s.textContent = t; }
   function zoomTo(st, id) {
     const sh = rec.sheets.find(s => s.id === id); if (!sh) return;
+    (st.openTypes = st.openTypes || new Set()).add(sh.type);
     if (sh.on === false || !typeOn(sh.type)) { sh.on = true; (rec.types[sh.type] = rec.types[sh.type] || {}).on = true; save(); redrawAll(); }
     st.m.fitBounds(L.latLngBounds((sh.clip || [[0, 0], [sh.W, sh.H]]).map(([x, y]) => llOf(sh, x, y))), { padding: [10, 10] });
   }

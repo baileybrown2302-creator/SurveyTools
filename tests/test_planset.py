@@ -105,3 +105,21 @@ def test_main_home_and_office_open_it(new_page):
     pg.wait_for_function("document.querySelectorAll('#list tbody tr').length === 1")
     pg.locator('#list tbody tr').first.get_by_role('button', name='Plan set').click()
     pg.wait_for_function("(() => { const d = document.getElementById('frame').contentDocument; return !!(d && d.getElementById('projSel') && d.getElementById('projSel').value === 'proj_o1'); })()", timeout=10000)
+
+
+DROP_JS = """async ([url, name]) => {
+  const blob = await (await fetch(url)).blob(), dt = new DataTransfer();
+  dt.items.add(new File([blob], name, { type: name.endsWith('.pdf') ? 'application/pdf' : 'text/plain' }));
+  document.body.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  const ev = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+  document.body.dispatchEvent(ev); return ev.defaultPrevented; }"""
+
+
+def test_drag_and_drop_a_pdf(new_page):
+    pg = new_page(width=1280); open_planset(pg)
+    # a file that isn't a PDF is refused, and doesn't open in the browser tab
+    assert pg.evaluate(DROP_JS, [pg.base + 'tests/data/lois_sample.csv', 'lois_sample.csv'])
+    assert 'Drop a PDF' in pg.text_content('#toast')
+    assert pg.evaluate(DROP_JS, [pg.base + 'tests/data/sample_planset.pdf', 'sample_planset.pdf'])
+    pg.wait_for_function("/Found/.test(document.getElementById('scanStatus').textContent)", timeout=60000)
+    assert pg.input_value('#lcPages') == '2-3'
