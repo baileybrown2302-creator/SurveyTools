@@ -45,8 +45,8 @@
 </div>
 
 <div class="chips">
-  <span class="chip" id="gpsChip">GPS: waiting…</span>
-  <span class="chip btnchip" id="compassChip">🧭 Enable compass</span>
+  <span class="chip gps-only" id="gpsChip">GPS: waiting…</span>
+  <span class="chip btnchip gps-only" id="compassChip">🧭 Enable compass</span>
 </div>
 <div id="needCard" class="card hidden"></div>
 
@@ -60,22 +60,22 @@
         <button class="btn btn-secondary btn-sm" onclick="openAlignPicker()">Change</button>
       </span>
     </div>
-    <div class="ro-big">
+    <div class="ro-big gps-only">
       <div><div class="ro-label">Station</div><div class="ro-sta" id="roSta">—</div></div>
       <div><div class="ro-label">Offset</div><div class="ro-off" id="roOff">—</div></div>
     </div>
-    <div class="ro-sub">
+    <div class="ro-sub gps-only">
       <div><div class="ro-label">Northing</div><div id="roN">—</div></div>
       <div><div class="ro-label">Easting</div><div id="roE">—</div></div>
       <div><div class="ro-label">Facing</div><div id="roHdg">—</div></div>
     </div>
     <div class="ro-warn hidden" id="roWarn"></div>
   </div>
-  <div class="card" style="padding:12px 16px;">
+  <div class="card gps-only" style="padding:12px 16px;">
     <button class="btn btn-secondary" onclick="navHere()">➤ Navigate from here…</button>
   </div>
   <div class="card map-card">
-    <div class="card-title">Map <span style="text-transform:none;letter-spacing:0;font-weight:600;">◎ follow · ⤢ full screen · layers ↗</span></div>
+    <div class="card-title">Map <span style="text-transform:none;letter-spacing:0;font-weight:600;"><span class="gps-only">◎ follow · </span>⤢ full screen · layers ↗</span></div>
     <div id="planCur" class="ftmap"></div>
   </div>
   <div class="card" id="otherCard">
@@ -159,7 +159,7 @@
   </div>
 
   <div class="card map-card">
-    <div class="card-title">Map <span style="text-transform:none;letter-spacing:0;font-weight:600;">◎ follow · ⤢ full screen · layers ↗</span></div>
+    <div class="card-title">Map <span style="text-transform:none;letter-spacing:0;font-weight:600;"><span class="gps-only">◎ follow · </span>⤢ full screen · layers ↗</span></div>
     <div id="planNav" class="ftmap"></div>
   </div>
 </div>
@@ -199,7 +199,7 @@ function renderCurrent() {
     if (!r.inRange) w = r.sta < al.poly.ss[0] ? 'Before the start of this alignment.' : 'Past the end of this alignment.';
     if (r.dist * UNIT_M[u] > 1500) w = `You're ${(r.dist * UNIT_M[u] / 1609.344).toFixed(1)} mi from this alignment — check projection zone, units and combined factor in Setup.`;
   } else {
-    $('roAlign').textContent = aligns.length ? (pos ? '—' : 'Waiting for GPS…') : 'No alignments';
+    $('roAlign').textContent = aligns.length ? (pos ? '—' : idleAlign() ? idleAlign().name : GPS_WAIT) : 'No alignments';
     $('roMode').textContent = '—'; $('roMode').className = 'badge'; $('roSta').textContent = '—'; $('roOff').textContent = '—';
   }
   $('roWarn').textContent = w; $('roWarn').classList.toggle('hidden', !w);
@@ -301,7 +301,7 @@ function renderNav() {
     const zb = res.zones.map(z => `<button class="btn btn-sm ${z === res.zone ? 'btn-primary' : 'btn-secondary'}" style="margin:4px 4px 0 0;" onclick="pickZone('${z}')">Zone ${z}</button>`).join('');
     $('tHint').innerHTML = `⚠ ${fmtSta(t.sta, u)} ${res.status === 'badzone' ? `isn't in zone ${res.asked} — it's in` : 'exists more than once (station equations) — in'} zones ${res.zones.join(', ')}. Using zone ${res.zone}:<br>${zb} <a href="#" onclick="event.preventDefault();showZones('${al.id}')">view equations</a>`;
   } else $('tHint').textContent = hint || DEF_HINT;
-  if (!pos) { blank(pName); $('navTarget').textContent = label + ' · waiting for GPS…'; updateTbar({ name: pName, sub: `${fmtSta(t.sta, u)}${sideTxt(t.side)} · ${fmtOff(t.off, u)}`, dist: '—' }); return; }
+  if (!pos) { blank(pName); $('navTarget').textContent = label + ' · ' + (NO_GPS ? GPS_WAIT : 'waiting for GPS…'); updateTbar({ name: pName, sub: `${fmtSta(t.sta, u)}${sideTxt(t.side)} · ${fmtOff(t.off, u)}`, dist: '—' }); return; }
   const gridAz = (Math.atan2(n.dE, n.dN) * R2D + 360) % 360, trueAz = (gridAz - gridNorthOffset(fix.lat, fix.lon) + 360) % 360;
   const h = headingNow(), ref = h != null ? h : gpsCourse;
   if (ref != null) { setArrow(trueAz - ref); $('navRef').textContent = h != null ? 'Compass' : 'GPS course'; $('navRef').className = 'badge auto'; }
@@ -435,7 +435,7 @@ function photoHere() {
 }
 function markStaked() {
   const p = activeStake(); if (!p) return;
-  const n = navNumbers(); if (!n || !pos) return toast('Waiting for GPS…');
+  const n = navNumbers(); if (!n || !pos) return toast(GPS_WAIT);
   p.done = true; p.staked = { t: Date.now(), N: pos.N, E: pos.E, acc: fix.acc, dist: n.dist, dSta: n.dSta, dOff: n.dOff };
   saveSettings();
   const L = SL(), i = L.indexOf(p), next = L.slice(i + 1).find(x => !x.done) || L.find(x => !x.done);

@@ -3,8 +3,12 @@
      - hides the phone "‹ Menu" links (the shell's sidebar replaces them)
      - sends the app's own home page back to the shell's dashboard
      - tells the shell which page is open, so the sidebar and the address bar follow along
-   Opened on its own (not in the shell) the page behaves exactly like the main app. */
+   Opened on its own (not in the shell) the page behaves like the main app.
+   Either way it sets FT_NO_GPS: an office computer is not at the job, so pages never ask for its location or
+   compass, and maps open on the project instead (lib/stationing.js, stationmap.js, levelmap.js, stationfield.js). */
 (function () {
+  window.FT_NO_GPS = true;
+  document.documentElement.classList.add('ft-nogps');
   var shell = null;
   try { if (window.parent !== window && window.parent.ftShell) shell = window.parent.ftShell; } catch (e) { shell = null; }
   if (!shell) return;

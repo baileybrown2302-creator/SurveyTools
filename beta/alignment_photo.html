@@ -47,8 +47,8 @@
 <!-- ═════════ LIVE ═════════ -->
 <div id="tab-live">
   <div class="chips">
-    <span class="chip" id="gpsChip">GPS: waiting…</span>
-    <span class="chip btnchip" id="compassChip">🧭 Enable compass</span>
+    <span class="chip gps-only" id="gpsChip">GPS: waiting…</span>
+    <span class="chip btnchip gps-only" id="compassChip">🧭 Enable compass</span>
   </div>
   <div id="needCard" class="card hidden"></div>
 
@@ -60,7 +60,7 @@
         <button class="btn btn-secondary btn-sm" onclick="openAlignPicker(null, null, camOpen() ? 350 : 200)">Change</button>
       </span>
     </div>
-    <div class="ro-big">
+    <div class="ro-big gps-only">
       <div><div class="ro-label">Station</div><div class="ro-sta" id="roSta">—</div></div>
       <div><div class="ro-label">Offset</div><div class="ro-off" id="roOff">—</div></div>
     </div>
@@ -77,7 +77,7 @@
   </div>
 
   <div class="card map-card">
-    <div class="card-title">Map <span style="text-transform:none;letter-spacing:0;font-weight:600;">◎ follow · ⤢ full screen · layers ↗</span></div>
+    <div class="card-title">Map <span style="text-transform:none;letter-spacing:0;font-weight:600;"><span class="gps-only">◎ follow · </span>⤢ full screen · layers ↗</span></div>
     <div id="planCanvas" class="ftmap"></div>
   </div>
 </div>
@@ -156,12 +156,12 @@ function onStationUpdate() {
     if (!r.inRange) w = r.sta < al.poly.ss[0] ? 'Before the start of this alignment.' : 'Past the end of this alignment.';
     if (r.dist * UNIT_M[u] > 1500) w = `You're ${(r.dist * UNIT_M[u] / 1609.344).toFixed(1)} mi from this alignment — check projection zone, units and combined factor in Setup.`;
   } else {
-    $('roAlign').textContent = aligns.length ? (pos ? '—' : 'Waiting for GPS…') : 'No alignments';
+    $('roAlign').textContent = aligns.length ? (pos ? '—' : idleAlign() ? idleAlign().name : GPS_WAIT) : 'No alignments';
     $('roMode').textContent = '—'; $('roMode').className = 'badge'; $('roSta').textContent = '—'; $('roOff').textContent = '—';
   }
   $('roWarn').textContent = w; $('roWarn').classList.toggle('hidden', !w);
   if (camOpen()) {
-    $('hudMain').textContent = current ? `STA ${fmtStaEq(current.al, current.r.sta)}  ${fmtOff(current.r.off, unitsOf(current.al))}` : (pos ? 'No alignment' : 'Waiting for GPS…');
+    $('hudMain').textContent = current ? `STA ${fmtStaEq(current.al, current.r.sta)}  ${fmtOff(current.r.off, unitsOf(current.al))}` : (pos ? 'No alignment' : GPS_WAIT);
     $('hudSub').textContent = [current && current.al.name + (PS().lockId ? ' 🔒' : ''), headingNow() != null && 'Facing ' + fmtHdg(headingNow()), fix && `GPS ±${Math.round(fix.acc / UNIT_M[PS().units])} ${uLbl()}`].filter(Boolean).join('  ·  ');
   }
   drawPlan($('planCanvas'), { photos });
@@ -224,7 +224,7 @@ $('galleryInput').addEventListener('change', async e => {
   const ex = await readExifInfo(f);
   let snap;
   if (ex && ex.lat != null) snap = snapshot({ fix: { lat: ex.lat, lon: ex.lon, acc: null, alt: ex.alt }, heading: ex.dir ?? null, time: ex.time || f.lastModified });
-  else { if (!confirm('This photo has no GPS location. Stamp it with your current position instead?')) return; snap = snapshot(); }
+  else { if (!confirm(NO_GPS ? 'This photo has no GPS location, so its station can\u2019t be worked out. Stamp it without one?' : 'This photo has no GPS location. Stamp it with your current position instead?')) return; snap = snapshot(); }
   openReview(f, snap);
 });
 function readExifInfo(file) {
