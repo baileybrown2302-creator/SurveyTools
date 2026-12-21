@@ -62,6 +62,7 @@
     .card h3 label{display:flex;align-items:center;gap:8px;cursor:pointer;}
     .card h3 input{width:20px;height:20px;}
     .drop{display:block;border:2px dashed var(--border-secondary);border-radius:12px;padding:24px 12px;text-align:center;cursor:pointer;color:var(--text-secondary);font-weight:600;background:var(--bg-secondary);}
+    .drop.drag-over{border-color:var(--accent-blue);color:var(--accent-blue);}
     .status-line{font-size:0.86em;color:var(--text-secondary);margin:8px 0;min-height:1.2em;}
     .sheet-list label{display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--border-primary);font-size:0.88em;}
     .sheet-list label:last-child{border-bottom:0;}
@@ -122,7 +123,7 @@
     <select class="input" id="projSel" onchange="projectChanged()"></select>
     <div id="noProject" class="muted hidden" style="margin-top:6px">No projects yet: keep <b>New project from this plan set</b> (you fill in its numbers before saving), or make one in <a href="project_manager.html">Project Manager</a>.</div>
     <div style="margin-top:12px">
-      <label class="drop" for="pdfInput" id="dropLbl"><span class="ftd-hide">Tap to choose the plan set PDF</span><span class="ftd-only">Click to choose the plan set PDF</span></label>
+      <label class="drop" for="pdfInput" id="dropLbl"><span class="ftd-hide">Tap to choose the plan set PDF</span><span class="ftd-only">Click to choose the plan set PDF, or drag it here</span></label>
       <input type="file" id="pdfInput" accept="application/pdf,.pdf" class="hidden" onchange="pdfPicked(this)">
     </div>
     <div class="card" style="margin-top:12px">
@@ -265,6 +266,20 @@ function showLastStop() {
   try { localStorage.removeItem(CRUMB); } catch (e) {}
 }
 function setBusy(on) { busy = on; if (!on) try { localStorage.removeItem(CRUMB); } catch (e) {} $('stopBtn').classList.toggle('hidden', !on); $('readBtn').disabled = on; $('ocrSearchBtn').disabled = on; }
+
+// Computer: drag a plan set PDF anywhere onto the page (step 1) instead of using the file browser.
+// Any other drop is swallowed so a stray file doesn't open in the browser tab and leave the app.
+function dropPdf(e) { return [...(e.dataTransfer?.files || [])].find(x => /\.pdf$/i.test(x.name) || x.type === 'application/pdf'); }
+function hasFiles(e) { return [...(e.dataTransfer?.types || [])].includes('Files'); }
+document.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); $('dropLbl').classList.toggle('drag-over', !$('step1').classList.contains('hidden')); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('dropLbl').classList.remove('drag-over'); });
+document.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); $('dropLbl').classList.remove('drag-over');
+  if ($('step1').classList.contains('hidden') || busy) return;
+  const f = dropPdf(e); if (!f) { showToast('Drop a PDF file'); return; }
+  pdfPicked({ files: [f], value: '' });
+});
 
 async function pdfPicked(inp) {
   const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
