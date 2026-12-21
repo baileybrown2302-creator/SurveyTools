@@ -215,3 +215,29 @@ def test_project_name_is_plain_text_above_the_headers(new_page):
     c = wb['PULL BOX SCHEDULE']['B4']
     assert c.value == '3999 : SLI Sample' and not c.alignment.wrap_text and c.font.b      # runs across the row, not wrapped in column B
     assert wb['PULL BOX SCHEDULE']['B6'].alignment.wrap_text                                # header rows keep their style
+
+
+def test_possible_bid_items_and_aeb_import_from_the_export(new_page):
+    pg = new_page(1280); setup(pg)
+    # no AEB linked: the export offers to import one
+    pg.evaluate("ftDeleteBidContract ? ftDeleteBidContract('sli_bid') : null")
+    open_export(pg)
+    assert pg.is_visible('#aebBtn')
+    pg.click('#aebBtn'); pg.wait_for_url('**/bidestimate.html?then=sli*')
+    pg.wait_for_selector('#sliBar')
+    # an AEB read from a PDF (the reader's output), saved: linked to the project, then back to the export
+    pg.evaluate("""() => { pendingImport = { contractNo: '9001', projectNo: 'Other', breakouts: [{ no: '01', description: 'SLI', items: [
+        { id: 'i1', bidItem: '6231795', unitMeas: 'LINFT', description: '3-INCH CONDUIT', quantity: 1 },
+        { id: 'i2', bidItem: '6235010', unitMeas: 'LINFT', description: 'FIBER OPTIC BRANCH CABLE', quantity: 1 },
+        { id: 'i3', bidItem: '6236000', unitMeas: 'LINFT', description: 'NO. 8 CONDUCTOR, STRANDED', quantity: 1 }] }] }; return finishImport('new'); }""")
+    pg.wait_for_url('**/sli_export.html?*aeb=1*', timeout=10000)
+    pg.wait_for_selector('#mainArea:not(.hidden)')
+    assert not pg.is_visible('#aebBtn')
+    assert pg.evaluate("bidMap()['3\" CONDUIT'].bidItem") == '6231795'          # suggested from the new AEB
+    # a component with no single match lists the possible AEB items; one click sets it
+    cands = pg.locator('#bidArea .cand')
+    assert cands.count() >= 1
+    first = cands.first
+    comp, bid = first.get_attribute('data-c'), first.get_attribute('data-b')
+    first.click()
+    pg.wait_for_function(f"bidMap()[{comp!r}] && bidMap()[{comp!r}].bidItem === {bid!r}")

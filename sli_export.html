@@ -64,6 +64,10 @@
     .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:0.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;}
     .toast.show{opacity:1;}
     .exp-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+    .cands{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px;}
+    .cand{background:var(--bg-tertiary);border:1px solid var(--border-secondary);border-radius:7px;padding:3px 7px;font-size:12px;cursor:pointer;color:var(--text-primary);text-align:left;}
+    .cand:hover{border-color:var(--accent-blue);}
+    .cand-none{display:block;font-size:12px;margin-top:3px;}
     .vtabs{display:flex;gap:4px;margin-bottom:12px;border-bottom:1px solid var(--border-secondary);}
     .vtabs button{background:none;border:0;border-bottom:3px solid transparent;padding:8px 14px;font-size:15px;font-weight:600;color:var(--text-tertiary);cursor:pointer;}
     .vtabs button.on{color:var(--accent-blue);border-bottom-color:var(--accent-blue);}
@@ -163,6 +167,7 @@ async function init() {
     $('importedBox').innerHTML = `&#10003; Plan set imported: ${items.length} schedule item${items.length !== 1 ? 's' : ''}. Check them on the <a href="#" onclick="setView('map');return false"><b>Map</b></a> tab, then export below.`;
   }
   if (q.get('view') === 'map') setView('map');
+  if (q.get('aeb') && contracts.length) showToast('AEB imported: bid items suggested from it below');
 }
 async function selectProject(id) {
   projId = id; $('projSel').value = id;
@@ -271,16 +276,26 @@ function renderBids() {
   }
   const list = [...comp.values()].sort((a, b) => natCmp(a.component, b.component));
   const fmtQ = v => v ? (Math.round(v * 100) / 100).toLocaleString() : '';
-  const aeb = contracts.length ? `Suggested from the AEB${contracts.length > 1 ? 's' : ''} linked to this project (${escHtml(contracts.map(c => c.contractNo || c.projectNo || 'contract').join(', '))}). Change any that are wrong.`
-    : 'No AEB is linked to this project, so nothing could be suggested. Type the item numbers you know (they are remembered), or leave them blank and enter them in Excel when the importer asks.';
+  const aeb = contracts.length ? `Suggested from the AEB${contracts.length > 1 ? 's' : ''} linked to this project (${escHtml(contracts.map(c => c.contractNo || c.projectNo || 'contract').join(', '))}). Change any that are wrong; where none was found, pick from the possible items under it.`
+    : `No AEB is linked to this project, so nothing could be suggested. <button class="btn btn-primary btn-small" id="aebBtn" onclick="importAeb()">&#11014; Import the AEB PDF&hellip;</button>
+      Or type the item numbers you know (they are remembered), or leave them blank and enter them in Excel when the importer asks.`;
   $('bidArea').innerHTML = `<p class="muted">Each pay component gets a bid item number in the QUANTITIES tab, so the importer can fill the bid item row for you. ${aeb}</p>` +
     (list.length ? `<div class="scroll" style="margin-top:6px"><table class="t"><thead><tr><th>Component (as read from the plans)</th><th>Unit</th>${DISC.map(d => `<th class="num">${d}</th>`).join('')}<th>Bid item</th><th>Description</th></tr></thead><tbody>` +
     list.map(c => { const b = bidFor(c.component, c.unit);
       return `<tr><td>${escHtml(c.component)}</td><td>${c.unit}</td>${DISC.map(d => `<td class="num">${fmtQ(c.q[d])}</td>`).join('')}
         <td><input class="input" list="bidList" value="${escHtml(b ? b.bidItem : '')}" data-c="${escHtml(c.component)}" onchange="setBid(this.dataset.c, this.value)" placeholder="item no."></td>
-        <td>${b ? escHtml(b.description) : ''} ${b && b.how === 'auto' ? '<span class="tag sugg">suggested</span>' : b && b.how === 'last' ? '<span class="tag">from another project</span>' : ''}</td></tr>`; }).join('') +
+        <td>${b ? escHtml(b.description) : ''} ${b && b.how === 'auto' ? '<span class="tag sugg">suggested</span>' : b && b.how === 'last' ? '<span class="tag">from another project</span>' : ''}${b || !bidItems.length ? '' : candHtml(c)}</td></tr>`; }).join('') +
     '</tbody></table></div>' : '<p class="muted">No quantities: every item is existing, or nothing was read.</p>');
 }
+
+// No bid item yet: the AEB items that could be it, to pick with one click
+function candHtml(c) {
+  const list = X.candidates(c.component, c.unit, bidItems, 4);
+  if (!list.length) return '<span class="muted cand-none">Nothing close in the AEB: type the item number, or leave it for Excel.</span>';
+  return '<div class="cands"><span class="muted">Possible:</span> ' + list.map(x => `<button class="cand" data-c="${escHtml(c.component)}" data-b="${escHtml(x.bidItem)}" onclick="setBid(this.dataset.c, this.dataset.b)" title="${escHtml(x.unitMeas)}"><b>${escHtml(x.bidItem)}</b> ${escHtml(x.description)}</button>`).join('') + '</div>';
+}
+// AEB import (Bid Items page), linked to this project, then back here
+function importAeb() { location.href = 'bidestimate.html?then=sli&project=' + encodeURIComponent(projId); }
 
 function renderExport() {
   $('expBtns').innerHTML = DISC.map(d => { const n = items.filter(i => i.schedule === d).length;
