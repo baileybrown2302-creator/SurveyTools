@@ -105,6 +105,7 @@
     .status-grid .stbtn{padding:10px 6px;}
     /* import */
     .drop{border:2px dashed var(--border-secondary);border-radius:12px;padding:22px 12px;text-align:center;cursor:pointer;color:var(--text-secondary);font-weight:600;}
+    .drop.drag-over{border-color:var(--accent-blue);color:var(--accent-blue);}
     .status-line{font-size:0.86em;color:var(--text-secondary);margin:8px 0;min-height:1.2em;}
     .sheet-list label{display:flex;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--border-primary);font-size:0.88em;}
     .sheet-list input{width:18px;height:18px;}
@@ -192,7 +193,7 @@
     <div class="modal-title">Import schedules from a plan PDF <button class="x" onclick="closeImport()">×</button></div>
     <div id="impStep1">
       <p class="muted" style="margin-bottom:10px">Pick the plan set. The lighting, signal and ITS schedule sheets are found automatically. Panel (breaker) schedules are skipped.</p>
-      <label class="drop" for="pdfInput"><span class="ftd-hide">Tap to choose a PDF</span><span class="ftd-only">Click to choose a PDF</span></label>
+      <label class="drop" for="pdfInput"><span class="ftd-hide">Tap to choose a PDF</span><span class="ftd-only">Click to choose a PDF, or drag it here</span></label>
       <input type="file" id="pdfInput" accept="application/pdf,.pdf" class="hidden" onchange="pdfPicked(this)">
       <div class="sec" id="ocrBox">
         <h4>Scanned plan sets (OCR)</h4>
@@ -722,6 +723,25 @@ function parsePageRanges(str, max) {
   return [...set].sort((a, b) => a - b);
 }
 function setBusy(on) { busy = on; $('cancelBtn').classList.toggle('hidden', !on); $('readBtn').disabled = on; $('ocrSearchBtn').disabled = on; }
+
+// Computer: drag a plan PDF onto the page to import it (opens the import window if it is closed).
+// Any other drop is swallowed so a stray file doesn't open in the browser tab and leave the app.
+function dropPdf(e) { return [...(e.dataTransfer?.files || [])].find(x => /\.pdf$/i.test(x.name) || x.type === 'application/pdf'); }
+function hasFiles(e) { return [...(e.dataTransfer?.types || [])].includes('Files'); }
+function dropReady() { return !$('mainArea').classList.contains('hidden') && !busy && ($('importModal').classList.contains('hidden') || !$('impStep1').classList.contains('hidden')); }
+document.addEventListener('dragover', e => {
+  if (!hasFiles(e)) return; e.preventDefault();
+  document.querySelectorAll('#impStep1 .drop').forEach(d => d.classList.toggle('drag-over', dropReady()));
+});
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.querySelectorAll('#impStep1 .drop').forEach(d => d.classList.remove('drag-over')); });
+document.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); document.querySelectorAll('#impStep1 .drop').forEach(d => d.classList.remove('drag-over'));
+  if (!dropReady()) return;
+  const f = dropPdf(e); if (!f) { showToast('Drop a PDF file'); return; }
+  if ($('importModal').classList.contains('hidden')) openImport();
+  pdfPicked({ files: [f], value: '' });
+});
 function cancelWork() { cancelled = true; }
 async function pdfPicked(inp) {
   const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
