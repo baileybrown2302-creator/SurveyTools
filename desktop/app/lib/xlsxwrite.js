@@ -1,6 +1,6 @@
 /* FTXlsx: writes a small .xlsx workbook (Excel / Numbers / Google Sheets) with no outside library, so it works offline.
    FTXlsx.build([{ name, rows, widths, head }]) -> Uint8Array
-     rows: arrays of cells. A cell is a string, a number, null, or { v, bold, fill: '#rrggbb' }.
+     rows: arrays of cells. A cell is a string, a number, null, or { v, bold, fill: '#rrggbb', color: '#rrggbb' (text) }.
      The first row of every sheet is the header (or the first `head` rows): bold, wrapped, frozen; the last
      header row gets the filter buttons.
    Files are stored without compression (a plain zip), which every spreadsheet app reads. */
@@ -24,12 +24,14 @@
 
   function build(sheets) {
     // Styles: 0 = plain, 1 = header; others are made for each bold / fill pair the cells use
-    const fills = [], styleKeys = ['plain', 'header'];
+    const fills = [], fonts = ['', 'b'], styleKeys = ['plain', 'header'];
     const styleOf = c => {
-      if (!c || typeof c !== 'object' || (!c.bold && !c.fill)) return 0;
+      if (!c || typeof c !== 'object' || (!c.bold && !c.fill && !c.color)) return 0;
       const f = c.fill ? String(c.fill).replace('#', '').toUpperCase() : '';
       if (f && !fills.includes(f)) fills.push(f);
-      const key = (c.bold ? 'b' : '') + '|' + f;
+      const fk = (c.bold ? 'b' : '') + (c.color ? '#' + String(c.color).replace('#', '').toUpperCase() : '');
+      if (!fonts.includes(fk)) fonts.push(fk);
+      const key = fk + '|' + f;
       let i = styleKeys.indexOf(key); if (i < 0) { styleKeys.push(key); i = styleKeys.length - 1; }
       return i;
     };
@@ -62,13 +64,13 @@
     const xfs = styleKeys.map((k, i) => {
       if (i === 0) return '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>';
       if (i === 1) return '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>';
-      const [b, f] = k.split('|'), fi = f ? 3 + fills.indexOf(f) : 0;
-      return `<xf numFmtId="0" fontId="${b ? 1 : 0}" fillId="${fi}" borderId="0"${b ? ' applyFont="1"' : ''}${fi ? ' applyFill="1"' : ''}/>`;
+      const [fk, f] = k.split('|'), fi = f ? 3 + fills.indexOf(f) : 0, fo = fonts.indexOf(fk);
+      return `<xf numFmtId="0" fontId="${fo}" fillId="${fi}" borderId="0"${fo ? ' applyFont="1"' : ''}${fi ? ' applyFill="1"' : ''}/>`;
     });
     const solid = rgb => `<fill><patternFill patternType="solid"><fgColor rgb="FF${rgb}"/><bgColor indexed="64"/></patternFill></fill>`;
     const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-      '<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>' +
+      `<fonts count="${fonts.length}">` + fonts.map(fk => `<font>${fk.startsWith('b') ? '<b/>' : ''}<sz val="11"/>${fk.includes('#') ? `<color rgb="FF${fk.split('#')[1]}"/>` : ''}<name val="Calibri"/><family val="2"/></font>`).join('') + '</fonts>' +
       `<fills count="${3 + fills.length}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${solid('E5E7EB')}${fills.map(solid).join('')}</fills>` +
       '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF9CA3AF"/></bottom><diagonal/></border></borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
