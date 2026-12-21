@@ -248,6 +248,7 @@
     <button class="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
   </div>
   <div class="filter-bar" id="filterBar"></div>
+  <div id="cpFlagBar" class="hidden" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 16px 0;font-size:0.88em;color:#dc2626;font-weight:700"></div>
   <div class="content">
     <div class="section-header" style="margin-top:4px;">
       <span class="section-title" id="pointListSubtitle">Points</span>
@@ -270,6 +271,7 @@
     <button class="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
   </div>
   <div class="content">
+    <div id="e_importCheck"></div>
     <div class="card">
       <div class="section-divider">Identification</div>
       <div class="field-group">
@@ -819,6 +821,9 @@ function renderFilterBar() {
     { key:'missing',        label:'Missing' },
     { key:'could_not_locate', label:'Could Not Locate' },
   ];
+  const nFlag = currentPoints.filter(p => p.importFlag).length, fb = document.getElementById('cpFlagBar');
+  fb.classList.toggle('hidden', !nFlag);
+  fb.innerHTML = nFlag ? `\u26a0 ${nFlag} point${nFlag !== 1 ? 's' : ''} to check against the plan sheet <button class="btn btn-secondary btn-small" style="white-space:nowrap" onclick="cpReviewSaved()">Check one by one</button>` : '';
   document.getElementById('filterBar').innerHTML = tabs.map(t => `
     <div class="filter-tab ${activeFilter===t.key?'active':''}" onclick="setFilter('${t.key}')">
       ${escHtml(t.label)}<span class="filter-count">${counts[t.key]||0}</span>
@@ -1000,12 +1005,19 @@ function backToPoints() {
   renderPointList();
 }
 function clearEditorFields() {
+  document.getElementById('e_importCheck').innerHTML = '';
   ['e_name','e_note','e_oldStation','e_equation','e_newStation','e_statusNote'].forEach(id => { document.getElementById(id).value = ''; });
   ['e_distanceOld','e_distanceNew','e_northing','e_easting','e_elevation'].forEach(id => { document.getElementById(id).value = ''; });
   document.getElementById('e_status').value = 'uncategorized';
   document.getElementById('e_statusDate').value = '';
 }
 function fillEditorFields(pt) {
+  const ic = document.getElementById('e_importCheck');
+  ic.innerHTML = pt.importFlag ? `<div class="card" style="border:1px solid #f59e0b;background:var(--warn-bg,#fffbeb)">
+      <div style="font-weight:700;color:#b45309">\u26a0 Check against the plan sheet</div>
+      <div style="font-size:0.85em;margin-top:3px">${escHtml(pt.importFlag)}</div>${FTSnip.pic(pt.importSnip)}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-primary btn-small" onclick="cpReviewSaved(['${escHtml(pt.id)}'])">Correct from the sheet</button><button class="btn btn-secondary btn-small" onclick="cpClearFlag()">Checked, it\u2019s right</button></div></div>` : '';
+  FTSnip.mount(ic);
   document.getElementById('e_name').value = pt.name||'';
   document.getElementById('e_note').value = pt.note||'';
   document.getElementById('e_oldStation').value = pt.oldStation||'';
@@ -1156,6 +1168,36 @@ async function saveEditorPoint() {
   showToast(isNew ? 'Point added' : 'Point saved');
   backToPoints();
 }
+// Points imported with a "check" mark: step through them with the sheet picture kept at import
+function cpReviewSaved(ids) {
+  const pts = (ids ? ids.map(id => currentPoints.find(p => p.id === id)) : currentPoints.filter(p => p.importFlag)).filter(p => p && p.importFlag);
+  if (!pts.length) { showToast('Nothing left to check'); return; }
+  FTSnip.review({
+    title: 'Check points against the plan sheet',
+    list: pts.map(p => ({ label: p.name + (p.importSnip && p.importSnip.page ? ' \u00b7 PDF page ' + p.importSnip.page : ''), why: p.importFlag, saved: p.importSnip,
+      fields: FTPlans.pointReviewFields({ ...p, _check: { status: /agree/.test(p.importFlag) ? 'mismatch' : 'nocheck', calc: (p.importFlag.match(/fall at ([^)]+)\)/) || [])[1] } }) })),
+    save: async (j, vals) => {
+      const p = pts[j], r = FTPlans.applyPointReview(p, vals); if (typeof r === 'string') return r;
+      delete p._check;
+      await ftSaveControlPoint(p);
+    },
+    done: async n => {
+      if (!n) return;
+      currentPoints = await ftGetControlPointsByProject(currentProjectId);
+      if (editingPointId && !document.getElementById('editorView').classList.contains('hidden')) { const pt = currentPoints.find(p => p.id === editingPointId); if (pt) fillEditorFields(pt); }
+      else { renderFilterBar(); renderPointList(); }
+      showToast(`${n} point${n !== 1 ? 's' : ''} checked`);
+    }
+  });
+}
+async function cpClearFlag() {
+  const pt = currentPoints.find(p => p.id === editingPointId); if (!pt) return;
+  delete pt.importFlag; delete pt.importSnip;
+  await ftSaveControlPoint(pt);
+  currentPoints = await ftGetControlPointsByProject(currentProjectId);
+  fillEditorFields(currentPoints.find(p => p.id === editingPointId) || pt);
+  showToast('Check mark cleared');
+}
 function confirmDeletePoint() {
   const pt = currentPoints.find(p => p.id === editingPointId);
   showConfirm('Delete Point', `Delete point "${pt?.name||'this point'}"?`, async () => {
@@ -1301,6 +1343,17 @@ function planPointToRecord(p) {
     _check: c, _src: p.src
   };
 }
+let _planRes = null;
+function cpReviewImport() {
+  const pts = _parsedPoints.filter(p => p._check && (p._check.status === 'mismatch' || p._check.status === 'fixed'));
+  if (!pts.length) return;
+  FTSnip.review({
+    title: 'Check points against the plan sheet',
+    list: pts.map(p => ({ label: p.name + (p._src ? ' \u00b7 PDF page ' + p._src.page : ''), why: p._check.fix || p.importFlag || '', pdf: _pdfDoc, src: p._src, fields: FTPlans.pointReviewFields(p) })),
+    save: (j, vals) => { const r = FTPlans.applyPointReview(pts[j], vals); if (typeof r === 'string') return r; },
+    done: n => { if (!n) return; if (_planRes) renderPlanChecks(_planRes, _parsedPoints); showPreview(_parsedPoints); showToast(`${n} point${n !== 1 ? 's' : ''} checked`); }
+  });
+}
 function renderPlanChecks(res, pts) {
   const el = document.getElementById('planChecks');
   const n = s => pts.filter(p => p._check && p._check.status === s).length;
@@ -1324,6 +1377,9 @@ function renderPlanChecks(res, pts) {
   }
   if (res.alignments.length) h += `<div style="font-size:0.75em;color:var(--text-muted);margin-top:6px;">Checked alignments are added to this project for Station / Offset and Station Photos (one with the same name is replaced).</div>`;
   if (pts.some(p => p._src && p._check && (p._check.status === 'mismatch' || p._check.status === 'fixed'))) h += FTSnip.toggleHtml('Show the plan sheet under each point to check');
+  const nRv = pts.filter(p => p._check && (p._check.status === 'mismatch' || p._check.status === 'fixed')).length;
+  if (nRv) h += `<button class="btn btn-primary btn-small" style="margin-top:4px" onclick="cpReviewImport()">Check ${nRv === 1 ? 'it' : 'them'} one by one (${nRv})</button>`;
+  _planRes = res;
   el.innerHTML = h; el.classList.remove('hidden');
   offerGridFactor(res.info && res.info.gridFactor);
 }
@@ -1982,7 +2038,7 @@ function showPreview(points) {
     const sta = pt.newStation || pt.oldStation || '—';
     const dist = pt.distanceNew ?? pt.distanceOld ?? '—';
     const c = pt._check || {}, cls = c.status === 'mismatch' ? 'pv-bad' : c.status === 'fixed' ? 'pv-fixed' : '';
-    const icon = c.status === 'ok' ? '<span style="color:#16a34a;font-weight:800">✓</span>' : c.status === 'fixed' ? '<span style="color:#d97706;font-weight:800">↻</span>' : c.status === 'mismatch' ? '<span style="color:#dc2626;font-weight:800">✗</span>' : '';
+    const icon = c.status === 'ok' || c.status === 'checked' ? '<span style="color:#16a34a;font-weight:800">✓</span>' : c.status === 'fixed' ? '<span style="color:#d97706;font-weight:800">↻</span>' : c.status === 'mismatch' ? '<span style="color:#dc2626;font-weight:800">✗</span>' : '';
     const msg = c.fix || (c.status === 'mismatch' ? pt.importFlag : '');
     return `<tr class="${cls}"${isDupe?' style="opacity:0.45;text-decoration:line-through"':''}>
       <td>${icon}</td>
@@ -2030,6 +2086,8 @@ async function importPoints() {
       // Strip internal marker before saving
       const { _loisObs: _l, _check: _c, _src: _s, ...clean } = pt;
       clean.projectId = targetId;
+      // still marked "check": keep a picture of its row on the sheet, to check it later without the PDF
+      if (clean.importFlag && _s && _pdfDoc) { const k = await FTSnip.keep(_pdfDoc, _s); if (k) clean.importSnip = k; }
       await ftSaveControlPoint(clean);
       created++;
     }
