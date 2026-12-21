@@ -922,9 +922,58 @@
     return { page: s.page, x0: s.x0, x1: s.x1, y0: s.y0, y1: s.y1, marks: marks.filter(m => { const k = Math.round(m.x0) + ':' + Math.round(m.x1); if (seen.has(k)) return false; seen.add(k); return true; }) };
   }
 
+  // ── Fixing a row by hand (import preview, step-through check, item details) ──
+  // One typed value onto an item; clears the flag about that cell. list = the other items (signal heads follow their pole).
+  function applyEdit(it, k, v, list) {
+    it.flags = it.flags || [];
+    if (k === 'sta') { const p = parseSta(v); it.sta = p ? p.sta : null; it.flags = it.flags.filter(f => !/station/i.test(f)); }
+    else if (k === 'off') { const n = parseOff(v); it.offAbs = n; it.flags = it.flags.filter(f => !/offset/i.test(f)); }
+    else if (k === 'side') { it.side = parseSide(v); it.flags = it.flags.filter(f => !/LT\/RT/i.test(f)); }
+    else if (k === 'itemNo') {
+      const old = it.itemNo; it.itemNo = String(v).trim(); it.flags = it.flags.filter(f => !/number/i.test(f));
+      (list || []).filter(x => x.kind === 'head' && x.parentNo === old && x.schedule === it.schedule).forEach(x => { x.parentNo = it.itemNo; x.itemNo = it.itemNo + x.itemNo.slice(old.length); });
+    }
+    else if (k === 'align') it.align = String(v).trim().toUpperCase();
+    else if (k === 'from' || k === 'to') { it[k] = String(v).trim(); it.flags = it.flags.filter(f => !/From \/ To/.test(f)); }
+    else it[k] = v;
+    if (it.offAbs != null) it.off = it.side === 'LT' ? -it.offAbs : it.offAbs; else it.off = null;
+    if (it.kind === 'signalpole') (list || []).filter(x => x.kind === 'head' && x.parentNo === it.itemNo && x.schedule === it.schedule).forEach(x => Object.assign(x, { align: it.align, sta: it.sta, off: it.off, offAbs: it.offAbs, side: it.side }));
+    return it;
+  }
+  // The values to show in the step-through check, the doubtful ones marked, with the readings to pick from
+  function reviewFields(it) {
+    const fl = (it.flags || []).join('; '), has = rx => rx.test(fl);
+    const ocr = (it.flags || []).find(f => /OCR not sure/.test(f)) || '';
+    const alt = ocr.match(/\(read (.+?) or (.+?)\)/);
+    const F = [{ k: 'itemNo', label: 'Number', value: /^\?/.test(it.itemNo || '') ? '' : it.itemNo, bad: has(/number/i) }];
+    if (it.kind === 'conduit') {
+      F.push({ k: 'from', label: 'From', value: it.from || '', bad: has(/From \/ To/) }, { k: 'to', label: 'To', value: it.to || '', bad: has(/From \/ To/) });
+      return F;
+    }
+    if (it.kind === 'loop') return F;
+    const staOpts = [];
+    if (it.staText && has(/station/i)) { const raw = String(it.staText).replace(/^\s*"?[A-Za-z][A-Za-z0-9]{0,4}"?\s+/, '').trim(); if (raw && raw !== fmtSta(it.sta)) staOpts.push({ v: raw, label: 'as printed: ' + raw }); }
+    F.push({ k: 'align', label: 'Alignment label', value: it.align || '', bad: false },
+      { k: 'sta', label: 'Station', value: it.sta != null ? fmtSta(it.sta) : '', bad: has(/station/i), options: staOpts },
+      { k: 'off', label: 'Offset (ft)', value: it.offAbs ?? '', bad: has(/offset/i), mode: 'decimal', options: alt ? [alt[1], alt[2]].filter((v, j, a) => a.indexOf(v) === j).map(v => ({ v })) : [] },
+      { k: 'side', label: 'LT / RT', value: it.side || '', bad: has(/LT\/RT/), options: [{ v: 'LT' }, { v: 'RT' }] });
+    return F;
+  }
+  // Every typed value onto the item; the row was checked against the sheet, so its flags go
+  function applyReview(it, vals, list) {
+    if ('sta' in vals && vals.sta && !parseSta(vals.sta)) return 'Station: type it like 12+34.56';
+    if ('off' in vals && vals.off && parseOff(vals.off) == null) return 'Offset: type a number of feet';
+    if ('itemNo' in vals && !vals.itemNo) return 'Type the item number';
+    const F = reviewFields(it);
+    for (const f of F) if (f.k in vals && String(vals[f.k]) !== String(f.value ?? '')) applyEdit(it, f.k, vals[f.k], list);
+    it.flags = [];
+    it.checked = true;
+    return it;
+  }
+
   const api = { KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
     parseSta, parseOff, parseSide, itemNoOf, searchKey, fmtSta, idOf, endpointRef, findEndpoint, scheduleOfSheet, sheetNoOf, titlesFromWords, titlesFromOcr,
-    pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf };
+    pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf, applyEdit, reviewFields, applyReview };
   root.FTSched = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

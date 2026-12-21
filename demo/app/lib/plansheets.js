@@ -830,7 +830,43 @@
     return { points: controlPts, alignments: aligns, usedOCR, info: sheetInfo(infoLines), warnings, offsetSign: sign.offsetSign };
   }
 
-  const api = { loadPdfJs, loadTesseract, createOcrWorker, freshWorker, OCR_RECYCLE, freePage, fitScale, renderRegion, titleBlock, ocrCached, cacheOcr, OCR_BASE, OCR_FILES, pageTextItems, textLooksUsable, OcrPage, wordsOf, cleanNum, findPages, findPagesOCR, readPages, groupLines, parseControlTable, parseAlignmentListing, buildAlignments, checkPoints, parseStation, staCandidates, fmtStation, numVariants, classify, sheetInfo, coordsOf, parseBearing };
+  // ── Control point (app record) checked by hand against the sheet: step-through check fields ──
+  // The readings to pick from come from the alignment check: what was read before a correction, and where the
+  // coordinates fall on the alignment when they don't agree with the station & offset.
+  function pointReviewFields(pt) {
+    const c = pt._check || {}, fix = c.fix || '', st = c.status;
+    const opt = { northing: [], easting: [], newStation: [], distanceNew: [] }, add = (k, v, label) => { v = String(v).trim(); if (v && !opt[k].some(o => o.v === v)) opt[k].push({ v, label: label + v }); };
+    let m = fix.match(/coordinates read as ([\d.?]+) \/ ([\d.?]+)/i);
+    if (m) { if (m[1] !== '?') add('northing', m[1], 'as printed: '); if (m[2] !== '?') add('easting', m[2], 'as printed: '); }
+    m = fix.match(/station read as ([\d+.]+)/i); if (m) add('newStation', m[1], 'as printed: ');
+    m = fix.match(/offset read as (-?[\d.]+)/i); if (m) add('distanceNew', m[1], 'as printed: ');
+    if (st === 'mismatch' && c.calc) { const cm = String(c.calc).match(/([\d+.]+)\s+(-?[\d.]+)/); if (cm) { add('newStation', cm[1], 'from N/E: '); add('distanceNew', cm[2], 'from N/E: '); } }
+    const bad = st === 'mismatch', fx = k => st === 'fixed' && new RegExp(k, 'i').test(fix);
+    const f = (k, label, v, isBad) => ({ k, label, value: v ?? '', bad: !!isBad, mode: k === 'newStation' ? '' : 'decimal', options: opt[k] || [] });
+    return [f('northing', 'Northing', pt.northing, bad || fx('coordinates')), f('easting', 'Easting', pt.easting, bad || fx('coordinates')),
+      f('newStation', 'Station', pt.newStation, bad || fx('station')), f('distanceNew', 'Offset', pt.distanceNew, bad || fx('offset')), f('elevation', 'Elevation', pt.elevation, false)];
+  }
+  // Typed values onto the point; it was checked against the sheet, so its "check" mark goes
+  function applyPointReview(pt, vals) {
+    const num = k => { const v = String(vals[k] ?? '').replace(/[,\s']/g, ''); return v === '' ? null : isFinite(+v) ? +v : NaN; };
+    const out = {};
+    for (const [k, label] of [['northing', 'Northing'], ['easting', 'Easting'], ['distanceNew', 'Offset'], ['elevation', 'Elevation']]) {
+      if (!(k in vals)) continue;
+      const v = num(k); if (Number.isNaN(v)) return label + ': type a number';
+      out[k] = v;
+    }
+    Object.assign(pt, out);
+    if ('newStation' in vals) {
+      // keep the alignment label / point type around the number when only the number was retyped
+      const was = String(pt.newStation || ''), t = String(vals.newStation).trim();
+      pt.newStation = /^[\d+.]+$/.test(t) && /\d+\+\d/.test(was) ? was.replace(/\d+\+[\d.]+/, t) : t;
+    }
+    delete pt.importFlag; delete pt.importSnip;
+    pt._check = { ...(pt._check || {}), status: 'checked', fix: 'Checked against the plan sheet by hand' };
+    return pt;
+  }
+
+  const api = { pointReviewFields, applyPointReview, loadPdfJs, loadTesseract, createOcrWorker, freshWorker, OCR_RECYCLE, freePage, fitScale, renderRegion, titleBlock, ocrCached, cacheOcr, OCR_BASE, OCR_FILES, pageTextItems, textLooksUsable, OcrPage, wordsOf, cleanNum, findPages, findPagesOCR, readPages, groupLines, parseControlTable, parseAlignmentListing, buildAlignments, checkPoints, parseStation, staCandidates, fmtStation, numVariants, classify, sheetInfo, coordsOf, parseBearing };
   root.FTPlans = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
