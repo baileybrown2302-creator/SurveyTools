@@ -5,24 +5,35 @@ from conftest import open_beta_with_sample
 
 P = 'beta_test'
 
-# Draw a 4-page plan set. Each sheet has a known page → ground placement (scale ft/pt, turn, centre station);
-# labels "11+00" … are written at the page points of those stations on the alignment.
+# Draw a 4-page plan set. Each sheet has a known page → ground placement (scale ft/pt, turn, centre station): the
+# alignment line, a tick mark every 100 ft with its label beside it ("11+00" on the roadway sheet, a bare "11" on drainage).
 MAKE_PDF = r"""async () => {
   await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'lib/jspdf.umd.min.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   const al = aligns.find(a => a.poly), W = 1224, H = 792;
   const doc = new jspdf.jsPDF({ unit: 'pt', format: [W, H], orientation: 'landscape' });
   const truth = [];
-  const sheet = (title, sheetNo, s, deg, centreSta, from, to, extra) => {
+  const sheet = (title, sheetNo, s, deg, centreSta, from, to, extra, bare) => {
     const r = deg * Math.PI / 180, c = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, centreSta).internal, 0);
     // page → ground: E = a x + b y + tx, N = b x − a y + ty  (a = s cos, b = s sin)
     const a = s * Math.cos(r), b = s * Math.sin(r), T = { a, b, tx: c.x - a * W / 2 - b * H / 2, ty: c.y - b * W / 2 + a * H / 2 };
     truth.push(T);
     doc.setFontSize(9);
     for (let i = 0; i < 30; i++) doc.text('NOTE ' + i + ' CONSTRUCT PER PLANS', 40, 40 + i * 11);
+    doc.setFontSize(9);
     doc.setFontSize(10);
+    // tick mark square to the line at each station, the label beside it along the line ("11+00", or a bare "11")
     for (let k = from; k <= to; k += 100) {
-      const g = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, k).internal, 0), p = FTSheets.inverse(T, g.x, g.y);
-      doc.text(Math.floor(k / 100) + '+00', p.x, p.y, { align: 'center', baseline: 'middle' });
+      const at = d => { const g = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, k).internal + d, 0); return FTSheets.inverse(T, g.x, g.y); };
+      const p = at(0), a1 = at(-1), b1 = at(1), L = Math.hypot(b1.x - a1.x, b1.y - a1.y), ux = (b1.x - a1.x) / L, uy = (b1.y - a1.y) / L, nx = -uy, ny = ux;
+      doc.setLineWidth(0.5); doc.line(p.x - nx * 4, p.y - ny * 4, p.x + nx * 4, p.y + ny * 4);
+      const str = bare ? String(Math.floor(k / 100)) : Math.floor(k / 100) + '+00', w = doc.getTextWidth(str);
+      const cx = p.x + nx * 11, cy = p.y + ny * 11, sx = cx - ux * w / 2 - nx * 3.5, sy = cy - uy * w / 2 - ny * 3.5;
+      doc.text(str, sx, sy, { angle: -Math.atan2(uy, ux) * 180 / Math.PI });
+    }
+    doc.setLineWidth(0.8);
+    for (let k = from - 50; k < to + 50; k += 10) {
+      const g0 = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, k).internal, 0), g1 = FTAlign.pointAt(al.poly, FTAlign.resolveSta(al, k + 10).internal, 0);
+      const p0 = FTSheets.inverse(T, g0.x, g0.y), p1 = FTSheets.inverse(T, g1.x, g1.y); doc.line(p0.x, p0.y, p1.x, p1.y);
     }
     if (extra) extra(T);
     doc.setFontSize(14); doc.text(title, W - 260, H - 40);
@@ -34,7 +45,7 @@ MAKE_PDF = r"""async () => {
     doc.setFontSize(9); doc.text('MATCH LINE STA 17+00', p.x, p.y);
   });
   doc.addPage([W, H], 'landscape');
-  sheet('DRAINAGE PLAN', 'D-1', 0.8, -35, 1700, 1100, 2400);
+  sheet('DRAINAGE PLAN', 'D-1', 0.8, -35, 1700, 1100, 2400, null, true);
   doc.addPage([W, H], 'landscape');
   sheet('TYPICAL SECTIONS', 'TS-1', 0.5, 0, 1500, 1000, 1500);
   doc.addPage([W, H], 'landscape');

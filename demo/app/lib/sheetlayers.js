@@ -27,15 +27,14 @@ const FTSheets = (() => {
   const TYPE_RX = [
     ['sli', /LIGHTING|LUMINAIRE|SIGNAL|INTELLIGENT\s*TRANSPORTATION|\bITS\b|\bSLI\b/],
     ['drainage', /DRAINAGE|STORM\s*DRAIN/],
+    ['signing', /\bSIGN(S|ING)?\b|STRIPING|PAVEMENT\s*MARKING/],
     ['siteprep', /SITE\s*PREP|REMOVAL|DEMOLITION|CLEARING/],
     ['utility', /UTILIT|WATER\s*LINE|SEWER/],
-    ['signing', /SIGNING|STRIPING|PAVEMENT\s*MARKING/],
     ['traffic', /TRAFFIC\s*CONTROL|DETOUR|STAGING|PHASING/],
     ['erosion', /EROSION|POLLUTION|STORM\s*WATER|\bBMP/],
     ['landscape', /LANDSCAP|IRRIGATION|AESTHETIC/],
     ['roadway', /ROADWAY|LAYOUT|GEOMETRIC|GRADING|PAVING|SURFACING|PLAN\s*(AND|&)\s*PROFILE/],
   ];
-  const SKIP_RX = /CROSS[\s-]*SECTION|TYPICAL\s*SECTION|\bDETAILS?\b|SUMMARY|QUANTIT|INDEX\s*OF\s*SHEETS|TITLE\s*SHEET|GENERAL\s*NOTES/;
   const KEY = id => 'ftSheetLayers:' + id, IMG = id => 'ftSheetImg:' + id;
   const LOOKS = { auto: 'Auto', paper: 'Paper (white sheet)', dark: 'Dark lines (white see-through)', light: 'Light lines (for satellite)' };
   const isPhone = () => !(window.matchMedia && matchMedia('(min-width: 1024px) and (pointer: fine)').matches);
@@ -53,15 +52,95 @@ const FTSheets = (() => {
       // centre = baseline start + half the width along the text + ~0.35 h towards the top of the letters (up = (uy, -ux))
       out.push({ str, ox: m[4], oy: m[5], x: m[4] + ux * w / 2 + uy * h * 0.35, y: m[5] + uy * w / 2 - ux * h * 0.35, ux, uy, w, h });
     }
-    return { items: out, W: vp.width, H: vp.height };
+    return { items: mergeRuns(out), W: vp.width, H: vp.height, vp };
   }
-  // "105+00", "STA 105+00.00", "1+000" (metres); a "105" item followed by a "+00" item is joined first
+  // CAD PDFs often write text one letter at a time: join letters that follow each other on the same line into words
+  // (a small gap → same word, a gap up to ~1 letter height → a space), so "1" "0" "5" reads "105"
+  function mergeRuns(items) {
+    const C = 12, grid = new Map(), k = (x, y) => Math.floor(x / C) + ',' + Math.floor(y / C);
+    items.forEach((it, i) => { const kk = k(it.ox, it.oy); if (!grid.has(kk)) grid.set(kk, []); grid.get(kk).push(i); });
+    const next = new Array(items.length).fill(-1), prev = new Array(items.length).fill(-1);
+    items.forEach((it, i) => {
+      const ex = it.ox + it.ux * it.w, ey = it.oy + it.uy * it.w, r = it.h * 1.3 + it.w;
+      let best = -1, bd = Infinity;
+      for (let gx = Math.floor((ex - r) / C); gx <= Math.floor((ex + r) / C); gx++) for (let gy = Math.floor((ey - r) / C); gy <= Math.floor((ey + r) / C); gy++)
+        for (const j of grid.get(gx + ',' + gy) || []) {
+          const o = items[j]; if (j === i || prev[j] >= 0 || Math.abs(o.h - it.h) > it.h * 0.25 || o.ux * it.ux + o.uy * it.uy < 0.995) continue;
+          // next letter: ahead of this one's start, not far past its end, on the same baseline; the nearest one wins
+          const dx = o.ox - it.ox, dy = o.oy - it.oy, fromStart = dx * it.ux + dy * it.uy, perp = Math.abs(-dx * it.uy + dy * it.ux);
+          if (fromStart < Math.min(it.w, it.h) * 0.3 || fromStart - it.w > it.h * 1.2 || perp > it.h * 0.2) continue;
+          if (fromStart + perp < bd) { bd = fromStart + perp; best = j; }
+        }
+      if (best >= 0) { next[i] = best; prev[best] = i; }
+    });
+    const out = [];
+    items.forEach((it, i) => {
+      if (prev[i] >= 0) return;
+      if (next[i] < 0) { out.push(it); return; }
+      let str = it.str, j = i, cur = it, n = 0;
+      while (next[j] >= 0 && n++ < 400) {
+        const o = items[next[j]], gap = (o.ox - (cur.ox + cur.ux * cur.w)) * it.ux + (o.oy - (cur.oy + cur.uy * cur.w)) * it.uy;
+        str += (gap > it.h * 0.3 ? ' ' : '') + o.str; j = next[j]; cur = o;
+      }
+      const w = (cur.ox + cur.ux * cur.w - it.ox) * it.ux + (cur.oy + cur.uy * cur.w - it.oy) * it.uy;
+      out.push({ ...it, str, w, x: it.ox + it.ux * w / 2 + it.uy * it.h * 0.35, y: it.oy + it.uy * w / 2 - it.ux * it.h * 0.35 });
+    });
+    return out;
+  }
+  // Straight pieces of the drawing (page points): [x1, y1, x2, y2, length]. Station tick marks are short ones.
+  async function pageSegments(pdfjs, page, vp) {
+    const ops = await page.getOperatorList(), O = pdfjs.OPS, out = [], stack = [];
+    let ctm = vp.transform.slice();
+    const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+    const push = (x1, y1, x2, y2) => {
+      const ax = ctm[0] * x1 + ctm[2] * y1 + ctm[4], ay = ctm[1] * x1 + ctm[3] * y1 + ctm[5], bx = ctm[0] * x2 + ctm[2] * y2 + ctm[4], by = ctm[1] * x2 + ctm[3] * y2 + ctm[5];
+      const L = Math.hypot(bx - ax, by - ay); if (L > 0.2) out.push([ax, ay, bx, by, L]);
+    };
+    for (let i = 0; i < ops.fnArray.length; i++) {
+      const fn = ops.fnArray[i], a = ops.argsArray[i];
+      if (fn === O.save) stack.push(ctm);
+      else if (fn === O.restore) ctm = stack.pop() || ctm;
+      else if (fn === O.transform) ctm = mul(ctm, a);
+      else if (fn === O.paintFormXObjectBegin) { stack.push(ctm); if (a && Array.isArray(a[0]) && a[0].length === 6) ctm = mul(ctm, a[0]); }
+      else if (fn === O.paintFormXObjectEnd) ctm = stack.pop() || ctm;
+      else if (fn === O.constructPath) {
+        const pops = a[0], pa = a[1]; let k = 0, cx = 0, cy = 0, sx = 0, sy = 0;
+        for (const op of pops) {
+          if (op === O.moveTo) { cx = sx = pa[k++]; cy = sy = pa[k++]; }
+          else if (op === O.lineTo) { const x = pa[k++], y = pa[k++]; push(cx, cy, x, y); cx = x; cy = y; }
+          else if (op === O.curveTo || op === O.curveTo2 || op === O.curveTo3) {
+            // arcs (an alignment curve) as 8 straight pieces
+            let x1, y1, x2, y2;
+            if (op === O.curveTo) { x1 = pa[k++]; y1 = pa[k++]; x2 = pa[k++]; y2 = pa[k++]; }
+            else if (op === O.curveTo2) { x1 = cx; y1 = cy; x2 = pa[k++]; y2 = pa[k++]; }
+            else { x1 = pa[k++]; y1 = pa[k++]; }
+            const x3 = pa[k++], y3 = pa[k++]; if (op === O.curveTo3) { x2 = x3; y2 = y3; }
+            let px = cx, py = cy;
+            for (let t = 1; t <= 8; t++) {
+              const u = t / 8, v = 1 - u, qx = v * v * v * cx + 3 * v * v * u * x1 + 3 * v * u * u * x2 + u * u * u * x3, qy = v * v * v * cy + 3 * v * v * u * y1 + 3 * v * u * u * y2 + u * u * u * y3;
+              push(px, py, qx, qy); px = qx; py = qy;
+            }
+            cx = x3; cy = y3;
+          }
+          else if (op === O.closePath) { push(cx, cy, sx, sy); cx = sx; cy = sy; }
+          else if (op === O.rectangle) k += 4;
+        }
+      }
+    }
+    return out;
+  }
+  // "105+00", "STA 105+00.00", "1+000" (metres)
   const STA_RX = /(?:^|[^\d.+])(\d{1,4})\s?\+\s?(\d{2,3}(?:\.\d{1,3})?)(?![\d+])/;
   function staValue(str) {
     const m = String(str).match(STA_RX); if (!m) return null;
     const dec = m[2].split('.')[0].length;
     return { v: +m[1] * (dec === 3 ? 1000 : 100) + parseFloat(m[2]), metric: dec === 3 };
   }
+  // Station labels: "105+00" (a "105" item followed by a "+00" item is joined first) and, at the tick marks of most plan
+  // sheets, a bare "105" (= 105+00, bare: true; only kept where a tick mark is found under it)
+  // o continues it (or it continues o) on the same line of text: a digit of a longer word, not a label by itself
+  const joined = (it, o) => Math.abs(o.ux * it.ux + o.uy * it.uy) > 0.98 && (Math.hypot(it.ox + it.ux * it.w - o.ox, it.oy + it.uy * it.w - o.oy) < it.h * 0.6
+    || Math.hypot(o.ox + o.ux * o.w - it.ox, o.oy + o.uy * o.w - it.oy) < it.h * 0.6);
   function stationLabels(items) {
     const out = [], used = new Set();
     items.forEach((it, i) => {
@@ -71,53 +150,124 @@ const FTSheets = (() => {
       if (!left) return;
       used.add(i); used.add(items.indexOf(left));
       const w = left.w + it.w, x = left.ox + left.ux * w / 2 + left.uy * left.h * 0.35, y = left.oy + left.uy * w / 2 - left.ux * left.h * 0.35;
-      const s = staValue(left.str + it.str); if (s) out.push({ ...s, x, y, ux: left.ux, uy: left.uy, h: left.h, str: left.str + it.str });
+      const s = staValue(left.str + it.str); if (s) out.push({ ...s, x, y, ux: left.ux, uy: left.uy, w, h: left.h, str: left.str + it.str });
     });
     items.forEach((it, i) => {
+      if (used.has(i)) return;
       // only a bare station ("105+00", "STA 105+00"): text such as "MATCH LINE STA 110+00" or "PC 104+52.31" is not on the line
-      if (used.has(i) || !/^(STA\.?\s*)?\d{1,4}\s?\+\s?\d{2,3}(\.\d{1,3})?$/i.test(it.str)) return;
-      const s = staValue(it.str); if (s) out.push({ ...s, x: it.x, y: it.y, ux: it.ux, uy: it.uy, h: it.h, str: it.str });
+      if (/^(STA\.?\s*)?\d{1,4}\s?\+\s?\d{2,3}(\.\d{1,3})?$/i.test(it.str)) { const s = staValue(it.str); if (s) out.push({ ...s, x: it.x, y: it.y, ux: it.ux, uy: it.uy, w: it.w, h: it.h, str: it.str }); }
+      else if (/^\d{1,4}$/.test(it.str) && !items.some(o => o !== it && joined(it, o))) out.push({ v: +it.str * 100, metric: false, bare: true, x: it.x, y: it.y, ux: it.ux, uy: it.uy, w: it.w, h: it.h, str: it.str });
     });
     return out;
   }
-  // Title-block text (bottom and right edges) → sheet type; profile / cross-section / detail sheets → null
-  function titleText(items, W, H) { return items.filter(i => i.x > W * 0.55 && i.y > H * 0.8 || i.x > W * 0.86).map(i => i.str).join(' ').toUpperCase(); }
+  // A station label sits beside its tick mark: find the short mark square to the label's line, next to it, and take the
+  // point where the mark meets the alignment line (the mark's end nearest the label, or where a long line runs through it)
+  function snapLabels(labels, segs) {
+    const C = 40, grid = new Map(), key = (i, j) => i + ',' + j;
+    for (const s of segs) {
+      if (s[4] > 1500) continue;
+      const i0 = Math.floor(Math.min(s[0], s[2]) / C), i1 = Math.floor(Math.max(s[0], s[2]) / C), j0 = Math.floor(Math.min(s[1], s[3]) / C), j1 = Math.floor(Math.max(s[1], s[3]) / C);
+      if ((i1 - i0 + 1) * (j1 - j0 + 1) > 60) continue;
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = key(i, j); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(s); }
+    }
+    const near = (x, y, r) => { const set = new Set(); for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((y - r) / C); j <= Math.floor((y + r) / C); j++) (grid.get(key(i, j)) || []).forEach(s => set.add(s)); return [...set]; };
+    const onLine = (px, py, ux, uy, minL, list) => list.some(s => {
+      if (s[4] < minL) return false;
+      const dx = (s[2] - s[0]) / s[4], dy = (s[3] - s[1]) / s[4]; if (Math.abs(dx * ux + dy * uy) < 0.95) return false;
+      const t = (px - s[0]) * dx + (py - s[1]) * dy; if (t < -0.5 || t > s[4] + 0.5) return false;
+      return Math.abs(-(px - s[0]) * dy + (py - s[1]) * dx) < 0.6;
+    });
+    for (const l of labels) {
+      const ux = l.ux, uy = l.uy, nx = -uy, ny = ux, r = l.h * 4 + l.w / 2, list = near(l.x, l.y, r);
+      let best = null;
+      for (const s of list) {
+        if (s[4] < l.h * 0.3 || s[4] > l.h * 6) continue;
+        const dx = (s[2] - s[0]) / s[4], dy = (s[3] - s[1]) / s[4]; if (Math.abs(dx * ux + dy * uy) > 0.17) continue;
+        // CAD fonts are often drawn as strokes too: a stroke inside the label's own box is a letter, not the tick
+        const inBox = (x, y) => { const dx = x - l.x, dy = y - l.y; return Math.abs(dx * ux + dy * uy) <= l.w / 2 + l.h * 0.15 && Math.abs(dx * nx + dy * ny) <= l.h * 0.7; };
+        if (inBox(s[0], s[1]) && inBox(s[2], s[3])) continue;
+        const mx = (s[0] + s[2]) / 2 - l.x, my = (s[1] + s[3]) / 2 - l.y, along = mx * ux + my * uy, perp = mx * nx + my * ny;
+        if (Math.abs(along) > Math.max(l.w * 0.3, l.h * 0.5) || Math.abs(perp) > l.h * 4) continue;
+        const sc = Math.abs(perp) + Math.abs(along) * 2;
+        if (!best || sc < best.sc) best = { s, sc };
+      }
+      if (!best) continue;
+      const s = best.s, d0 = Math.hypot(s[0] - l.x, s[1] - l.y), d1 = Math.hypot(s[2] - l.x, s[3] - l.y);
+      const nearE = d0 < d1 ? [s[0], s[1]] : [s[2], s[3]], farE = d0 < d1 ? [s[2], s[3]] : [s[0], s[1]], mid = [(s[0] + s[2]) / 2, (s[1] + s[3]) / 2];
+      const pick = [nearE, mid, farE].find(p => onLine(p[0], p[1], ux, uy, 1, near(p[0], p[1], 2))) || nearE;
+      l.tx = pick[0]; l.ty = pick[1]; l.snapped = true;
+    }
+    return labels;
+  }
+  // "MATCH LINE "LE" 119+87 SEE SHEET LT04" → [{ v, x, y }] (station printed in or next to a MATCH item, at that item)
+  function matchLines(items) {
+    const out = [];
+    for (const it of items) {
+      if (!/MATCH|BREAK\s*LINE/i.test(it.str)) continue;
+      const near = items.filter(o => Math.hypot(o.x - it.x, o.y - it.y) < Math.max(it.w, it.h * 8));
+      near.sort((a, b) => Math.hypot(a.x - it.x, a.y - it.y) - Math.hypot(b.x - it.x, b.y - it.y));
+      for (const o of near) { const s = staValue(o.str); if (s) { if (!out.some(m => Math.abs(m.v - s.v) < 0.01)) out.push({ v: s.v, x: it.x, y: it.y, str: it.str }); break; } }
+    }
+    return out;
+  }
+  const matchStations = items => matchLines(items).map(m => m.v);
+  // Sheet title: the biggest words in the bottom-right title box, plus the biggest words on the page
+  function titleText(items, W, H) {
+    const box = items.filter(i => i.x > W * 0.7 && i.y > H * 0.75), hb = Math.max(0, ...box.map(i => i.h));
+    const hs = items.map(i => i.h).sort((a, b) => a - b), med = hs[hs.length >> 1] || 5;
+    const big = items.filter(i => /[A-Z]{3}/.test(i.str) && i.str.length <= 48 && i.h >= med * 1.6).sort((a, b) => b.h - a.h).slice(0, 6);
+    return { box: box.filter(i => i.h >= hb * 0.8).map(i => i.str).join(' ').toUpperCase(), big: big.map(i => i.str).join(' ; ').toUpperCase() };
+  }
+  // Pages that are not plan views: control, schedules, lists, notes, details, sections, index
+  const SKIP_RX = /LOCATION\s*CONTROL|LOCATION\s*SKETCH|VICINITY|SCHEDULES?\b|STRUCTURE\s*LIST|SUMMARY|QUANTITIES|GENERAL\s*NOTES|CONSTRUCTION\s*NOTES|TYPICAL\s*SECTION|CROSS[\s-]*SECTION|INDEX\s*OF\s*SHEETS|\bCOVER\b|TITLE\s*SHEET|GEOMETRICS|PROFILE/;
+  const isSkip = t => SKIP_RX.test(t) && !/PLAN\s*(AND|&)\s*PROFILE/.test(t) || /DETAILS?\b/.test(t) && !/STRIPING|SIGNING|PAVEMENT\s*MARKING|REMOVAL|SITE\s*PREP/.test(t);
+  const PREFIX = [['skip', /^LC\d/], ['sli', /^(ITS|LT|SL|EL|SG|SIG|L|E)\d/], ['drainage', /^(D|DP|DR|H)\d/], ['siteprep', /^SP\d/], ['signing', /^(ST|TS|PM|SS|SN)\d/],
+    ['utility', /^(U|UT)\d/], ['traffic', /^(TC|TCP|C)\d/], ['erosion', /^(EC|TE|PC)\d/], ['landscape', /^(LS|LA|IR)\d/], ['roadway', /^(R|RD)?\d+[A-Z]?$/]];
+  // → type id, or null for a page that isn't a plan view. title: string or { box, big }
   function sheetType(title, sheetNo) {
-    if (SKIP_RX.test(title) || (/PROFILE/.test(title) && !/PLAN/.test(title))) return null;
-    for (const [id, rx] of TYPE_RX) if (rx.test(title)) return id;
-    const s = String(sheetNo || '').toUpperCase();
-    if (/^(ITS|LT|SL|EL|TS|SG|L|E|T)-?\d/.test(s)) return 'sli';
-    if (/^D-?\d/.test(s)) return 'drainage';
-    if (/^R-?\d/.test(s)) return 'roadway';
+    const t = typeof title === 'string' ? { box: title.toUpperCase(), big: '' } : title;
+    // a title box that says PLAN is a plan sheet, whatever else is printed big on it
+    if (!/\bPLANS?\b/.test(t.box) && (isSkip(t.box) || isSkip(t.big.split(' ; ').slice(0, 2).join(' ; ')))) return null;
+    const s = String(sheetNo || '').toUpperCase().replace(/[-\s]/g, '');
+    if (/^LC\d/.test(s)) return null;
+    for (const [id, rx] of TYPE_RX) if (rx.test(t.box) || rx.test(t.big)) return id;
+    for (const [id, rx] of PREFIX) if (rx.test(s)) return id === 'skip' ? null : id;
     return 'other';
   }
   function sheetNumber(items, W, H) {
     const corner = items.filter(i => i.x > W * 0.6 && (i.y > H * 0.82 || i.y < H * 0.16));
     const head = corner.find(i => /^SHEET(\s*NO\.?)?$/i.test(i.str));
-    const cands = corner.filter(i => /^[A-Z]{0,4}-?\d{1,4}[A-Z]?$/i.test(i.str) && !/^\d{5,}$/.test(i.str));
+    const cands = corner.filter(i => /^[A-Z]{0,4}-?\d{1,4}[A-Z]?$/i.test(i.str) && !/^\d{5,}$/.test(i.str) && i !== head);
     if (head) cands.sort((a, b) => Math.hypot(a.x - head.x, a.y - head.y) - Math.hypot(b.x - head.x, b.y - head.y));
-    return cands.length && head ? cands[0].str.toUpperCase() : '';
+    return cands.length && head && Math.hypot(cands[0].x - head.x, cands[0].y - head.y) < head.h * 8 ? cands[0].str.toUpperCase() : '';
   }
-  // "MATCH LINE STA 110+00" → station values printed near a MATCH word
-  function matchStations(items) {
-    const out = [];
-    for (const it of items) {
-      if (!/MATCH/i.test(it.str)) continue;
-      const near = items.filter(o => Math.hypot(o.x - it.x, o.y - it.y) < Math.max(it.w, it.h * 8));
-      near.sort((a, b) => Math.hypot(a.x - it.x, a.y - it.y) - Math.hypot(b.x - it.x, b.y - it.y));
-      for (const o of near) { const s = staValue(o.str); if (s) { if (!out.some(v => Math.abs(v - s.v) < 0.01)) out.push(s.v); break; } }
-    }
-    return out;
+  // Alignment names printed in quotes on the sheet ("LE", "X")
+  function namesOn(items, als) {
+    const txt = items.map(i => i.str).join(' ').toUpperCase().replace(/\u201c|\u201d/g, '"');
+    return als.map(a => normName(a.name)).filter(n => n && new RegExp('"\\s*' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*"').test(txt));
+  }
+  // Printed scale: 1"=40' (feet per inch)
+  function printedScales(items) {
+    const out = new Set();
+    for (const i of items) { const m = i.str.match(/1\s*(?:"|\u201d|IN\.?|INCH)\s*=\s*(\d{1,4})\s*(?:'|\u2019|FT|FEET)/i); if (m) out.add(+m[1]); }
+    return [...out];
+  }
+  // 'LIGHTING PLAN "LE" 119+87 TO "LE" 134+62' (in any order in the title box) → { name: 'LE', from, to }
+  function titleRange(t) {
+    t = String(t); if (!/\bTO\b/i.test(t)) return null;
+    const nm = t.match(/"([^"]{1,10})"/), st = [...t.matchAll(/(\d{1,4})\s?\+\s?(\d{2}(?:\.\d+)?)/g)].map(m => +m[1] * 100 + parseFloat(m[2]));
+    if (!nm || st.length < 2) return null;
+    return { name: nm[1].trim(), from: Math.min(...st), to: Math.max(...st) };
   }
 
   // ═══════════════════════ Placing a sheet ═══════════════════════
   // Similarity from page (x right, y down) to project E/N: E = a·x + b·y + tx, N = b·x − a·y + ty  (u = x, v = −y)
   function fitLSQ(P) {
-    const n = P.length; let uc = 0, vc = 0, ec = 0, nc = 0;
-    for (const p of P) { uc += p.x; vc -= p.y; ec += p.E; nc += p.N; }
+    let n = 0, uc = 0, vc = 0, ec = 0, nc = 0;
+    for (const p of P) { const w = p.w || 1; n += w; uc += w * p.x; vc -= w * p.y; ec += w * p.E; nc += w * p.N; }
     uc /= n; vc /= n; ec /= n; nc /= n;
     let S = 0, A = 0, B = 0;
-    for (const p of P) { const du = p.x - uc, dv = -p.y - vc, de = p.E - ec, dn = p.N - nc; S += du * du + dv * dv; A += du * de + dv * dn; B += du * dn - dv * de; }
+    for (const p of P) { const w = p.w || 1, du = p.x - uc, dv = -p.y - vc, de = p.E - ec, dn = p.N - nc; S += w * (du * du + dv * dv); A += w * (du * de + dv * dn); B += w * (du * dn - dv * de); }
     if (S < 1e-9) return null;
     const a = A / S, b = B / S;
     return { a, b, tx: ec - a * uc + b * vc, ty: nc - b * uc - a * vc };
@@ -125,44 +275,80 @@ const FTSheets = (() => {
   const apply = (T, x, y) => ({ E: T.a * x + T.b * y + T.tx, N: T.b * x - T.a * y + T.ty });
   const inverse = (T, Ev, Nv) => { const s2 = T.a * T.a + T.b * T.b, de = Ev - T.tx, dn = Nv - T.ty; return { x: (T.a * de + T.b * dn) / s2, y: (T.b * de - T.a * dn) / s2 }; };
   const scaleOf = T => Math.hypot(T.a, T.b);
-  // Labels → best fit on one of the alignments: { al, T, inliers, rms, scale } or null
-  function placeLabels(labels, als, units) {
-    const ftPer = units === 'm' ? 1 / 0.3048 : 1;
+  const normName = s => String(s || '').toUpperCase().replace(/["'\s]/g, '');
+  // What each kind of clue is worth: a label at its tick mark (exact), a full station printed by itself (often a note),
+  // a match line (right station, but printed beside the alignment). tol = how far off it may be, in page points.
+  const KIND = { tick: { w: 1, tol: 6 }, sta: { w: 0.5, tol: 15 }, match: { w: 0.35, tol: 45 } };
+  // Clues → best fit on one of the alignments: { al, T, inliers, rms, scale } or null.  opts.range: title "LE" 119+87 TO 134+62
+  function placeLabels(labels, als, units, opts = {}) {
+    const ftPer = units === 'm' ? 1 / 0.3048 : 1, rg = opts.range, matches = opts.matches || [];
+    let list = als.filter(a => a.poly);
+    if (rg) { const named = list.filter(a => normName(a.name) === normName(rg.name)); if (named.length) list = named; }
+    // alignments named on the sheet ("LE") first; the others only if none of those fits
+    else if (opts.names && opts.names.length) {
+      const named = list.filter(a => opts.names.includes(normName(a.name)));
+      if (named.length && named.length < list.length) { const b = placeLabels(labels, named, units, { ...opts, names: null }); if (b) return b; }
+    }
     let best = null;
-    for (const al of als) {
-      if (!al.poly) continue;
-      const pts = [];
+    for (const al of list) {
+      const pts = [], add = (o, kind) => {
+        if (rg && normName(al.name) === normName(rg.name) && (o.v < rg.from - 300 || o.v > rg.to + 300)) return;
+        const r = FTAlign.resolveSta(al, o.v);
+        if (r.status === 'outside' || r.status === 'gap') return;
+        // a station that exists twice (station equation): try both places
+        const ints = r.zones && r.zones.length > 1 ? r.zones.map(z => FTAlign.resolveSta(al, o.v, String(z)).internal) : [r.internal];
+        for (const i of ints) {
+          const g = FTAlign.pointAt(al.poly, i, 0);
+          pts.push({ x: kind === 'tick' ? o.tx : o.x, y: kind === 'tick' ? o.ty : o.y, E: g.x, N: g.y, sta: o.v, internal: i, kind, w: KIND[kind].w, l: o });
+        }
+      };
       for (const l of labels) {
         if (l.metric !== (units === 'm')) continue;
-        const r = FTAlign.resolveSta(al, l.v);
-        if (r.status === 'outside' || r.status === 'gap') continue;
-        const g = FTAlign.pointAt(al.poly, r.internal, 0);
-        pts.push({ x: l.x, y: l.y, E: g.x, N: g.y, sta: l.v, l });
+        if (l.snapped) add(l, 'tick'); else if (!l.bare) add(l, 'sta');
       }
+      for (const m of matches) add(m, 'match');
       if (pts.length < 2) continue;
-      const tolPt = 14;
       const score = T => {
-        const s = scaleOf(T) * ftPer; if (!(s > 0.04 && s < 40)) return null;
-        const tol = tolPt * scaleOf(T), inl = [];
-        let ss = 0;
-        for (const p of pts) { const q = apply(T, p.x, p.y), d = Math.hypot(q.E - p.E, q.N - p.N); if (d < tol) { inl.push(p); ss += d * d; } }
+        const s = scaleOf(T) * ftPer; if (!(s > 0.08 && s < 6)) return null;
+        const inl = []; let ss = 0, wt = 0;
+        for (const p of pts) {
+          const q = apply(T, p.x, p.y), d = Math.hypot(q.E - p.E, q.N - p.N);
+          if (d < KIND[p.kind].tol * scaleOf(T)) { inl.push(p); wt += p.w; ss += p.w * d * d; }
+        }
         const sta = new Set(inl.map(p => Math.round(p.sta * 10)));
-        return sta.size >= 2 ? { inl, rms: Math.sqrt(ss / inl.length), nSta: sta.size } : null;
+        return sta.size >= 2 ? { inl, wt, rms: Math.sqrt(ss / wt), nSta: sta.size } : null;
       };
       for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
         const p = pts[i], q = pts[j]; if (Math.abs(p.sta - q.sta) < 1e-6) continue;
-        const pg = Math.hypot(p.x - q.x, p.y - q.y), gd = Math.hypot(p.E - q.E, p.N - q.N); if (pg < 5 || gd < 1e-3) continue;
+        if (Math.hypot(p.x - q.x, p.y - q.y) < 20 || Math.hypot(p.E - q.E, p.N - q.N) < 1e-3) continue;
         let T = fitLSQ([p, q]); if (!T) continue;
         let sc = score(T); if (!sc) continue;
-        for (let k = 0; k < 2 && sc && sc.inl.length > 2; k++) { const T2 = fitLSQ(sc.inl), sc2 = T2 && score(T2); if (sc2 && sc2.inl.length >= sc.inl.length) { T = T2; sc = sc2; } else break; }
-        const better = !best || sc.nSta > best.nSta || (sc.nSta === best.nSta && sc.rms < best.rms);
-        if (better) best = { al, T, inliers: sc.inl, rms: sc.rms, nSta: sc.nSta, scale: scaleOf(T) };
+        for (let k = 0; k < 3 && sc.inl.length > 2; k++) { const T2 = fitLSQ(sc.inl), sc2 = T2 && score(T2); if (sc2 && sc2.wt >= sc.wt - 1e-9) { T = T2; sc = sc2; } else break; }
+        if (!best || sc.wt > best.wt + 1e-9 || (Math.abs(sc.wt - best.wt) < 1e-9 && sc.rms < best.rms)) best = { al, T, inliers: sc.inl, rms: sc.rms, wt: sc.wt, nSta: sc.nSta, scale: scaleOf(T) };
       }
     }
     if (!best) return null;
-    // two label stations on a straight line fit anything: ask for 3, unless the 2 are far apart on the page
-    const spread = Math.max(...best.inliers.map(p => Math.hypot(p.x - best.inliers[0].x, p.y - best.inliers[0].y)));
-    if (best.nSta < 3 && spread < 200) return null;
+    // labels at their tick marks are exact: with 2 or more, the final fit uses only those
+    const tk0 = best.inliers.filter(p => p.kind === 'tick');
+    if (new Set(tk0.map(p => p.sta)).size >= 2) { const T = fitLSQ(tk0); if (T) { best.T = T; best.scale = scaleOf(T); } }
+    // the sheet's printed scale (1" = 40'): the fit must agree with it, as drawn or on a half-size print
+    if (opts.scales && opts.scales.length && !opts.scales.some(X => [X / 72, 2 * X / 72].some(f => Math.abs(best.scale * ftPer / f - 1) < 0.05))) return null;
+    // 2 labels close together fit anything
+    const tk = best.inliers.filter(p => p.kind === 'tick');
+    if (best.nSta < 3 && Math.max(0, ...best.inliers.map(p => Math.hypot(p.x - best.inliers[0].x, p.y - best.inliers[0].y))) < 250) return null;
+    // enough to trust: 2 labels at their tick marks, or 3 clues of any kind
+    const nTick = best.inliers.filter(p => p.kind === 'tick').length;
+    if (!nTick || !(nTick >= 2 || best.inliers.length >= 3)) return null;
+    // labels at tick marks read along the alignment: a fit that turns them across it is a coincidence
+    const al = best.al, rot = Math.atan2(best.T.b, best.T.a);
+    let along = 0, across = 0;
+    for (const p of best.inliers) {
+      if (p.kind !== 'tick') continue;
+      const g0 = FTAlign.pointAt(al.poly, p.internal - 1, 0), g1 = FTAlign.pointAt(al.poly, p.internal + 1, 0);
+      const ta = Math.atan2(g1.y - g0.y, g1.x - g0.x), la = rot - Math.atan2(p.l.uy, p.l.ux);   // label direction on the ground (page y is down)
+      if (Math.abs(Math.sin(ta - la)) < 0.26) along++; else across++;
+    }
+    if (across > along) return null;
     return best;
   }
   // Clip polygon (page points) cut at the match-line stations: keep the side the sheet's own labels are on
@@ -173,7 +359,10 @@ const FTSheets = (() => {
     for (const ms of fit.matchSta || []) {
       if (mid == null || Math.abs(ms - mid) < 1) continue;
       const r = FTAlign.resolveSta(al, ms); if (r.status === 'outside' || r.status === 'gap') continue;
-      const p = FTAlign.pointAt(al.poly, r.internal, 0), p1 = FTAlign.pointAt(al.poly, r.internal + 1, 0), p0 = FTAlign.pointAt(al.poly, r.internal - 1, 0);
+      // station equation: the place nearest this sheet's own labels
+      let I = r.internal;
+      if (r.zones && r.zones.length > 1 && fit.midInt != null) I = r.zones.map(z => FTAlign.resolveSta(al, ms, String(z)).internal).sort((x, y) => Math.abs(x - fit.midInt) - Math.abs(y - fit.midInt))[0];
+      const p = FTAlign.pointAt(al.poly, I, 0), p1 = FTAlign.pointAt(al.poly, I + 1, 0), p0 = FTAlign.pointAt(al.poly, I - 1, 0);
       let tx = p1.x - p0.x, ty = p1.y - p0.y; const n = Math.hypot(tx, ty) || 1; tx /= n; ty /= n;
       const sgn = mid > ms ? 1 : -1;
       const f = ([x, y]) => { const g = apply(fit.T, x, y); return ((g.E - p.x) * tx + (g.N - p.y) * ty) * sgn; };
@@ -195,6 +384,28 @@ const FTSheets = (() => {
   }
   async function openPdf(data) { const pdfjs = await pdfjsLib(); return pdfjs.getDocument({ data }).promise; }
   // Look at every page → [{ page, sheetNo, type, placed, why, fit:{alignId, alignName, T, n, rms, scale, labelSta, matchSta}, W, H }]
+  const r_n = b => b.inliers.filter(q => q.kind === 'tick').length || 1;
+  // Sheets of one series (4, 5, 6 … / ST1, ST2 … / LT03 …) are drawn at one scale: a fit far from the series' scale is
+  // a coincidence and is dropped; a fit from only 2 labels takes the series' scale (turned about its labels)
+  function seriesCheck(out) {
+    const fam = r => { const s = String(r.sheetNo || '').toUpperCase().replace(/[-\s]/g, ''); return s ? (s.replace(/\d.*$/, '') || '#') : ''; };
+    const groups = {};
+    for (const r of out) if (r.placed && fam(r)) (groups[fam(r)] = groups[fam(r)] || []).push(r);
+    for (const [f, g] of Object.entries(groups)) {
+      const strong = g.filter(r => r.fit.nTickSta >= 3).map(r => r.fit.scale).sort((a, b) => a - b);
+      if (strong.length < 2) continue;
+      const med = strong[strong.length >> 1];
+      for (const r of g) {
+        const k = med / r.fit.scale;
+        if (Math.abs(k - 1) > 0.04) { r.placed = false; r.why = `its scale doesn\u2019t match the other ${f === '#' ? 'numbered' : f} sheets`; delete r.fit; continue; }
+        if (r.fit.nTickSta < 3) {
+          const T = r.fit.T, P = r.fit.pivot, G0 = apply(T, P.x, P.y), a = T.a * k, b = T.b * k;
+          r.fit.T = { a, b, tx: G0.E - a * P.x - b * P.y, ty: G0.N - b * P.x + a * P.y }; r.fit.scale = med;
+        }
+      }
+    }
+    return out;
+  }
   async function scanPdf(pdf, opts = {}) {
     const pdfjs = await pdfjsLib(), units = opts.units || PS().units, als = aligns.filter(a => a.poly), out = [];
     for (let p = 1; p <= pdf.numPages; p++) {
@@ -206,18 +417,26 @@ const FTSheets = (() => {
       if (tx.items.length < 20) { r.why = 'no text (scanned page)'; out.push(r); continue; }
       const title = titleText(tx.items, tx.W, tx.H);
       r.type = sheetType(title, r.sheetNo);
-      r.title = (title.match(/(ROADWAY|DRAINAGE|LIGHTING|SIGNAL|SIGNING|STRIPING|UTILITY|SITE PREP\w*|REMOVAL|EROSION|TRAFFIC CONTROL|LANDSCAPE|ITS)[A-Z &/]{0,40}PLANS?/) || [''])[0].trim();
-      if (!r.type) { r.why = 'profile / section / detail sheet'; out.push(r); continue; }
-      const labels = stationLabels(tx.items);
-      if (labels.length < 2) { r.why = 'no station labels'; out.push(r); continue; }
-      const b = placeLabels(labels, als, units);
+      const rg = titleRange(title.box);
+      r.title = title.box.slice(0, 80);
+      if (!r.type) { r.why = 'not a plan view (control, schedule, list, notes, details or sections)'; out.push(r); continue; }
+      const labels = stationLabels(tx.items), matches = matchLines(tx.items);
+      if (labels.length + matches.length < 2) { r.why = 'no station labels'; out.push(r); continue; }
+      const pg2 = await pdf.getPage(p);
+      snapLabels(labels, await pageSegments(pdfjs, pg2, tx.vp));
+      try { pg2.cleanup(); } catch (e) {}
+      const b = placeLabels(labels, als, units, { range: rg, matches, scales: printedScales(tx.items), names: namesOn(tx.items, als) });
       if (!b) { r.why = 'station labels did not match an alignment'; out.push(r); continue; }
       r.placed = true;
-      r.fit = { alignId: b.al.id, alignName: b.al.name, T: b.T, n: b.inliers.length, rms: Math.round(b.rms * 100) / 100, scale: b.scale,
-        labelSta: b.inliers.map(q => q.sta), matchSta: matchStations(tx.items) };
+      const kinds = k => b.inliers.filter(q => q.kind === k).length;
+      r.fit = { alignId: b.al.id, alignName: b.al.name, T: b.T, n: b.inliers.length, ticks: kinds('tick'), rms: Math.round(b.rms * 100) / 100, scale: b.scale,
+        labelSta: b.inliers.filter(q => q.kind !== 'match').map(q => q.sta), matchSta: matches.map(m => m.v),
+        midInt: b.inliers.map(q => q.internal).sort((x, y) => x - y)[b.inliers.length >> 1],
+        nTickSta: new Set(b.inliers.filter(q => q.kind === 'tick').map(q => q.sta)).size, pivot: { x: b.inliers.filter(q => q.kind === 'tick').reduce((t, q) => t + q.x, 0) / r_n(b), y: b.inliers.filter(q => q.kind === 'tick').reduce((t, q) => t + q.y, 0) / r_n(b) } };
+      if (!r.sheetNo && r.fit.nTickSta < 3) { r.placed = false; r.why = 'too few station labels'; delete r.fit; }
       out.push(r);
     }
-    return out;
+    return seriesCheck(out);
   }
   // Draw a page to a JPEG Blob, long side ≈ px pixels
   async function renderPage(pdf, p, px) {
@@ -486,5 +705,5 @@ const FTSheets = (() => {
   }
 
   return { attach, refresh, TYPES, pageText, stationLabels, staValue, sheetType, matchStations, placeLabels, fitLSQ, apply, inverse, scanPdf, openPdf, addSheets, load, toGround, clipFor, removeSheet,
-    state: () => rec, mapState: m => maps.get(m) };
+    state: () => rec, sheetNumberOf: sheetNumber, pageSegments, snapLabels, matchLines, titleText, titleRange, printedScales, mapState: m => maps.get(m) };
 })();
