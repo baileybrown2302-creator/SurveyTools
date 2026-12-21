@@ -239,8 +239,13 @@ def test_possible_bid_items_and_aeb_import_from_the_export(new_page):
     assert cands.count() >= 1
     first = cands.first
     comp, bid = first.get_attribute('data-c'), first.get_attribute('data-b')
-    first.click()
+    # the list stays where it was scrolled to after a pick (it used to jump back to the top)
+    pg.add_style_tag(content='#bidArea .scroll{max-height:60px}')
+    top = pg.evaluate("(() => { const s = document.querySelector('#bidArea .scroll'); s.scrollTop = 40; return s.scrollTop; })()")
+    assert top > 0
+    first.evaluate('b => b.click()')
     pg.wait_for_function(f"bidMap()[{comp!r}] && bidMap()[{comp!r}].bidItem === {bid!r}")
+    assert pg.evaluate("document.querySelector('#bidArea .scroll').scrollTop") == top
 
 
 def test_ground_and_power_conductor_columns_with_no_group_label():

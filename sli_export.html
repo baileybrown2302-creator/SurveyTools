@@ -279,6 +279,7 @@ function renderBids() {
   const aeb = contracts.length ? `Suggested from the AEB${contracts.length > 1 ? 's' : ''} linked to this project (${escHtml(contracts.map(c => c.contractNo || c.projectNo || 'contract').join(', '))}). Change any that are wrong; where none was found, pick from the possible items under it.`
     : `No AEB is linked to this project, so nothing could be suggested. <button class="btn btn-primary btn-small" id="aebBtn" onclick="importAeb()">&#11014; Import the AEB PDF&hellip;</button>
       Or type the item numbers you know (they are remembered), or leave them blank and enter them in Excel when the importer asks.`;
+  const old = $('bidArea').querySelector('.scroll'), top = old ? old.scrollTop : 0;  // keep the list where it was after a pick
   $('bidArea').innerHTML = `<p class="muted">Each pay component gets a bid item number in the QUANTITIES tab, so the importer can fill the bid item row for you. ${aeb}</p>` +
     (list.length ? `<div class="scroll" style="margin-top:6px"><table class="t"><thead><tr><th>Component (as read from the plans)</th><th>Unit</th>${DISC.map(d => `<th class="num">${d}</th>`).join('')}<th>Bid item</th><th>Description</th></tr></thead><tbody>` +
     list.map(c => { const b = bidFor(c.component, c.unit);
@@ -286,6 +287,7 @@ function renderBids() {
         <td><input class="input" list="bidList" value="${escHtml(b ? b.bidItem : '')}" data-c="${escHtml(c.component)}" onchange="setBid(this.dataset.c, this.value)" placeholder="item no."></td>
         <td>${b ? escHtml(b.description) : ''} ${b && b.how === 'auto' ? '<span class="tag sugg">suggested</span>' : b && b.how === 'last' ? '<span class="tag">from another project</span>' : ''}${b || !bidItems.length ? '' : candHtml(c)}</td></tr>`; }).join('') +
     '</tbody></table></div>' : '<p class="muted">No quantities: every item is existing, or nothing was read.</p>');
+  const sc = $('bidArea').querySelector('.scroll'); if (sc) sc.scrollTop = top;
 }
 
 // No bid item yet: the AEB items that could be it, to pick with one click
