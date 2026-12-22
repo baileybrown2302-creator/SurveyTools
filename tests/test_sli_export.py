@@ -294,3 +294,19 @@ def test_directional_drilling_is_asked_and_left_out_when_not_a_bid_item(new_page
     pg.reload(); pg.wait_for_selector('#mainArea:not(.hidden)')
     pg.locator('#ddBox button', has_text='It is a bid item').click(); pg.wait_for_selector('#ddBox', state='detached')
     assert pg.evaluate(has)
+
+
+def test_new_project_from_the_export_page(new_page):
+    pg = new_page(1280)
+    pg.goto(pg.base + 'sli_export.html'); pg.wait_for_selector('#noProject:not(.hidden)')   # no projects yet
+    pg.locator('#noProject button', has_text='Make a project').click()
+    pg.fill('#npContract', '4001'); pg.fill('#npName', 'First'); pg.click('#npOk')
+    pg.wait_for_selector('#npOv', state='detached'); pg.wait_for_selector('#noProject.hidden', state='attached')
+    assert pg.input_value('#projSel').startswith('proj_') and '4001' in pg.inner_text('#projSel')
+    # another one, next to the existing project
+    pg.click('#newProjBtn'); pg.fill('#npContract', '4002'); pg.fill('#npName', 'Second'); pg.click('#npOk')
+    pg.wait_for_selector('#npOv', state='detached')
+    pg.wait_for_function("document.querySelectorAll('#projSel option').length === 2")
+    assert '4002' in pg.evaluate("document.querySelector('#projSel').selectedOptions[0].textContent")
+    ps = pg.evaluate("ftGetAllProjects()")
+    assert sorted(p['contractNumber'] for p in ps) == ['4001', '4002']
