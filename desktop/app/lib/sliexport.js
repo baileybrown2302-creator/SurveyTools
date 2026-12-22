@@ -169,9 +169,23 @@
   }
   const words = s => norm(s).split(/[^A-Z0-9.\/-]+/).map(w => w.replace(/^[.-]+|[.-]+$/g, '')).filter(w => w.length > 1 || /\d/.test(w));
   // Best bid item for a component, from the project's AEB items [{ bidItem, description, unitMeas }]; null when unsure
+  // Plan names the AEB words differently (Bailey, 2026-12-21): RWIS = "Road and Weather ...", removing a service
+  // pedestal = "Remove electrical ...", DMS = "Dynamic Message Sign ...". [plan component test, AEB description test]
+  const SYN = [[/\bRWIS\b/, /ROAD AND WEATHER/], [/^REMOV\w*\s+(?:OF\s+)?(?:EXISTING\s+)?SERVICE PEDESTAL/, /REMOV\w*\b.*\bELECTRICAL/],
+    [/\bDMS\b/, /DYNAMIC MESSAGE SIGN/]];
+  function synonyms(component, bidItems) {
+    const c = up(component), out = [];
+    for (const [pc, pd] of SYN) if (pc.test(c))
+      for (const b of bidItems || []) { if (!b || !b.bidItem || !b.description) continue;
+        const d = up(b.description); if (pd.test(d) && /REMOV/.test(d) === /REMOV/.test(c) && !out.includes(b)) out.push(b); }
+    return out;
+  }
   function suggest(component, unit, bidItems) {
     const c = norm(component), list = (bidItems || []).filter(b => b && b.bidItem && b.description);
     if (!list.length || !c) return null;
+    const syn = synonyms(component, list);
+    if (syn.length === 1) return syn[0];           // more than one: left for the user to pick from the possible items
+    if (syn.length) return null;
     const has = (d, w) => new RegExp('(^|[^0-9A-Z/-])' + w.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&') + '($|[^0-9A-Z/-])').test(d);
     const pick = (ok, avoid) => {
       const hits = list.filter(b => ok(norm(b.description))).sort((a, b) => (avoid(norm(a.description)) - avoid(norm(b.description))) || a.description.length - b.description.length);
@@ -214,14 +228,16 @@
   function candidates(component, unit, bidItems, n) {
     let comp = up(component); for (const [rx, w] of ABBR) comp = comp.replace(rx, w);
     const cw = words(comp); if (!cw.length) return [];
-    const removal = /REMOV/.test(norm(comp)), out = [];
+    const removal = /REMOV/.test(norm(comp)), syn = synonyms(component, bidItems), out = [];
     for (const b of bidItems || []) {
       if (!b || !b.bidItem || !b.description) continue;
       const d = norm(b.description), dw = new Set(words(d));
-      if (/REMOV/.test(d) !== removal) continue;
+      const isSyn = syn.includes(b);
+      if (/REMOV/.test(d) !== removal && !isSyn) continue;
       const unitOk = !b.unitMeas || !unit || (unit === 'LINFT') === /LIN|LF|FT/i.test(b.unitMeas);
       let sc = 0;
       for (const w of cw) if (dw.has(w)) sc += /\d/.test(w) ? 2 : 1;
+      if (isSyn) sc += 50;                         // named differently in the AEB (RWIS, DMS, ...): first
       if (!sc) continue;
       if (cw.some(w => /\d/.test(w)) && !cw.some(w => /\d/.test(w) && dw.has(w))) sc -= 1;
       if (!unitOk) sc -= 2;
@@ -370,20 +386,21 @@
     return { name, rows, head: L.bot, headFrom: 5, merges, widths: t.w.concat([3], FTW) };
   }
 
-  function quantityLines(items, discipline, bid) {
+  // skip: components to leave out (e.g. DIRECTIONAL DRILL when it is not its own bid item on the project)
+  function quantityLines(items, discipline, bid, skip) {
     const out = [];
     const list = items.filter(i => i.schedule === discipline).sort((a, b) => (TAB_ORDER.indexOf(tabOf(a.kind)) - TAB_ORDER.indexOf(tabOf(b.kind))) || natCmp(a.itemNo, b.itemNo));
     for (const it of list) {
       // signal heads are paid with their pole: their lines go under the pole's number
       const no = it.kind === 'head' ? (it.parentNo || it.itemNo) : it.itemNo;
-      for (const c of components(it)) out.push({ discipline, schedule: tabOf(it.kind), number: String(no || ''), ...c, green: isGreen(it), bid: (bid || {})[c.component] || null });
+      for (const c of components(it)) if (!(skip || []).includes(c.component)) out.push({ discipline, schedule: tabOf(it.kind), number: String(no || ''), ...c, green: isGreen(it), bid: (bid || {})[c.component] || null });
     }
     return out;
   }
   function sheets(items, discipline, meta, bid) {
     const groups = new Map(rowsFor(items, discipline)), out = [];
     for (const name of TAB_ORDER) out.push(standardSheet(name, groups.get(name) || [], discipline, items));
-    const q = quantityLines(items, discipline, bid);
+    const q = quantityLines(items, discipline, bid, meta && meta.skip);
     out.push({ name: 'QUANTITIES', rows: [QCOLS].concat(q.map(l => [l.discipline, l.schedule, { v: l.number, bold: true, color: l.green ? GREEN : undefined }, l.component, l.count, l.length ?? '', l.qty ?? '', l.unit,
       l.bid && l.bid.bidItem ? (/^\d+$/.test(String(l.bid.bidItem).replace(/\s+/g, '')) ? +String(l.bid.bidItem).replace(/\s+/g, '') : String(l.bid.bidItem)) : '',
       l.bid ? l.bid.description || '' : ''])) });
@@ -395,6 +412,6 @@
     return out;
   }
 
-  root.FTSli = { FORMAT, DISCIPLINES, TAB, TAB_ORDER, TPL, FTCOLS, QCOLS, tabOf, components, compName, problems, staOff, details, norm, suggest, candidates, rowsFor,
+  root.FTSli = { FORMAT, DISCIPLINES, TAB, TAB_ORDER, TPL, FTCOLS, QCOLS, tabOf, components, compName, problems, staOff, details, norm, suggest, candidates, synonyms, rowsFor,
     quantityLines, sheets, lengthOf, isGreen, layout, matchCol, splitNo, fixSplit };
 })(typeof window !== 'undefined' ? window : globalThis);

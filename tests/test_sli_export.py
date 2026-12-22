@@ -239,8 +239,13 @@ def test_possible_bid_items_and_aeb_import_from_the_export(new_page):
     assert cands.count() >= 1
     first = cands.first
     comp, bid = first.get_attribute('data-c'), first.get_attribute('data-b')
-    first.click()
+    # the list stays where it was scrolled to after a pick (it used to jump back to the top)
+    pg.add_style_tag(content='#bidArea .scroll{max-height:60px}')
+    top = pg.evaluate("(() => { const s = document.querySelector('#bidArea .scroll'); s.scrollTop = 40; return s.scrollTop; })()")
+    assert top > 0
+    first.evaluate('b => b.click()')
     pg.wait_for_function(f"bidMap()[{comp!r}] && bidMap()[{comp!r}].bidItem === {bid!r}")
+    assert pg.evaluate("document.querySelector('#bidArea .scroll').scrollTop") == top
 
 
 def test_ground_and_power_conductor_columns_with_no_group_label():
@@ -257,3 +262,35 @@ def test_ground_and_power_conductor_columns_with_no_group_label():
     assert out['paths'] == ['CON. RUN', 'CON. RUN', 'POWER GRD #8', 'POWER PWR #8']
     assert out['g'] == 'POWER > GROUND > #8' and out['p'] == 'POWER > POWER > #8'
     assert {q['component']: q['qty'] for q in out['q']} == {'3" CONDUIT': 16, '#8 CONDUCTOR': 48}
+
+
+def test_aeb_names_for_rwis_service_pedestal_removal_and_dms():
+    """RWIS -> "Road and Weather ...", removing a service pedestal -> "Remove electrical ...", DMS -> "Dynamic Message Sign" (Bailey)"""
+    import json, subprocess
+    from conftest import ROOT
+    js = """global.window = global; require('./lib/sliexport.js');
+      const it = (bidItem, description, unitMeas) => ({ bidItem, description, unitMeas });
+      const aeb = [it('6260100', 'ROAD AND WEATHER INFORMATION SYSTEM', 'EACH'), it('2020500', 'REMOVE ELECTRICAL EQUIPMENT', 'LS'),
+        it('6260300', 'DYNAMIC MESSAGE SIGN (FULL MATRIX)', 'EACH'), it('6260310', 'DYNAMIC MESSAGE SIGN (PORTABLE)', 'EACH'), it('6230232', 'NO. 5 PULL BOX', 'EACH')];
+      const s = c => (FTSli.suggest(c, 'EACH', aeb) || {}).bidItem || null, k = c => FTSli.candidates(c, 'EACH', aeb, 4).map(x => x.bidItem);
+      console.log(JSON.stringify({ rwis: s('RWIS STATION'), ped: s('REMOVAL OF SERVICE PEDESTAL'), dms: s('DMS'), dmsK: k('DMS FULL MATRIX'), pedK: k('REMOVAL OF SERVICE PEDESTAL'), pb: s('NO. 5 PULL BOX') }));"""
+    out = json.loads(subprocess.run(['node', '-e', js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+    assert out['rwis'] == '6260100' and out['ped'] == '2020500' and out['pb'] == '6230232'
+    assert out['dms'] is None and out['dmsK'][:2] == ['6260300', '6260310']   # two DMS items: offered, not guessed
+    assert out['pedK'][0] == '2020500'
+
+
+def test_directional_drilling_is_asked_and_left_out_when_not_a_bid_item(new_page):
+    pg = new_page(1280, downloads=True); setup(pg)    # the sample plan has directionally drilled runs
+    open_export(pg)
+    assert 'directionally drilled' in pg.inner_text('#ddBox')
+    has = "allLines().some(l => l.component === 'DIRECTIONAL DRILL')"
+    assert pg.evaluate(has)
+    pg.click('#ddNo'); pg.wait_for_selector('#ddBox:has-text("left out of QUANTITIES")')
+    assert not pg.evaluate(has)
+    with pg.expect_download() as dl: pg.click('#expBtns button[data-d="Lighting"]')
+    _, sh = sheets(dl.value.path())
+    assert sh['QUANTITIES'] and not any('DIRECTIONAL DRILL' in r for r in sh['QUANTITIES'])
+    pg.reload(); pg.wait_for_selector('#mainArea:not(.hidden)')
+    pg.locator('#ddBox button', has_text='It is a bid item').click(); pg.wait_for_selector('#ddBox', state='detached')
+    assert pg.evaluate(has)
