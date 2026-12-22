@@ -24,6 +24,7 @@ BETA_FIRST = set((
     'planset.html',
     'schedules.html',
     'structures.html',
+    'lib/structlists.js',
 ))
 BETA_DIFFERS = BETA_DIFFERS | BETA_FIRST
 BETA_ONLY = {'lib/betaseed.js', 'lib/sample_alignment.xml'}

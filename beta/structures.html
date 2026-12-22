@@ -208,6 +208,7 @@ async function load() {
 // One search string per note: note, sheet, description, station, item numbers and descriptions
 function hay(L, r) {
   const its = Object.keys(r.q).map(k => { const it = L.items.find(i => i.key === k) || {}; return `${it.no || ''} ${k} ${it.desc || ''} ${(aeb.get(k) || {}).desc || ''}`; });
+  if (r.struct) return `sheet ${r.sheet} ${Object.values(r.src || {}).join(' ')} structure ${r.struct} ${r.struct.replace('-', '')} ${r.desc} ${its.join(' ')}`.toUpperCase();
   return `sheet ${r.sheet} note ${r.note} ${r.sheet}${r.note} ${FTStruct.tag(r)} ${r.desc} ${r.sta} ${r.county} ${its.join(' ')}`.toUpperCase();
 }
 function matches(L, r, q) { if (!q) return true; const h = hay(L, r); return q.split(/\s+/).every(w => h.includes(w)); }
@@ -218,10 +219,10 @@ function render() {
   const out = $('out'), q = $('q').value.trim().toUpperCase();
   const q1 = '?project=' + encodeURIComponent(projId);
   $('tabs').classList.add('hidden'); $('listBar').classList.add('hidden');
-  if (!projId) { out.innerHTML = '<div class="empty"><b>Pick a project</b>Structure lists are read from the plan set in Plan Set Import.</div>'; $('qCount').textContent = ''; return; }
+  if (!projId) { out.innerHTML = '<div class="empty"><b>Pick a project</b>Structure lists and bridge quantities are read from the plan set in Plan Set Import.</div>'; $('qCount').textContent = ''; return; }
   $('viewSeg').classList.toggle('hidden', tab === 'sums');
   if (!rec || !((rec.lists || []).length || sums().length)) {
-    out.innerHTML = `<div class="empty"><b>No structure lists yet</b>Read them from the plan set PDF: Plan Set Import finds the roadway, drainage and lighting &amp; ITS structure lists and saves each note with its bid items.<div style="margin-top:14px"><a class="btn btn-primary" href="planset.html${q1}">Open Plan Set Import</a></div></div>`;
+    out.innerHTML = `<div class="empty"><b>No structure lists yet</b>Read them from the plan set PDF: Plan Set Import finds the roadway, drainage and lighting &amp; ITS structure lists and saves each note with its bid items. From bridge plans it saves each structure with its bid items.<div style="margin-top:14px"><a class="btn btn-primary" href="planset.html${q1}">Open Plan Set Import</a></div></div>`;
     $('qCount').textContent = ''; return;
   }
   $('listBar').classList.toggle('hidden', false);
@@ -241,15 +242,15 @@ function renderTabs() {
 
 function noteCard(L, r) {
   const id = 'n:' + L.kind + ':' + r.id, items = new Map(L.items.map(i => [i.key, i])), keys = Object.keys(r.q);
-  const badge = r.sheet ? `Sheet ${r.sheet} · Note ${r.note || '–'}` : `Note ${r.note || '–'}`;
+  const badge = r.struct ? r.struct : r.sheet ? `Sheet ${r.sheet} · Note ${r.note || '–'}` : `Note ${r.note || '–'}`;
   return `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
     <div class="note-header" onclick="toggleCard(this)">
       <span class="note-badge badge-${escHtml(L.kind)}">${escHtml(badge)}</span>
-      <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? groupName(r.group) : '(no description)'))}</div>${staLine(r)}</div>
+      <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? groupName(r.group) : '(no description)'))}</div>${r.struct ? `<div class="note-sta">Sheets ${escHtml(r.sheets || r.sheet)}</div>` : staLine(r)}</div>
       <span class="note-count">${plural(keys.length, 'item')}</span><span class="chev">▾</span>
     </div>
     <div class="note-body">${keys.map(k => { const it = items.get(k) || {}; const v = r.q[k];
-      return `<div class="item-row"><span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('') || '<div class="item-row muted">No quantities on this note.</div>'}
+      return `<div class="item-row"><span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}${r.src && r.src[k] ? `<span class="muted"> \u00b7 sheet ${escHtml(r.src[k])}</span>` : ''}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('') || '<div class="item-row muted">No quantities on this note.</div>'}
       ${r.county ? `<div class="item-row muted">${escHtml(titleCase(r.county))} County</div>` : ''}
       ${r.plan ? `<div class="item-row muted plan-note">Plan sheet ${escHtml(r.sheet)}, note ${escHtml(r.plan.note)}: ${escHtml(r.plan.sta)} ${escHtml(r.plan.desc)}</div>` : ''}
       ${wideNote(r) ? '<div class="item-row muted">Project-wide note: hidden on the map unless turned on in the map filter.</div>' : ''}
@@ -261,6 +262,8 @@ function staLine(r) {
   if (!sta) return '';
   return `<div class="note-sta">Sta. ${escHtml(sta)}${off ? ` \u00b7 <span class="note-off">${escHtml(off)}</span>` : ''}${loc && loc.from === 'plan' ? ' (plan sheet)' : ''}</div>`;
 }
+const isBridge = L => L.rows.length > 0 && L.rows.every(r => r.struct);
+const rowWord = L => isBridge(L) ? 'structure' : 'note';
 const wideNote = r => { const l = FTStruct.locate(r); return !!(l && l.wide); };
 const offOf = r => FTStruct.offText(FTStruct.locate(r));
 
@@ -272,18 +275,19 @@ function renderLists(q) {
     n += rows.length;
     const src = L.source ? `${escHtml(L.source.file || '')}${L.source.pages ? ', p. ' + escHtml(L.source.pages) : ''}${L.source.at ? ' · ' + escHtml(String(L.source.at).slice(0, 10)) : ''}` : '';
     const k = listKey(L), shut = fold && hidden.has(k);
-    const cnt = q ? `${rows.length} of ${plural(L.rows.length, 'note')}` : `${plural(L.rows.length, 'note')} · ${plural(L.items.length, 'bid item')}`;
+    const cnt = q ? `${rows.length} of ${plural(L.rows.length, rowWord(L))}` : `${plural(L.rows.length, rowWord(L))} · ${plural(L.items.length, 'bid item')}`;
     h += fold
       ? `<div class="list-head fold${shut ? ' shut' : ''}" data-list="${escHtml(k)}" onclick="toggleList(this.dataset.list)"><span class="lchev">▾</span><div class="lh-txt"><h2>${escHtml(L.label)}</h2><div class="n">${cnt}${shut ? ' · <b>hidden, tap to show</b>' : src ? ' · ' + src : ''}</div></div></div>`
       : `<div class="list-head"><h2>${escHtml(L.label)}</h2><span class="n">${cnt}</span><span class="src">${src}</span></div>`;
     if (shut) continue;
     if (!q && L.warnings && L.warnings.length) h += `<div class="list-warn">⚠ ${plural(L.warnings.length, 'total')} on the sheets didn’t match the notes read. Check against the plan sheet.</div>`;
+    if (!q && L.notes && L.notes.length) h += `<div class="list-warn">${L.notes.map(escHtml).join('<br>')}</div>`;
     let sheet = null, county = null, group = null;
     h += '<div class="cards">';
     for (const r of rows) {
       if (r.county !== county) { sheet = null; group = null; }
       if (r.county !== county && r.county) h += `<div class="sheet-head" style="color:var(--text-secondary)">${escHtml(r.county)} County</div>`;
-      if (r.sheet !== sheet && r.sheet) h += `<div class="sheet-head">Sheet ${escHtml(r.sheet)}</div>`;
+      if (r.sheet !== sheet && r.sheet && !r.struct) h += `<div class="sheet-head">Sheet ${escHtml(r.sheet)}</div>`;
       if (r.group !== group && r.group) h += `<div class="sheet-head">${escHtml(r.group)}</div>`;
       sheet = r.sheet; county = r.county; group = r.group;
       h += noteCard(L, r);
@@ -366,7 +370,7 @@ function renderItems(q) {
         <div class="note-info"><div class="note-title">${escHtml(itemDesc(t.key, t) || '(no description)')}</div><div class="note-sta">${escHtml(t.lists.join(', '))}</div></div>
         <span class="item-qty">${fmtQ(t.unit === 'LS' && t.qty === 1 ? 'LS' : +t.qty.toFixed(3))} ${escHtml(unit || '')}</span><span class="chev">▾</span>
       </div>
-      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row"><span class="item-bid">${escHtml(r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc || (r.group ? groupName(r.group) : ''))}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}</span><span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
+      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row"><span class="item-bid">${escHtml(r.struct ? 'Sh ' + ((r.src && r.src[t.key]) || r.sheet) + ' · ' : r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc || (r.group ? groupName(r.group) : ''))}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}</span><span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
     </div>`;
   }
   return { h: n ? h + '</div>' : '', n };
@@ -387,6 +391,16 @@ function itemRows(lists, q) {
     const a = aeb.get(t.key), qty = t.unit === 'LS' && t.qty === 1 ? 'LS' : +t.qty.toFixed(3);
     out.push([t.no || t.key, itemDesc(t.key, t), t.unit, qty, t.rows, t.lists.join('; '),
       a ? +a.qty.toFixed(3) : '', a ? a.breakouts.join('; ') : '', a ? +(t.qty - a.qty).toFixed(3) : '']);
+  }
+  return out;
+}
+// Bridge list: a row per bid item, sorted by structure (in plan order), then item number
+const STRUCT_COLS = ['Structure', 'Name', 'Sheet', 'Bid Item', 'Description', 'Unit', 'Quantity'];
+function structRows(lists, q) {
+  const out = [];
+  for (const L of lists) for (const r of L.rows) if (r.struct && matches(L, r, q)) for (const k of Object.keys(r.q).sort()) {
+    const it = L.items.find(i => i.key === k) || {};
+    out.push([r.struct, r.desc, (r.src && r.src[k]) || r.sheet, it.no || k, itemDesc(k, it), it.unit || '', r.q[k]]);
   }
   return out;
 }
@@ -444,8 +458,15 @@ async function exportFile(fmt) {
       sheets.push({ name: shortLabel(L), head: 3, rows: [...t.head, ...t.rows.map(r => r.map((v, i) => i >= t.lead ? xlNum(v) : v)), bold(t.total)],
         widths: t.head[0].map((h, i) => i >= t.lead ? 14 : { Description: 45, Station: 28, Note: 10, Sheet: 8, County: 14, Group: 12 }[h] || 12) });
     }
+    // bridges: the items listed structure by structure, a tab right after the bridge table
+    const sr = structRows(lists, q);
+    if (sr.length) sheets.push({ name: 'Items by structure', rows: [STRUCT_COLS, ...sr.map((r, i) => i && sr[i - 1][0] === r[0] ? r : r.map((v, j) => j < 2 ? { v, bold: true } : v))], widths: [12, 45, 8, 11, 50, 8, 12] });
     if (n) sheets.push({ name: 'Bid item totals', rows: [ITEM_COLS, ...itemRows(lists, q).map(r => r.map((v, i) => i === 0 ? { v, bold: true } : v))] });
     data = n ? FTXlsx.build(sheets) : null;
+  } else if (lists.length && lists.every(isBridge)) {
+    // the Bridge tab by itself: one line per item, sorted by structure
+    const rows = structRows(lists, q); n = rows.length;
+    data = [STRUCT_COLS, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
   } else {
     const t = noteTable(lists, q, lists.length > 1); n = t.n;
     data = [...t.head, ...t.rows, t.total].map(r => r.map(csvCell).join(',')).join('\r\n');
