@@ -54,6 +54,11 @@ button, input, select { font-family: inherit; }
 /* ── Main area ── */
 main { min-width: 0; min-height: 0; position: relative; }
 #frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg-primary); }
+#readFrame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.parked { visibility: hidden; pointer-events: none; z-index: -1; }
+#readBox { margin: 0 12px 10px; padding: 10px 12px; border-radius: 10px; background: var(--side-active); font-size: 0.78em; line-height: 1.35; display: flex; flex-direction: column; gap: 5px; color: var(--side-text); }
+#readBox b { color: #fff; }
+#readBox button { border: 0; border-radius: 8px; padding: 7px 10px; font-weight: 700; cursor: pointer; background: var(--ui-accent, #3b82f6); color: var(--ui-accent-ink, #111417); }
 #dash { position: absolute; inset: 0; overflow-y: auto; padding: 28px 32px 60px; }
 .dash-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 6px; }
 .dash-head h1 { font-size: 1.6em; font-weight: 800; }
@@ -123,6 +128,7 @@ html[data-ui] .side-foot .ft-theme-btn { background: none !important; border: 1p
 <aside class="side">
   <div class="brand"><img src="app/icon.png" alt=""><div><b>Field Tools</b><span>OFFICE</span></div></div>
   <nav class="nav" id="nav"></nav>
+  <div class="hidden" id="readBox" role="status"><b>Plan Set Import</b><span id="readText"></span><button type="button" onclick="showReading()">Back to import</button></div>
   <div class="side-foot">
     <button id="themeBtn" onclick="toggleTheme()">&#127769; Dark</button>
     <a href="../index.html" title="The phone version of Field Tools (same data on this computer)">&#128241; Phone version</a>
@@ -159,41 +165,51 @@ const NAV = [
   ['Office', [
     ['', '&#127968;', 'Projects dashboard'],
     ['project_manager.html', '&#128193;', 'Project Manager'],
+    ['planset.html', '&#128196;', 'Plan Set Import'],
     ['transfer.html', '&#8644;', 'Backup &amp; Transfer'],
   ]],
-  ['Project setup', [
-    ['planset.html', '&#128196;', 'Plan Set Import (one plan PDF)'],
+  ['Quantities', [
+    ['quantities.html', '&#128203;', 'All quantities &amp; search'],
+    ['structures.html?area=roadway', '&#128739;&#65039;', 'Roadway'],
+    ['schedules.html', '&#9889;', 'SLI (lighting / signal / ITS)'],
+    ['structures.html?area=structures', '&#128450;&#65039;', 'Structures'],
+    ['bidestimate.html', '&#128178;', 'Bid Items (AEB)'],
+    ['export.html', '&#128202;', 'Export (Excel)'],
+  ]],
+  ['Survey', [
     ['stationing.html', '&#129517;', 'Station / Offset &amp; alignments'],
     ['controlpoints.html', '&#9651;', 'Control Points'],
-    ['schedules.html', '&#9889;', 'Schedules (lighting / signal / ITS)'],
-    ['sli_export.html', '&#128202;', 'SLI Schedule Export (Excel)'],
-    ['bidestimate.html', '&#128178;', 'Bid Items (AEB)'],
-    ['structures.html', '&#128203;', 'Structure Lists'],
-    ['materials.html', '&#128450;&#65039;', 'Material Reference'],
-  ]],
-  ['Field data', [
     ['leveling_home.html', '&#128207;', 'Differential Leveling'],
     ['alignment_photo.html', '&#128248;', 'Station Photos'],
+  ]],
+  ['Testing &amp; calculators', [
     ['soilcompaction.html', '&#129514;', 'Soil Compaction (T103G)'],
     ['thinlift.html', '&#128739;&#65039;', 'Thinlift (T335)'],
     ['hma.html', '&#128293;', 'HMA Tool'],
     ['area.html', '&#128208;', 'Area &amp; Volume'],
     ['grade.html', '&#128200;', 'Grade'],
+  ]],
+  ['Reference &amp; files', [
+    ['materials.html', '&#128450;&#65039;', 'Material Reference'],
+    ['manuals.html', '&#128196;', 'NDOT Manuals'],
     ['csvconverter.html', '&#128260;', 'CSV Converter (LOIS)'],
   ]],
 ];
-const SAME_AS = { 'leveling.html': 'leveling_home.html' };
+const SAME_AS = { 'leveling.html': 'leveling_home.html', 'breakouts.html': 'bidestimate.html', 'sli_export.html': 'export.html' };
 const ZONES = { NV_W: 'NV West', NV_W94: 'NV West (HARN)', NV_C: 'NV Central', NV_E: 'NV East', TM: 'Custom TM', LCC: 'Custom LCC' };
 const $ = id => document.getElementById(id);
-const frame = $('frame');
+let frame = $('frame');
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const arg = v => esc(JSON.stringify(String(v)));   // a value as a JS argument inside an onclick="…" attribute
 
 $('nav').innerHTML = NAV.map(([h, items]) => `<h3>${h}</h3>` + items.map(([p, i, l]) =>
   `<a href="#${p}" data-page="${p}" onclick="event.preventDefault(); ${p ? `go('${p}')` : 'home()'}"><span class="i">${i}</span>${l}</a>`).join('')).join('');
 
-function markNav(page) {
+// The sidebar entry of a page: structures.html is Roadway, SLI or Structures by its ?area=
+function markNav(full) {
+  let page = full.split('?')[0], q = new URLSearchParams(full.split('?')[1] || '');
   page = SAME_AS[page] || page;
+  if (page === 'structures.html') { const a = q.get('area'); page = a === 'sli' ? 'schedules.html' : a ? 'structures.html?area=' + a : 'quantities.html'; }
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.page === page));
 }
 function toast(msg) {
@@ -204,14 +220,18 @@ function toast(msg) {
 // ── Showing a tool in the frame. `then(win)` runs once `ready(win)` is true (the page has loaded its data). ──
 let pending = null;
 function go(page, then, ready) {
+  if (reading && /^planset\.html/.test(page)) { showReading(); return; }
+  parkReading();
   pending = then ? { then, ready: ready || (() => true), until: Date.now() + 10000 } : null;
   $('dash').classList.add('hidden');
   frame.classList.remove('hidden');
   frame.src = 'app/' + page;
-  markNav(page.split('?')[0]);
+  markNav(page);
   history.replaceState(null, '', '#' + page);
 }
-frame.addEventListener('load', () => {
+frame.addEventListener('load', frameLoaded);
+function frameLoaded(e) {
+  if (e.target !== frame) return;
   const job = pending; if (!job) return;
   pending = null;
   const w = frame.contentWindow;
@@ -220,14 +240,40 @@ frame.addEventListener('load', () => {
     if (ok) { try { job.then(w); } catch (e) { console.error(e); toast('Could not finish that step: ' + e.message); } }
     else if (Date.now() < job.until) setTimeout(tick, 120);
   })();
-});
+}
 const has = (w, expr) => { try { return !!w.eval(expr); } catch (e) { return false; } };
+
+// ── Plan Set Import keeps reading while other tools are open: its frame stays loaded behind them (visibility, not
+//    display:none, so the browser keeps drawing the PDF pages) and the sidebar shows how far it is. ──
+let reading = null, readTimer = 0;
+const isReading = () => !frame.classList.contains('hidden') && has(frame.contentWindow, "typeof bgState === 'function' && busy");
+function parkReading() {
+  if (reading || !isReading()) return;
+  reading = frame; reading.id = 'readFrame'; reading.classList.add('parked');
+  frame = document.createElement('iframe'); frame.id = 'frame'; frame.title = 'Field Tools'; frame.className = 'hidden';
+  frame.addEventListener('load', frameLoaded); reading.after(frame);
+  $('readBox').classList.remove('hidden'); readState(); readTimer = setInterval(readState, 700);
+}
+function readState() {
+  const w = reading.contentWindow, on = has(w, 'busy'), st = w.document.getElementById('scanStatus');
+  $('readBox').classList.toggle('done', !on);
+  $('readText').textContent = on ? (st && st.textContent) || 'Reading\u2026' : 'Finished. Go back to see what was found.';
+}
+function showReading() {
+  if (!reading) return;
+  clearInterval(readTimer); $('readBox').classList.add('hidden'); pending = null;
+  frame.remove(); frame = reading; reading = null; frame.id = 'frame'; frame.classList.remove('parked', 'hidden');
+  $('dash').classList.add('hidden');
+  const page = 'planset.html' + frame.contentWindow.location.search;
+  markNav(page); history.replaceState(null, '', '#' + page); document.title = 'Plan Set Import \u2014 Field Tools Office';
+}
 
 // Called by desktop_frame.js inside each page
 window.ftShell = {
   home() { home(); },
   framed(page, title) {
-    markNav(page.split('?')[0]);
+    if (reading && /^planset\.html/.test(page)) { setTimeout(showReading); return; }     // a link to Plan Set Import in another tool: the one that is reading
+    markNav(page);
     history.replaceState(null, '', '#' + page);
     document.title = (title ? title.replace(/\s*[—-]\s*Field Tools\s*$/, '') + ' — ' : '') + 'Field Tools Office';
   },
@@ -236,6 +282,7 @@ window.ftShell = {
 
 function home() {
   pending = null;
+  parkReading();
   frame.classList.add('hidden');
   frame.removeAttribute('src');
   $('dash').classList.remove('hidden');
@@ -253,7 +300,11 @@ function setTheme(hc, save = true) {
 }
 function toggleTheme() {
   setTheme(document.documentElement.getAttribute('data-theme') !== 'high-contrast');
-  if (!frame.classList.contains('hidden')) try { frame.contentWindow.location.reload(); } catch (e) {}
+  const th = document.documentElement.getAttribute('data-theme');
+  for (const f of [frame, reading]) if (f && !f.classList.contains('hidden')) try {
+    if (f === reading || isReading()) { const r = f.contentDocument.documentElement; if (th) r.setAttribute('data-theme', th); else r.removeAttribute('data-theme'); }     // a reload would stop the reading
+    else f.contentWindow.location.reload();
+  } catch (e) {}
 }
 setTheme(document.documentElement.getAttribute('data-theme') === 'high-contrast', false);
 

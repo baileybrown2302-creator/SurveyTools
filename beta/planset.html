@@ -316,6 +316,8 @@ async function keepAwake() {        // the screen stays on while reading: a lock
 }
 document.addEventListener('visibilitychange', keepAwake);
 function openBg() {
+  let shell = null; try { shell = window.parent !== window && window.parent.ftShell; } catch (e) {}
+  if (shell) { shell.home(); return; }     // Office version: its sidebar opens the other tools and keeps this page reading
   if (!$('bgView').querySelector('iframe')) {
     const fr = document.createElement('iframe'); fr.title = 'Field Tools'; fr.allow = 'geolocation; camera; accelerometer; gyroscope; magnetometer; fullscreen; clipboard-write; web-share'; fr.src = 'index.html';
     fr.onload = () => { try { if (/\/planset(\.html)?$/.test(fr.contentWindow.location.pathname)) closeBg(true); } catch (e) {} };     // Plan Set Import from the menu: that is this page

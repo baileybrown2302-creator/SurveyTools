@@ -20,22 +20,6 @@ BETA_DIFFERS = {'index.html', 'project_manager.html', 'sw.js', 'manifest.json', 
 # Beta-first work that is not in main yet. Remove a page from this set when it is promoted (copy beta over main).
 # One entry per line, so parallel branches don't conflict here.
 BETA_FIRST = set((
-    'breakouts.html',
-    'manuals.html',
-    'planset.html',
-    'project_manager.html',
-    'schedules.html',
-    'structures.html',
-    'lib/structlists.js',
-    'bidestimate.html',
-    'quantities.html',
-    'export.html',
-    'sli_export.html',
-    'lib/structexport.js',
-    'lib/aebread.js',
-    'lib/ocrsnip.js',
-    'lib/qtynav.js',
-    'stationing.html',
 ))
 BETA_DIFFERS = BETA_DIFFERS | BETA_FIRST
 BETA_ONLY = {'lib/betaseed.js', 'lib/sample_alignment.xml'}

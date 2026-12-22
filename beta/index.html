@@ -173,7 +173,7 @@
         <!-- Footer + changelog -->
         <div class="home-footer">
             <div>
-            <div class="footer-meta"><span>Last updated Dec 21, 2026</span></div>
+            <div class="footer-meta"><span>Last updated Dec 22, 2026</span></div>
             <div class="update-row">
                 <button class="update-btn" id="updBtn" onclick="checkForUpdates()">⟳ Check for updates</button>
                 <span class="update-ver" id="updVer"></span>
@@ -190,6 +190,22 @@
             <div class="changelog" id="changelog">
 
                 <div class="cl-entry">
+                    <div class="cl-date">Dec 22, 2026</div>
+                    <div class="cl-title">Quantities, AEB breakouts, NDOT Manuals</div>
+                    <ul class="cl-items">
+                        <li>The home screen is regrouped: <b>Project</b>, <b>Quantities</b>, <b>In the field</b>, <b>Testing &amp; calculators</b> and <b>Reference &amp; files</b>. The Office version&rsquo;s sidebar has the same groups.</li>
+                        <li>New <b>Quantities</b> area: Roadway (structure list, drainage, 3-Sheets), SLI (the schedules and their structure list), Structures, Bid Items and Export in one place, with a search across all of it. Schedules, Structure Lists and Bid Items are now in here.</li>
+                        <li><b>Breakouts</b> and <b>Check</b> are new tabs in Bid Items: every structure list note, 3-Sheet quantity and schedule item gets its AEB breakout, automatically or by hand, and the totals are compared with the AEB. If the AEB was imported before today, import it again and choose Update existing, so counties and full breakout descriptions are kept.</li>
+                        <li>One <b>Export</b> page for every Excel and CSV file: breakouts and SLI schedules for the quantity tracker, and single lists. It replaces the Office version&rsquo;s SLI Schedule Export page and works on phones too; the schedule items on the map are linked under <b>SLI schedule details</b>.</li>
+                        <li><b>Plan Set Import</b> takes several PDFs at once, the AEB included, and tells them apart. You can use the other tools while a PDF is being read. Keep the app on the screen: a phone stops reading when it is locked or in another app.</li>
+                        <li>Plan Set Import also reads the 3-Sheets (paving, earthwork and guide post summaries), bridge quantities, and the manual editions on the title sheet. Read a plan set again to add these to a project.</li>
+                        <li>New <b>NDOT Manuals</b> page: Standard Specifications, Standard Plans, design guides, and testing and construction manuals, with older editions. The editions a project&rsquo;s plans call for are shown there and in Project Manager.</li>
+                        <li>Schedules: delete items you don&rsquo;t need, one at a time or several with <b>Select</b>. Importing the plan set again brings them back.</li>
+                        <li>The How-To Manual has a new chapter 14 for all of this.</li>
+                    </ul>
+                </div>
+
+                <div class="cl-entry">
                     <div class="cl-date">Dec 21, 2026</div>
                     <div class="cl-title">Correct uncertain OCR reads from the sheet</div>
                     <ul class="cl-items">
@@ -202,8 +218,6 @@
                         <li>Schedules and Plan Set Import: on conduit schedules where the GROUND and POWER labels over the conductor columns aren&rsquo;t in the plan&rsquo;s text (two &ldquo;#8&rdquo; columns under POWER), the ground conductors are no longer lost: the first column is read as ground and the second as power, as on the standard schedule. Read the plan set again to pick them up.</li>
                         <li>SLI Schedule Export (Office): picking a bid item from the AEB no longer jumps the bid item list back to the top.</li>
                         <li>SLI Schedule Export (Office): RWIS lines also look for &ldquo;Road and Weather&rdquo; bid items, service pedestal removals for &ldquo;Remove Electrical&rdquo;, and DMS for &ldquo;Dynamic Message Sign&rdquo;. When runs are directionally drilled, it asks if drilling is its own bid item; answer No and it is left out of QUANTITIES.</li>
-                        <li>SLI Schedule Export (Office): make a project right on the page with <b>+ New project</b>, the first one or another one next to those already there.</li>
-                        <li>Schedules: delete items you don&rsquo;t need. Use <b>Delete this item</b> at the bottom of an item, or <b>Select</b> several and tap <b>Delete</b>. Their photos and notes go too, and a signal pole takes its heads with it. Importing the plan set again brings them back.</li>
                         <li>Plan Set Import: you can make the project from the plan set itself (<b>New project from this plan set</b>: contract number filled in from the title sheet, you check it and press Create). When the project has no grid factor yet, the one on the Location Control sheets is now ticked to be used. Opened from the SLI Schedule Export, it goes back to that page after saving (the map is in its Map tab). A station label that isn&rsquo;t on the Location Control sheets (like &ldquo;CA&rdquo;) is looked for on the roadway sheets and, when they tie it to a known alignment, built from it and marked <b>Built from the plans, not the Location Control sheets</b>.</li>
                         <li>The sheet picture in <b>Check them one by one</b> (and in the Bid Items correct-item window) can be zoomed: pinch or double-tap it on a phone, scroll or double-click it on a computer, or use the <b>&minus;</b> / <b>+</b> buttons above it. Drag to move around; <b>1&times;</b> goes back to normal size.</li>
                         <li>Plan Set Import on a computer: the Location Control, Schedules and Structure lists boxes now sit side by side in three even columns, and schedule pages with no type found say &ldquo;Schedule sheet&rdquo;.</li>

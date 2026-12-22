@@ -18,6 +18,7 @@
   <script src="lib/schedules.js"></script>
   <script src="lib/ocrsnip.js"></script>
   <script src="lib/xlsxwrite.js"></script>
+  <script src="lib/qtynav.js"></script>
   <title>Schedules — Field Tools</title>
   <style>
     :root {
@@ -143,8 +144,8 @@
 </head>
 <body>
 <div class="top-nav">
-  <a href="index.html" class="nav-back">‹ Menu</a>
-  <span class="nav-title">Schedules</span>
+  <a href="quantities.html" class="nav-back" id="navBack">‹ Quantities</a>
+  <span class="nav-title">SLI</span>
   <button class="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
 </div>
 
@@ -152,12 +153,14 @@
   <div class="proj-row">
     <select class="input" id="projSel" onchange="selectProject(this.value)"></select>
   </div>
+  <div id="areaTabs"></div>
   <div id="noProject" class="empty hidden">No projects yet. Make one in <a href="project_manager.html">Project Manager</a> first.</div>
 
   <div id="mainArea" class="hidden">
     <div class="toolbar">
       <button class="btn btn-primary btn-small" onclick="openImport()">⤴ Import plan PDF</button>
-      <button class="btn btn-secondary btn-small" onclick="openExport()" title="Export the items shown (current filters) to Excel or CSV">⤓ Export</button>
+      <button class="btn btn-secondary btn-small" id="bkBtn" onclick="location.href=FTQty.url('breakouts.html', projId, '&src=sched')" title="The AEB breakout each item is paid under">Breakouts</button>
+      <button class="btn btn-secondary btn-small" onclick="openExport()" title="Export the items shown (current filters) to Excel or CSV. The files for the quantity tracker are on the Export page.">⤓ Export items shown</button>
       <button class="btn btn-secondary btn-small" onclick="openAlignMap()">Alignments</button>
       <button class="btn btn-secondary btn-small" id="selectBtn" onclick="toggleSelect()">Select</button>
     </div>
@@ -282,16 +285,18 @@ async function init() {
   projects = (await ftGetAllProjects()).filter(p => !p.archived).sort((a, b) => ftProjectTitle(a).localeCompare(ftProjectTitle(b)));
   const set = (await ftGetSetting('ftSchedules', null)) || {};
   const qp = new URLSearchParams(location.search).get('project');
-  F = Object.assign(F, set.F || {}, { q: '', flagged: false });
+  F = Object.assign(F, set.F || {}, { q: new URLSearchParams(location.search).get('q') || '', flagged: false });
   const want = [qp, set.projId].find(id => id && projects.some(p => p.id === id)) || (projects[0] && projects[0].id);
   $('projSel').innerHTML = projects.map(p => `<option value="${escHtml(p.id)}">${escHtml(ftProjectTitle(p))}</option>`).join('');
   $('noProject').classList.toggle('hidden', !!projects.length);
   $('projSel').classList.toggle('hidden', !projects.length);
-  $('fExisting').checked = F.existing; $('fHeads').checked = F.heads; $('fFrom').value = F.from || ''; $('fTo').value = F.to || '';
+  $('fSearch').value = F.q; $('fExisting').checked = F.existing; $('fHeads').checked = F.heads; $('fFrom').value = F.from || ''; $('fTo').value = F.to || '';
   if (want) await selectProject(want);
 }
 async function selectProject(id) {
   projId = id; $('projSel').value = id;
+  FTQty.back($('navBack'), id);
+  FTQty.tabs($('areaTabs'), [{ k: 'sched', name: 'Schedules' }, { k: 'lighting', name: 'Structure list', href: FTQty.url('structures.html', id, '&area=sli&tab=lighting') }], 'sched');
   selected.clear();
   await reload();
   $('mainArea').classList.remove('hidden');

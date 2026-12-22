@@ -10,6 +10,13 @@
 // FTStruct.readPage(pdfjs, page, p)    one page → { page, sheet, title, kind, columns, rows, totals } or null
 // FTStruct.combine(pages)              pages → lists (one per kind/title), with totals checked
 // FTStruct.bidKey('623 1820')          '6231820' (to match AEB bid items)
+//
+// Bridge / structure plans have no structure list. Their sheets carry QUANTITIES tables instead (ITEM NO., ITEM
+// DESCRIPTION, UNIT, QUANTITY, or one quantity column per structure), and striping sheets have a "<structure>
+// SUMMARY TOTALS" table for each bridge. Both become the 'bridge' list: one row per structure.
+// FTStruct.isBridgeCandidate(words)    quick check: a bid item quantity table on the page?
+// FTStruct.readTitleBlock(pdfjs, page, p)  { page, sheet, no, title } of a structure plan sheet, or null
+// FTStruct.combine(pages, titles)      titles (from readTitleBlock) name the structures and list their sheets
 (function (root) {
   'use strict';
 
@@ -289,15 +296,215 @@
     return o;
   }
 
-  async function readPage(pdfjs, page, p) { return readItems(await pageItems(pdfjs, page), p); }
+  // ── bridge / structure plans: quantity tables ──
+  // Structure numbers: I-9002, H-9003, G-9001, G9001S, G-9001 N&S. Interstate routes look the same (I-80, I-580).
+  const STR_RX = /^([A-Z])-?(\d{2,4})([A-Z]{0,2})$/;
+  const ROUTE_RX = /^(I-?(11|15|80|215|515|580)|(US|SR|NV|FR)-?\d+)$/;
+  function structNo(s) {
+    const t = String(s || '').toUpperCase().replace(/[,;:.()]+$/, '').replace(/^\(/, '');
+    const m = ROUTE_RX.test(t) ? null : t.match(STR_RX);
+    return m ? `${m[1]}-${m[2]}${m[3]}` : '';
+  }
+  // The letter in front is the owner / system and sheets of one set can disagree (I-9002 / H-9002): match by number
+  const structKey = no => String(no).replace(/^[A-Z]+-/, '');
+  const structBase = no => (String(no).match(/\d+/) || [''])[0];
+  const ITEM_RX = /^\d{3}$/, ITEM7_RX = /^\d{7}$/;
+
+  function isBridgeCandidate(words) {
+    const t = words.map(w => w.str).join(' ').toUpperCase();
+    return /\b(ITEM NO\.?|BID ITEM)\b/.test(t) && /\bUNIT\b/.test(t) && /\b\d{3} ?\d{4}\b/.test(t) && /\b(QUANTITY|QUANTITIES|QTY|TOTAL)\b/.test(t);
+  }
+
+  // Does the page name a structure at all? (cheap: before reading its title block)
+  function isBridgeSheet(words) { return words.some(w => w.str.split(' ').some(s => structNo(s))) && words.some(w => /DEPARTMENT/i.test(w.str)); }
+
+  // Title block of a structure plan sheet (bottom right): the lines between DEPARTMENT OF TRANSPORTATION and the
+  // structure number → { sheet, no: 'G-9001', label: 'G-9001 N&S', title }. no is '' when the sheet names no structure.
+  function titleBlockOf(px) {
+    const { words, w: W, h: H } = px, sheet = sheetNo(words, W, H);
+    const dept = words.filter(w => /^DEPARTMENT$/i.test(w.s) && w.x0 > W * 0.7 && w.y > H * 0.7).sort((a, b) => b.y - a.y)[0];
+    if (!dept) return { sheet, no: '', label: '', title: '' };
+    const ls = lines(words.filter(w => w.x0 > dept.x0 - dept.h * 7 && w.y > dept.y + dept.h * 0.8));
+    let at = -1, no = '', label = '';
+    ls.forEach((l, i) => {
+      const j = l.ws.findIndex(w => structNo(w.s)); if (j < 0) return;
+      const rest = l.ws.slice(j).map(w => w.s);
+      // the number stands alone at the end of the block ("G-9001 N&S"), not inside a title line
+      if (j > 0 || rest.length > 2 || (rest[1] && !/^[NSEWLR](\s*&\s*[NSEWLR])?$/i.test(rest[1]))) return;
+      at = i; no = structNo(rest[0]); label = [no, ...rest.slice(1)].join(' ').toUpperCase();
+    });
+    const title = clean(ls.slice(0, at < 0 ? 4 : at).map(l => l.text).filter(t => /[A-Z0-9]/i.test(t)).join(' '));
+    return { sheet, no, label, title };
+  }
+  async function readTitleBlock(pdfjs, page, p) { const t = titleBlockOf(await pageItems(pdfjs, page)); return t.no ? { page: p, ...t } : null; }
+
+  // Every bid item quantity table on the page → [{ caption, cols: [{ no, total }], rows: [{ no, desc, unit, q: [] }] }]
+  function quantityTables(px) {
+    const ls = lines(px.words), out = [];
+    const heads = [];
+    for (const l of ls) for (const [i, u] of l.ws.entries()) {
+      if (!/^UNITS?$/i.test(u.s)) continue;
+      // back to the ITEM word that starts this table's header ("ITEM NO. ... ITEM DESCRIPTION", "BID ITEM DESCRIPTION")
+      let d = i - 1; while (d >= 0 && !/^DESCRIPTION$/i.test(l.ws[d].s)) d--;
+      if (d < 1 || i - d > 1) continue;
+      let k = d - 1; if (/^ITEM$/i.test(l.ws[k].s) && k > 0 && /^(NO\.?|NUMBER)$/i.test(l.ws[k - 1].s)) k--;
+      const dw = l.ws[k + 1];                                   // where the description column's header starts
+      if (/^(NO\.?|NUMBER)$/i.test(l.ws[k].s)) k--;
+      if (k < 0 || !/^ITEM$/i.test(l.ws[k].s)) continue;
+      if (k > 0 && /^BID$/i.test(l.ws[k - 1].s)) k--;
+      // quantity headers: the words to the right, up to the next table's header or a wide gap
+      const q = [];
+      for (let j = i + 1; j < l.ws.length; j++) {
+        const w = l.ws[j], S = w.s.toUpperCase();
+        if (/^(BID|ITEM|SHEET)$/.test(S)) break;
+        if (/^(QTY\.?|QUANTITY|QUANTITIES)$/.test(S) && q.length && q[q.length - 1].no && !q[q.length - 1].done) { q[q.length - 1].x1 = w.x1; q[q.length - 1].done = true; continue; }
+        if (/^TOTALS?$/.test(S)) q.push({ x0: w.x0, x1: w.x1, no: '', total: true });
+        else if (/^(QTY\.?|QUANTITY|QUANTITIES)$/.test(S)) q.push({ x0: w.x0, x1: w.x1, no: '', total: false });
+        else if (structNo(S)) q.push({ x0: w.x0, x1: w.x1, no: structNo(S), total: false });
+        else break;
+      }
+      if (q.length) heads.push({ y: l.y, h: l.h, x0: l.ws[k].x0, xd: dw.x0, u, q });
+    }
+    for (const hd of heads) {
+      const gap = hd.q.length > 1 ? (hd.q[hd.q.length - 1].x1 - hd.q[0].x1) / (hd.q.length - 1) : 0;
+      const right = hd.q[hd.q.length - 1].x1 + hd.h * 4, left = hd.x0 - hd.h * 4;
+      // the next table's header under this one ends it
+      const next = Math.min(Infinity, ...heads.filter(o => o !== hd && o.y > hd.y + hd.h && o.x0 < right && o.q[o.q.length - 1].x1 > left).map(o => o.y));
+      const body = lines(px.words.filter(w => w.y > hd.y + hd.h * 0.8 && w.y < next && w.x0 >= left && w.x1 <= right));
+      const rows = []; let last = hd.y, lost = 0;
+      for (const l of body) {
+        const pitch = rows.length > 1 ? rows[rows.length - 1].y - rows[rows.length - 2].y : l.h * 3;
+        if (l.y - last > Math.max(l.h * 6, pitch * 2.6)) break;
+        const ws = l.ws; let no = '', n = 0;
+        if (ITEM7_RX.test(ws[0].s)) { no = ws[0].s; n = 1; }
+        else if (ITEM_RX.test(ws[0].s) && ws[1] && /^\d{4}$/.test(ws[1].s)) { no = ws[0].s + ws[1].s; n = 2; }
+        if (!no || ws[0].x0 > hd.xd) {
+          // a second line of the description; anything else a couple of times over is the end of the table
+          if (rows.length && l.y - last < l.h * 2.2 && ws[0].x0 >= hd.xd - l.h && ws[ws.length - 1].x1 < hd.u.x0) { rows[rows.length - 1].desc += ' ' + l.text; last = l.y; continue; }
+          if (rows.length && ++lost > 1) break;
+          continue;
+        }
+        let e = ws.length; const q = hd.q.map(() => undefined);
+        while (e > n && (isQty(ws[e - 1].s.toUpperCase()) || /^[-\u2013\u2014]+$/.test(ws[e - 1].s)) && ws[e - 1].x1 > hd.u.x1) {
+          const w = ws[e - 1]; let c = 0, bd = Infinity;
+          hd.q.forEach((h, j) => { const dd = Math.min(Math.abs(h.x1 - w.x1), Math.abs((h.x0 + h.x1) / 2 - w.xc)); if (dd < bd) { bd = dd; c = j; } });
+          if (gap && bd > gap * 0.7) break;
+          q[c] = /\d|LS/i.test(w.s) ? (w.s.toUpperCase() === 'LS' ? 'LS' : qtyVal(w.s)) : '-';
+          e--;
+        }
+        const uw = ws[e - 1], unit = uw && uw.s.toUpperCase().replace(/[.,]/g, '');
+        if (e - 1 > n && (UNIT_RX.test(unit) || uw.x1 > hd.u.x0 - hd.h * 6)) e--;
+        rows.push({ no, desc: clean(ws.slice(n, e).map(w => w.s).join(' ')), unit: ws[e] === uw ? unit : '', q, y: l.y }); last = l.y;
+      }
+      if (!rows.length) continue;
+      // the caption: the nearest line above the header, over the table
+      const cap = ls.filter(l => l.y < hd.y - hd.h * 0.8 && l.y > hd.y - hd.h * 7).map(l => l.ws.filter(w => w.x1 > left && w.x0 < right)).filter(ws => ws.length && /QUANTIT|SUMMARY|TOTAL/i.test(ws.map(w => w.s).join(' '))).pop() || [];
+      out.push({ caption: clean(cap.map(w => w.s).join(' ')).toUpperCase(), capNo: cap.map(w => structNo(w.s)).find(Boolean) || '', cols: hd.q.map(({ no, total }) => ({ no, total })), rows });
+    }
+    return out;
+  }
+
+  // A sheet's quantity tables → a page of the 'bridge' list ({ structs: [{ no, items }] }) or null when no structure is named
+  function readBridge(px, p) {
+    const tables = quantityTables(px); if (!tables.length) return null;
+    const tb = titleBlockOf(px), structs = [], columns = new Map(), warnings = [], notes = []; let ok = 0;
+    const totals = [], tag = `page ${p}`;
+    const put = (no, name, r, v) => {
+      if (v === undefined) return;
+      if (v === '-') { notes.push(`${no} (${tag}): ${fmtItem(r.no)} ${r.desc} has no quantity on the sheet, saved as 0`); v = 0; }
+      else if (v === 0) return;                               // a 0 in one structure's column: not used there
+      let s = structs.find(x => x.no === no); if (!s) structs.push(s = { no, name, q: {} });
+      s.q[r.no] = s.q[r.no] === undefined ? v : v === 'LS' || s.q[r.no] === 'LS' ? 'LS' : +(s.q[r.no] + v).toFixed(4);
+      if (!columns.has(r.no)) columns.set(r.no, { key: r.no, no: fmtItem(r.no), desc: r.desc, unit: r.unit });
+    };
+    for (const t of tables) {
+      const per = t.cols.filter(c => c.no);
+      if (per.length) {
+        const ti = t.cols.findIndex(c => c.total);
+        for (const r of t.rows) {
+          let sum = 0;
+          t.cols.forEach((c, i) => { if (c.no) { put(c.no, '', r, r.q[i]); sum += r.q[i] === 'LS' ? 1 : +r.q[i] || 0; } });
+          if (ti < 0 || typeof r.q[ti] !== 'number') continue;
+          // each column is rounded by itself, so the total can be off by one unit in the last place
+          const dec = Math.max(...r.q.map(v => (String(v).split('.')[1] || '').length));
+          if (Math.abs(sum - r.q[ti]) <= 0.5 * (per.length + 1) * Math.pow(10, -dec) + 1e-9) ok++;
+          else warnings.push(`${tag}: ${fmtItem(r.no)} shows a total of ${r.q[ti]}, the structures read add up to ${+sum.toFixed(3)}`);
+        }
+        continue;
+      }
+      const last = t.cols.length - 1, no = t.capNo || (/BRIDGE TOTAL|GRAND|ALL STRUCTURES|TOTAL SUMMARY/.test(t.caption) ? '' : tb.no);
+      if (no) t.rows.forEach(r => put(no, '', r, r.q[last])); else totals.push(t);
+    }
+    if (!structs.length) return null;
+    // "VARIOUS BRIDGE TOTAL SUMMARY": all the structures of this sheet together
+    for (const t of totals) if (/SUMMARY|TOTAL/.test(t.caption)) for (const r of t.rows) {
+      const want = r.q[r.q.length - 1]; if (typeof want !== 'number') continue;
+      const sum = structs.reduce((s, x) => s + num(x.q[r.no]), 0);
+      if (Math.abs(sum - want) <= 0.011) ok++;
+      else warnings.push(`${t.caption} (${tag}): ${fmtItem(r.no)} shows ${want}, the structures read add up to ${+sum.toFixed(3)}`);
+    }
+    return { page: p, sheet: tb.sheet, title: 'BRIDGE STRUCTURES', kind: 'bridge', label: 'Bridge Structure List', columns: [...columns.values()],
+      structs, tb, ok, warnings, notes, rows: structs, totals: [] };
+  }
+
+  // ['B101', 'B102', 'B103', 'ST1'] → 'B101 to B103, ST1'
+  function sheetRanges(sheets) {
+    const out = [];
+    for (const s of new Set(sheets.filter(Boolean))) {
+      const pre = s.replace(/\d.*$/, ''), n = parseInt(s.slice(pre.length), 10), l = out[out.length - 1];
+      if (l && l.pre === pre && n === l.n + 1) { l.b = s; l.n = n; } else out.push({ pre, n, a: s, b: s });
+    }
+    return out.map(o => o.a === o.b ? o.a : `${o.a} to ${o.b}`).join(', ');
+  }
+
+  // Bridge pages → one row per structure in the 'bridge' list L, in plan order, with the bid items of every sheet
+  function addStructs(L, pages, titles) {
+    const by = new Map(), tbs = (titles || []).slice();
+    for (const pg of pages) if (pg.tb.no && !tbs.some(t => t.page === pg.page)) tbs.push({ page: pg.page, ...pg.tb });
+    tbs.sort((a, b) => a.page - b.page);
+    for (const pg of pages) {
+      L.ok0 = (L.ok0 || 0) + pg.ok; L.warnings.push(...pg.warnings); L.notes.push(...pg.notes);
+      for (const s of pg.structs) {
+        const k = structKey(s.no), own = !!pg.tb.no;           // own: the bridge's sheet, not a summary of several
+        if (!by.has(k)) by.set(k, { no: s.no, q: {}, src: {}, alt: new Set(), own });
+        const e = by.get(k);
+        if (s.no !== e.no) { e.alt.add(own && !e.own ? e.no : s.no); if (own && !e.own) e.no = s.no; }
+        if (own) e.own = true;
+        for (const i in s.q) {
+          const was = e.src[i];
+          // the same bridge sheet twice in the PDF (a revised sheet): the later one counts, not both
+          if (was && was.own && own) { if (e.q[i] !== s.q[i]) L.notes.push(`${e.no}: ${fmtItem(i)} is on pages ${was.page} (${e.q[i]}) and ${pg.page} (${s.q[i]}); page ${pg.page} is used`); e.q[i] = s.q[i]; }
+          else e.q[i] = e.q[i] === undefined ? s.q[i] : e.q[i] === 'LS' || s.q[i] === 'LS' ? 'LS' : +(e.q[i] + s.q[i]).toFixed(4);
+          e.src[i] = { page: pg.page, sheet: pg.sheet, own };
+        }
+      }
+    }
+    for (const e of by.values()) {
+      // its sheets: same number, and the same half when the bridge is a pair ("G-9001 N&S" sheets belong to both)
+      const base = structBase(e.no), half = t => t.label.replace(/^[A-Z]+-\d+/, '').replace(/[^A-Z]/g, ''), mySfx = structKey(e.no).replace(/\d/g, '');
+      const mine = tbs.filter(t => structBase(t.no) === base && (!half(t) || !mySfx || half(t).includes(mySfx)));
+      for (const t of mine) if (structKey(t.no) === structKey(e.no) && t.no !== e.no) e.alt.add(t.no);
+      // the bridge's name is on its first sheet ("US 50 - LY 12.34 SAMPLE CREEK BRIDGE")
+      const layouts = mine.filter(t => !/STRIPING|DETAILS?\b|SUMMARY/i.test(t.title)), RT = /^(IR?|US|SR|NV|FR)[- ]?\d+/i;
+      const named = layouts.find(t => RT.test(t.title)) || layouts[0] || mine[0];
+      const keys = Object.keys(e.q).sort(), sheets = [...new Set(keys.map(k => e.src[k].sheet).filter(Boolean))];
+      const first = sheets[0] || '', q = {}, src = {};
+      for (const k of keys) { q[k] = e.q[k]; if (e.src[k].sheet && e.src[k].sheet !== first) src[k] = e.src[k].sheet; }
+      if (e.alt.size) L.notes.push(`${e.no} is also written ${[...e.alt].join(', ')} in the plans; read as the same structure`);
+      L.rows.push({ id: '', struct: e.no, sheet: first, county: '', group: '', note: e.no, desc: named ? named.title : '', sta: '', q, src,
+        sheets: sheetRanges(mine.map(t => t.sheet)) || first, page: e.src[keys[0]].page, listSheet: first });
+    }
+  }
+
+  async function readPage(pdfjs, page, p) { const px = await pageItems(pdfjs, page); return readItems(px, p) || readBridge(px, p); }
 
   // ── pages → lists ──
-  function combine(pages) {
-    const by = new Map();
+  function combine(pages, titles) {
+    const by = new Map(), structPages = pages.filter(pg => pg && pg.structs);
     for (const pg of pages) {
       if (!pg) continue;
       const key = pg.kind === 'other' ? 'other:' + pg.title : pg.kind;
-      if (!by.has(key)) by.set(key, { kind: pg.kind, label: pg.label, title: pg.title, pages: [], items: [], rows: [], totals: [], warnings: [] });
+      if (!by.has(key)) by.set(key, { kind: pg.kind, label: pg.label, title: pg.title, pages: [], items: [], rows: [], totals: [], warnings: [], notes: [] });
       const L = by.get(key);
       L.pages.push({ page: pg.page, sheet: pg.sheet });
       for (const c of pg.columns) {
@@ -305,6 +512,7 @@
         if (!ex) L.items.push({ key: c.key, no: c.no, desc: c.desc, unit: c.unit });
         else { if (!ex.desc && c.desc) ex.desc = c.desc; if (!ex.unit && c.unit) ex.unit = c.unit; }
       }
+      if (pg.structs) continue;                               // bridge sheets: rows are made per structure below
       // a page that goes on from the one before ("SHEET 12" rows with no heading yet) keeps its sheet / county / group
       for (const r0 of pg.rows) {
         const { cont, ...r } = r0, cur = L.cur || {};
@@ -316,13 +524,27 @@
       pg.totals.forEach(t => L.totals.push({ ...t, page: pg.page }));
     }
     const lists = [...by.values()].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
+    if (structPages.length) addStructs(by.get('bridge'), structPages, titles);
     for (const L of lists) {
       delete L.cur;
+      if (structPages.length && L.kind === 'bridge') L.items.sort((a, b) => a.key.localeCompare(b.key));
+      if (!L.notes.length) delete L.notes;
       L.rows.forEach((r, i) => { r.id = L.kind + '_' + (i + 1); });
-      checkTotals(L);
+      checkTotals(L); L.ok += L.ok0 || 0; delete L.ok0;
       L.rows.forEach(r => { delete r.seq; }); L.totals.forEach(t => { delete t.seq; });
     }
     return lists;
+  }
+  // Bridge plans often come as one PDF per structure: the structures just read (L) replace the same ones in the saved
+  // bridge list (old), the project's other structures stay
+  function mergeBridge(old, L) {
+    if (!old || !old.rows || !L.rows.some(r => r.struct)) return L;
+    const keep = old.rows.filter(r => r.struct && !L.rows.some(x => x.struct && structKey(x.struct) === structKey(r.struct)));
+    if (!keep.length) return L;
+    const rows = [...keep, ...L.rows].map((r, i) => ({ ...r, id: 'bridge_' + (i + 1) }));
+    const items = [...L.items, ...old.items.filter(i => !L.items.some(x => x.key === i.key))].filter(i => rows.some(r => r.q[i.key] !== undefined));
+    items.sort((a, b) => a.key.localeCompare(b.key));
+    return { ...L, rows, items };
   }
   const num = v => v === 'LS' ? 1 : +v || 0;
   function sumRows(rows, key) { return rows.reduce((s, r) => s + (r.q[key] !== undefined ? num(r.q[key]) : 0), 0); }
@@ -522,6 +744,7 @@
   // Where a note is, from its station, its description and the note on the plan sheet (plan sheet first):
   // { label, pts: [{ sta, off, side, label }], range, wide, from: 'plan' | 'list' | '' } or null
   function locate(r) {
+    if (r.struct) return null;                                // a bridge row has no station
     const plan = r.plan || null;
     let ps = parseSta(r.sta), from = '';
     if (!ps && plan) { ps = parseSta(plan.sta); if (ps) from = 'plan'; }
@@ -586,6 +809,7 @@
     const words = s => new Set(QUOTES(s).split(/[^A-Z0-9]+/).filter(w => w.length > 2 && !/^\d+$/.test(w)));
     let rows = 0, found = 0, withOff = 0;
     for (const L of lists || []) for (const r of L.rows || []) {
+      if (r.struct) continue;                                 // a bridge, not a note
       rows++;
       delete r.plan;
       const cand = r.sheet ? bySheet.get(String(r.sheet).toUpperCase()) : null;
@@ -608,7 +832,7 @@
     return { rows, found, withOff };
   }
 
-  const api = { isCandidate, pageItems, lines, sheetNo, readItems, readPlanNotes, readPlanPage, linkPlanNotes, parseSta, offPairs, locate, offText, tag, WIDE_FT, readPage, combine, itemTotals, bidKey, fmtItem, kindOf, KINDS, ORDER };
+  const api = { isCandidate, isBridgeCandidate, isBridgeSheet, readTitleBlock, titleBlockOf, quantityTables, readBridge, structNo, pageItems, lines, sheetNo, readItems, readPlanNotes, readPlanPage, linkPlanNotes, parseSta, offPairs, locate, offText, tag, WIDE_FT, readPage, combine, mergeBridge, itemTotals, bidKey, fmtItem, kindOf, KINDS, ORDER };
   root.FTStruct = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

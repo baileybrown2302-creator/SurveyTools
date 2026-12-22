@@ -12,7 +12,7 @@ import os, re, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'demo', 'app')
-SKIP = {'sw.js', 'README.md', 'sli_export.html'}   # sli_export.html: Office version only
+SKIP = {'sw.js', 'README.md'}
 
 
 def edit(text, old, new, path, count=1):

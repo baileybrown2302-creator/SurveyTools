@@ -97,7 +97,7 @@ def test_tool_opens_in_shell(new_page, page):
     pg.wait_for_function(IN_SHELL)
     pg.wait_for_timeout(800)
     f = pg.frame_locator('#frame')
-    assert pg.evaluate("location.hash").startswith('#' + page)
+    assert pg.evaluate("location.hash").startswith('#' + ('export.html' if page == 'sli_export.html' else page))     # the old export page only redirects
     # the phone "Menu" link is hidden (the sidebar replaces it) and the desktop layout is on even though the frame is < 1280px
     assert f.locator('a[href="index.html"]:visible').count() == 0
     if pg.evaluate("!!document.getElementById('frame').contentDocument.querySelector('link[href$=\"lib/desktop.css\"]')"):
@@ -202,3 +202,38 @@ def test_level_loop_map_position_button(new_page, path, n):
     pg.evaluate("FTLevelMap.open({rows: []})")
     pg.wait_for_selector('a[title="Zoom to the loop"]')
     assert pg.locator('a[title="Show my position"]').count() == n
+
+
+def test_import_keeps_reading_behind_other_tools(new_page):
+    pg = new_page(1440); pg.goto(pg.base + 'project_manager.html'); pg.evaluate(SEED)
+    pg.goto(pg.base + 'desktop/index.html#planset.html?project=proj_t1')
+    f = pg.frame_locator('#frame'); f.locator('#pdfInput').wait_for(state='attached')
+    fr = next(x for x in pg.frames if 'app/planset.html' in x.url); fr.wait_for_function("document.getElementById('projSel') && document.getElementById('projSel').value === 'proj_t1'")
+    fr.evaluate("() => { setBusy(true); document.getElementById('scanStatus').textContent = 'Searching page 3 of 9'; document.getElementById('step2').classList.remove('hidden'); }")
+    pg.click('#nav a[data-page="controlpoints.html"]')
+    pg.wait_for_selector('#readBox:not(.hidden)'); assert '3 of 9' in pg.inner_text('#readText')
+    assert not fr.is_detached() and pg.locator('#readFrame').count() == 1
+    # hidden, but still drawing: PDF pages are drawn in animation frames
+    assert fr.evaluate("new Promise(r => { requestAnimationFrame(() => r(true)); setTimeout(() => r(false), 3000); })")
+    pg.click('#nav a[data-page=""]'); pg.wait_for_selector('#dash:not(.hidden)'); assert not fr.is_detached()
+    # the sidebar entry goes back to the import that is reading, not to a new one
+    pg.click('#nav a[data-page="planset.html"]')
+    assert pg.is_hidden('#readBox') and pg.locator('iframe').count() == 1 and pg.evaluate("document.getElementById('frame').contentWindow.eval('busy')")
+    f.locator('#bgBtn').click(); pg.wait_for_selector('#readBox:not(.hidden)'); assert pg.is_visible('#dash')
+    # a link in another tool goes back to it too
+    pg.click('#nav a[data-page="quantities.html"]'); pg.wait_for_function(IN_SHELL)
+    next(x for x in pg.frames if 'app/quantities.html' in x.url).evaluate("() => { setTimeout(() => { location.href = 'planset.html'; }); }")
+    pg.wait_for_function("document.getElementById('readBox').classList.contains('hidden')")
+    # finished while another tool was open
+    pg.click('#nav a[data-page="area.html"]'); fr.evaluate('setBusy(false)')
+    pg.wait_for_selector('#readBox.done'); assert 'Finished' in pg.inner_text('#readText')
+    pg.click('#readBox button'); assert pg.evaluate('location.hash').startswith('#planset.html')
+    pg.click('#nav a[data-page="area.html"]'); pg.wait_for_function(IN_SHELL); assert pg.is_hidden('#readBox') and pg.locator('iframe').count() == 1
+
+
+def test_sidebar_marks_the_quantities_areas(new_page):
+    pg = new_page(1440); pg.goto(pg.base + 'project_manager.html'); pg.evaluate(SEED)
+    pg.goto(pg.base + 'desktop/index.html'); wait_rows(pg, 1)
+    for page, on in (('structures.html?area=sli', 'schedules.html'), ('structures.html?area=structures', 'structures.html?area=structures'), ('breakouts.html', 'bidestimate.html'), ('manuals.html', 'manuals.html')):
+        pg.evaluate('p => go(p)', page); pg.wait_for_function(IN_SHELL)
+        assert pg.locator('#nav a.on').get_attribute('data-page') == on, page

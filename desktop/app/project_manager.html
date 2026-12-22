@@ -14,6 +14,7 @@
     <link rel="apple-touch-icon" href="./icon.png">
     <title>Project Manager — Field Tools</title>
     <script src="db.js"></script>
+    <script src="lib/manuals.js"></script>
     <script src="lib/alignments.js"></script>
     <style>
         :root{--bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;--text-primary:#111827;--text-secondary:#374151;--text-muted:#9ca3af;--border-primary:#e5e7eb;--border-secondary:#d1d5db;--accent-blue:#3b82f6;--accent-blue-hover:#2563eb;--accent-green:#22c55e;--accent-red:#ef4444;--accent-red-hover:#dc2626;--accent-orange:#f97316;--shadow:0 1px 3px rgba(0,0,0,0.1);--shadow-lg:0 10px 25px rgba(0,0,0,0.12);--input-bg:#ffffff;--input-border:#d1d5db;--modal-overlay:rgba(0,0,0,0.65);}
@@ -26,6 +27,7 @@
         .theme-btn{background:var(--bg-tertiary);border:1.5px solid var(--border-secondary);border-radius:8px;padding:5px 10px;font-size:0.75em;font-weight:700;color:var(--text-secondary);cursor:pointer;}
         .page{padding:14px 16px;}
         .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;border:none;border-radius:10px;font-size:0.88em;font-weight:700;cursor:pointer;transition:all 0.15s;-webkit-user-select:none;user-select:none;}
+        #detailManCard a.btn{text-decoration:none;}
         .btn:active{transform:scale(0.97);}
         .btn-primary{background:var(--accent-blue);color:#fff;}
         .btn-primary:hover{background:var(--accent-blue-hover);}
@@ -227,6 +229,14 @@
                 <div class="info-field-label">Description / Notes</div>
                 <div class="info-field-value" id="detailDescription">—</div>
             </div>
+        </div>
+
+        <div class="section-card" id="detailManCard">
+            <div class="section-card-title" style="display:flex;align-items:center;justify-content:space-between;">
+                <span>Manuals for this project</span>
+                <span style="display:flex;gap:6px;align-items:center;" id="detailManBtns"></span>
+            </div>
+            <div id="detailManuals"></div>
         </div>
 
         <div class="section-card">
@@ -581,6 +591,7 @@ async function openDetailView(projectId) {
     document.getElementById('detailArchiveBtn').onclick = () => archiveProject(projectId);
     document.getElementById('detailExportBtn').onclick = () => startExport(projectId);
     document.getElementById('detailDeleteBtn').onclick = () => confirmDelete(projectId);
+    renderDetailManuals(proj);
     renderDetailAlignments(projectId);
     document.getElementById('detailNewTestBtn').href = `thinlift.html?projectId=${encodeURIComponent(projectId)}`;
 
@@ -709,6 +720,29 @@ function closeDetailView() {
 }
 
 // ---- Archive ----
+// Manual editions this project uses (read from the title sheet by Plan Set Import, or typed in here)
+function renderDetailManuals(proj, edit) {
+    const m = proj.manuals, items = (m && m.items) || [], el = document.getElementById('detailManuals'), btns = document.getElementById('detailManBtns');
+    if (edit) {
+        btns.innerHTML = '';
+        el.innerHTML = FTManuals.editorHtml(items.length ? items : [{ year: '', title: '' }])
+            + '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:10px"><button class="btn btn-secondary btn-sm" id="manCancel">Cancel</button><button class="btn btn-primary btn-sm" id="manSave">Save</button></div>';
+        document.getElementById('manCancel').onclick = () => renderDetailManuals(proj);
+        document.getElementById('manSave').onclick = async () => {
+            const r = FTManuals.readEditor(el);
+            if (r.error) { showToast(r.error); return; }
+            const p = (await ftGetAllProjects()).find(p => p.id === proj.id);
+            p.manuals = { ...(p.manuals || {}), items: r.items };
+            await ftSaveProject(p); renderDetailManuals(p); showToast('Manuals saved.');
+        };
+        return;
+    }
+    btns.innerHTML = `<a class="btn btn-secondary btn-xs" href="manuals.html?project=${encodeURIComponent(proj.id)}">All manuals</a><button class="btn btn-secondary btn-xs" id="manEdit">${items.length ? 'Edit' : 'Add'}</button>`;
+    document.getElementById('manEdit').onclick = () => renderDetailManuals(proj, true);
+    el.innerHTML = items.length ? FTManuals.rowsHtml(items) + (m.file ? `<div class="data-item-meta" style="margin-top:8px">From the title sheet of ${escHtml(m.file)}</div>` : '')
+        : `<div class="data-empty">Not read yet. <a href="planset.html?project=${encodeURIComponent(proj.id)}">Plan Set Import</a> reads the editions from the title sheet.</div>`;
+}
+
 async function archiveProject(projectId) {
     const allProjects = await ftGetAllProjects();
     const p = allProjects.find(p => p.id === projectId);
@@ -777,7 +811,7 @@ async function saveProject() {
     if (editingProjectId) {
         const allProjects = await ftGetAllProjects();
         const existing = allProjects.find(p => p.id === editingProjectId);
-        if (existing) proj.archived = existing.archived;
+        if (existing) { proj.archived = existing.archived; if (existing.manuals) proj.manuals = existing.manuals; }
     }
     await ftSaveProject(proj);
     // Ensure a materials entry exists so this project appears in material-based apps (HMA, thinlift, etc.)
@@ -913,6 +947,7 @@ async function doImport() {
             contractor: data.project.contractor || '',
             route: data.project.route || '',
             description: data.project.description || '',
+            ...(data.project.manuals ? { manuals: data.project.manuals } : {}),
             archived: false,
             created: data.project.created || new Date().toISOString()
         };
