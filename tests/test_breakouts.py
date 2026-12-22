@@ -279,6 +279,53 @@ def test_export_with_counties_and_open_ranges(new_page):
     assert {r['Note']: r['County'] for r in rows(wb['STRUCTURE LISTS'])} == {'D1': 'LYON', 'D2': 'LYON', 'D3': 'MINERAL', 'L1': 'MINERAL', 'L2': '', 'L3': 'LYON', 'L4': ''}
 
 
+LUMP = """async P => {
+  const c = await ftGetBidContract('k1'), it = (no, bidItem, unitMeas, quantity) => c.breakouts.find(b => b.no === no).items.push({ id: 'x' + no + bidItem, bidItem, description: 'ITEM ' + bidItem, unitMeas, quantity });
+  c.breakouts.push({ ...c.breakouts[2], no: '07', county: 'Mineral County', items: [] });
+  for (const no of ['03', '04', '07']) it(no, '2010100', 'LS', 1);
+  it('07', '6231820', 'LINFT', 5); it('03', '6230226', 'EACH', 1); it('04', '6230226', 'EACH', 1); it('05', '6230226', 'EACH', 1);
+  await ftSaveBidContract(c);
+  const sl = await ftGetStructureLists(P), row = (n, note, sta, county) => ({ id: 'z' + n, sheet: '4', county, group: '', note, desc: '', sta, q: { '2010100': n === 3 ? 'LS' : 1 } });
+  sl.lists.push({ kind: 'roadway', label: 'Roadway Structure List', items: [{ key: '2010100', no: '201 0100', desc: 'CLEARING', unit: 'LS' }], rows: [row(1, '2', '"CA" 99+57.58 TO "X" 900+00', ''), row(2, '3', '"X" 100+00', 'LYON'), row(3, '4', '"X" 150+00', 'LYON'), row(4, '5', '"X" 190+00 TO "X" 410+00', '')] });
+  await ftSaveStructureLists(sl);
+  const s = (itemNo, align, sta) => ({ id: [P, 'ITS', 'pullbox', itemNo].join('|'), projectId: P, schedule: 'ITS', kind: 'pullbox', itemNo, align, sta, flags: [], fields: {}, sub: [], source: { sheet: 'ITS1' }, type: 'NO. 3 1/2' });
+  for (const i of [s('1a', 'X', 15000), s('1b', 'X', 45000), s('1c', 'CA', 9950)]) await ftSaveScheduleItem(i);
+  const conf = { maps: { [P]: { 'NO. 3 1/2 PULL BOX': '6230226' } } }; await ftSetSetting('ftSliExport', conf);
+}"""
+
+
+def test_lump_sum_is_one_in_every_breakout_and_schedules_go_to_sli(new_page):
+    pg = new_page(1280, downloads=True); open_beta_with_sample(pg); pg.evaluate(COUNTY, P); pg.evaluate(LUMP, P); open_page(pg)
+    n = lambda k: got(pg)[k]
+    # from one county to the other: 1 in each county's roadway breakout (04 is SLI). One end's county isn't known, so it asks for a look
+    assert n('Sheet 4 \u00b7 Note 2 / 2010100')[:2] == ['03+07', 'auto'] and 'every county' in n('Sheet 4 \u00b7 Note 2 / 2010100')[2]
+    assert n('Sheet 4 \u00b7 Note 3 / 2010100')[:3] == ['03', 'auto', '']
+    # several lump sum notes in one breakout are still 1
+    tot = lambda: pg.evaluate("FTBreak.totals(ctx).filter(t => t.key === '2010100').map(t => [t.b.no, t.aeb, t.struct])")
+    assert tot() == [['03', 1, 1], ['04', 1, None], ['07', 1, 1]]
+    # schedules: the SLI breakout of the county, although the roadway one has the item too; both SLI when the county isn't known
+    assert n('Pull box 1a / 6230226')[:3] == ['05', 'auto', ''] and n('Pull box 1b / 6230226')[0] == '04'
+    assert 'Fits 04 and 05' in n('Pull box 1c / 6230226')[3]
+    # with the county typed in there is nothing to check
+    pg.evaluate("async () => { ctx.rec.counties = { LYON: [{ a: 'X', f: 0, t: 30000 }, { a: 'CA', f: 0, t: FTBreak.FAR }], MINERAL: [{ a: 'X', f: 30000, t: FTBreak.FAR }] }; FTBreak.rebuild(ctx); render(); await save(); }")
+    assert n('Sheet 4 \u00b7 Note 2 / 2010100')[:3] == ['03+07', 'auto', ''] and n('Sheet 4 \u00b7 Note 5 / 2010100')[:3] == ['03+07', 'auto', '']
+    assert n('Pull box 1c / 6230226')[0] == '05'
+    # by hand: any number of breakouts, always 1
+    pg.click('[data-g="b:2010100"]'); ln = pg.locator('.ln', has_text='Note 3'); ln.locator('[data-pick]').select_option('!dosplit')
+    assert pg.input_value('#sps [data-q] >> nth=0') == '1' and pg.locator('#sps [data-q]').first.is_disabled()
+    pg.locator('#sps [data-b]').nth(0).select_option('k1|03'); pg.locator('#sps [data-b]').nth(1).select_option('k1|04'); pg.click('#spSave')
+    pg.wait_for_selector('#modal', state='hidden')
+    assert n('Sheet 4 \u00b7 Note 3 / 2010100')[:3] == ['03+04', 'hand', ''] and tot() == [['03', 1, 1], ['04', 1, 1], ['07', 1, 1]]
+    pg.on('dialog', lambda d: d.accept())
+    with pg.expect_download() as d:
+        pg.click('#expBtn')
+    r = [x for x in rows(openpyxl.load_workbook(open(d.value.path(), 'rb'))['STRUCTURE LISTS']) if x['Bid Item'] == 2010100 and x['Note'] == '2']
+    assert [(x['Breakout'], x['Quantity'], x['Unit'], x['Split']) for x in r] == [('03', 1, 'LS', '1 of 2'), ('07', 1, 'LS', '2 of 2')]
+    # Suggest mode offers both at once
+    pg.click('[data-m="suggest"]'); ln = pg.locator('.ln', has_text='Note 5'); ln.locator('[data-each]').click()
+    pg.wait_for_function("Object.values(ctx.rec.set).length === 2"); assert n('Sheet 4 \u00b7 Note 5 / 2010100')[:2] == ['03+07', 'hand']
+
+
 def test_aeb_import_reads_long_descriptions_and_county(new_page):
     """Descriptions of three lines sit above and below their label; the county is in the summary table (made-up AEB text)."""
     pg = new_page(); pg.goto(pg.base + 'bidestimate.html')

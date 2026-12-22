@@ -159,7 +159,7 @@ const fmtQ = v => v == null ? '?' : (Math.round(v * 1000) / 1000).toLocaleString
 const fmtBid = k => k.length === 7 ? k.slice(0, 3) + ' ' + k.slice(3) : k;
 let projects = [], projId = '', ctx = null, show = 'all', src = 'all', bkF = '', by = 'bid', open = new Set(), sel = new Set(), limit = new Map();
 const MODE_TXT = {
-  auto: 'Every line goes to the breakout that has its bid item and matches its county, station and type of work. You can change any of them, and your changes stay. Lines that fit more than one breakout are left for you to pick.',
+  auto: 'Every line goes to the breakout that has its bid item and matches its county, station and type of work. You can change any of them, and your changes stay. A lump sum counts as 1 in every breakout it reaches, and schedule items go to the SLI breakouts first. Lines that fit more than one breakout are left for you to pick.',
   suggest: 'Each line shows the breakouts that have its bid item, the best match first. Nothing is assigned until you tap one.',
   manual: 'Pick the breakout for each line yourself, from the full list.',
 };
@@ -243,7 +243,7 @@ function renderBreakouts() {
 // Every pay component read from the schedules and the bid item it is paid as (the same map as the Office SLI export)
 let biAll = false;
 function renderBids() {
-  const m = new Map(); for (const l of ctx.lines) if (l.src === 'sched') { const k = l.component + '|' + l.unit, c = m.get(k) || { component: l.component, unit: l.unit, n: 0, q: 0 }; c.n++; c.q += l.qty || 0; m.set(k, c); }
+  const m = new Map(); for (const l of ctx.lines) if (l.src === 'sched') { const k = l.component + '|' + l.unit, c = m.get(k) || { component: l.component, unit: l.unit, n: 0, q: 0 }; c.n++; c.q += (l.planQty ?? l.qty) || 0; m.set(k, c); }
   const list = [...m.values()].sort((a, b) => B.natCmp(a.component, b.component)).map(c => ({ ...c, b: X.bidFor(c.component, c.unit, ctx.bidItems, ctx.conf, projId) }));
   const nDd = ctx.items.filter(i => i.kind === 'conduit' && i.dirDrill && !i.existing && !i.remove).length, dd = (ctx.conf.dd || {})[projId];
   $('sliLink').href = 'sli_export.html?project=' + encodeURIComponent(projId);
@@ -321,16 +321,16 @@ function lineHtml(l) {
   const opt = b => `<option value="${esc(b.key)}"${b.key === val ? ' selected' : ''}>${esc(bkName(b))}</option>`;
   const cs = p.cands, rest = ctx.breakouts.filter(b => !cs.includes(b));
   const opts = mode === 'manual' || !cs.length ? ctx.breakouts.map(opt).join('') : `<optgroup label="Has this bid item">${cs.map(opt).join('')}</optgroup>` + (rest.length ? `<optgroup label="Other breakouts">${rest.map(opt).join('')}</optgroup>` : '');
-  const best = p.b && cs.find(b => b.key === p.b), sug = mode === 'suggest' && !r.how ? (best ? [best, ...cs.filter(b => b !== best)] : cs).slice(0, 4) : [];
-  const why = r.how ? r.check : mode === 'manual' ? '' : sug.length && best ? p.check : p.why;
+  const eachB = (p.each || []).map(k => ctx.breakouts.find(b => b.key === k)), best = p.b && cs.find(b => b.key === p.b), sug = mode === 'suggest' && !r.how ? (best ? [best, ...cs.filter(b => b !== best)] : cs).slice(0, 4) : [];
+  const why = r.how ? r.check : mode === 'manual' ? '' : (sug.length && best) || (p.each && mode === 'suggest') ? p.check : p.why;
   const name = by === 'item' ? (l.bid ? `${fmtBid(l.bid)} ${l.bidDesc}` : l.component) : `${l.name}${l.src === 'sched' ? ' \u00b7 ' + l.list : ''}`;
   const sub = by === 'item' ? (l.src === 'sched' && l.bid ? l.component : '') : [l.desc, l.sta && l.sta !== l.desc ? 'Sta. ' + l.sta : '', l.cty ? title(l.cty) : ''].filter(Boolean).join(' \u00b7 ');
   return `<div class="ln" data-id="${esc(l.id)}"><input type="checkbox" data-sel${sel.has(l.id) ? ' checked' : ''} aria-label="Select">
     <div><div class="t">${esc(name)}</div><div class="muted">${esc(sub)}</div></div>
     <div class="q">${l.ls ? 'LS' : fmtQ(l.qty) + ' ' + esc(l.unit)}</div>
-    <div class="pick">${sug.map((b, i) => `<button class="sugg" data-to="${esc(b.key)}"${i === 0 && best ? ' style="background:var(--accent-blue);color:#fff"' : ''}>${esc(b.no)} ${esc(b.desc)}</button>`).join('')}
-      <select class="input${r.how ? '' : ' none'}" data-pick aria-label="Breakout"><option value="">${r.how === 'hand' ? 'Undo my pick' : 'Pick a breakout'}</option>${split ? `<option value="!split" selected>Split: ${esc(r.parts.map(x => `${x.b.no} (${fmtQ(x.q)})`).join(', '))}</option>` : ''}${opts}
-        <option value="!dosplit">${split ? 'Change the split' : 'Split between breakouts'}\u2026</option><option value="!none"${r.notPaid ? ' selected' : ''}>Not paid / no breakout</option></select>
+    <div class="pick">${mode === 'suggest' && !r.how && eachB.length ? `<button class="sugg" data-each style="background:var(--accent-blue);color:#fff">${esc(eachB.map(b => b.no).join(' and '))}, 1 in each</button>` : ''}${sug.map((b, i) => `<button class="sugg" data-to="${esc(b.key)}"${i === 0 && best ? ' style="background:var(--accent-blue);color:#fff"' : ''}>${esc(b.no)} ${esc(b.desc)}</button>`).join('')}
+      <select class="input${r.how ? '' : ' none'}" data-pick aria-label="Breakout"><option value="">${r.how === 'hand' ? 'Undo my pick' : 'Pick a breakout'}</option>${split ? `<option value="!split" selected>${l.ls ? `Lump sum: 1 in each of ${esc(r.parts.map(x => x.b.no).join(', '))}` : `Split: ${esc(r.parts.map(x => `${x.b.no} (${fmtQ(x.q)})`).join(', '))}`}</option>` : ''}${opts}
+        <option value="!dosplit">${l.ls ? 'Put in more than one breakout' : split ? 'Change the split' : 'Split between breakouts'}\u2026</option><option value="!none"${r.notPaid ? ' selected' : ''}>Not paid / no breakout</option></select>
       ${r.how ? `<span class="tag">${r.how === 'auto' ? 'auto' : 'by hand'}</span>` : ''}</div>
     ${why ? `<div class="why warn">${esc(why)}</div>` : ''}</div>`;
 }
@@ -347,6 +347,7 @@ $('list').addEventListener('click', async e => {
   if (d.g) { open.has(d.g) ? open.delete(d.g) : open.add(d.g); renderList(); }
   else if (d.more) { limit.set(d.more, (limit.get(d.more) || STEP) + STEP); renderList(); }
   else if (d.all) { const ls = groups(filtered()).find(g => g.k === d.all).lines, on = !ls.every(l => sel.has(l.id)); ls.forEach(l => on ? sel.add(l.id) : sel.delete(l.id)); renderList(); renderBulk(); }
+  else if (d.each !== undefined) { const l = lineOf(t); B.assign(ctx, [l.id], ctx.res.get(l.id).p.each.map(b => ({ b, q: 1 }))); render(); await save(); }
   else if (d.to) await put([lineOf(t).id], d.to);
   else if (d.bidpick) await setBid(d.comp, d.bidpick);
 });
@@ -446,26 +447,26 @@ function openCounty(c) {
 // ── Split one line between breakouts ──
 function openSplit(l) {
   const r = ctx.res.get(l.id), q = l.qty || 0;
-  let rows = r.parts.length > 1 ? r.parts.map(p => ({ b: p.b.key, q: p.q })) : r.p.split ? r.p.split.map(s => ({ b: s.b, q: Math.round(q * s.share * 100) / 100 }))
-    : [...new Set([...(r.parts.map(p => p.b.key)), ...r.p.cands.map(b => b.key)])].slice(0, 2).map((b, i) => ({ b, q: i ? 0 : q }));
+  let rows = r.parts.length > 1 ? r.parts.map(p => ({ b: p.b.key, q: p.q })) : l.ls && r.p.each ? r.p.each.map(b => ({ b, q: 1 })) : r.p.split ? r.p.split.map(s => ({ b: s.b, q: Math.round(q * s.share * 100) / 100 }))
+    : [...new Set([...(r.parts.map(p => p.b.key)), ...r.p.cands.map(b => b.key)])].slice(0, 2).map((b, i) => ({ b, q: i && !l.ls ? 0 : q }));
   while (rows.length < 2) rows.push({ b: '', q: 0 });
-  if (r.parts.length < 2 && r.p.split) rows[rows.length - 1].q = Math.round((q - rows.slice(0, -1).reduce((s, x) => s + x.q, 0)) * 100) / 100;
-  const rowHtml = x => `<div class="sp"><select class="input" data-b aria-label="Breakout"><option value="">Pick a breakout</option>${ctx.breakouts.map(b => `<option value="${esc(b.key)}"${b.key === x.b ? ' selected' : ''}>${esc(bkName(b))}</option>`).join('')}</select><input class="input" data-q inputmode="decimal" value="${x.q || ''}" aria-label="Quantity"></div>`;
-  $('sheet').innerHTML = `<h3>Split ${esc(l.name)}</h3><p class="muted">${esc(l.bid ? fmtBid(l.bid) + ' ' + l.bidDesc : l.component)}: ${l.ls ? 'lump sum (1)' : fmtQ(l.qty) + ' ' + esc(l.unit)}${r.p.split ? '. Started from how much of it is inside each breakout\u2019s stations.' : ''}</p>
+  if (!l.ls && r.parts.length < 2 && r.p.split) rows[rows.length - 1].q = Math.round((q - rows.slice(0, -1).reduce((s, x) => s + x.q, 0)) * 100) / 100;
+  const rowHtml = x => `<div class="sp"><select class="input" data-b aria-label="Breakout"><option value="">Pick a breakout</option>${ctx.breakouts.map(b => `<option value="${esc(b.key)}"${b.key === x.b ? ' selected' : ''}>${esc(bkName(b))}</option>`).join('')}</select><input class="input" data-q inputmode="decimal" value="${l.ls ? 1 : x.q || ''}"${l.ls ? ' disabled' : ''} aria-label="Quantity"></div>`;
+  $('sheet').innerHTML = `<h3>${l.ls ? 'Breakouts for' : 'Split'} ${esc(l.name)}</h3><p class="muted">${esc(l.bid ? fmtBid(l.bid) + ' ' + l.bidDesc : l.component)}: ${l.ls ? 'lump sum, so 1 in every breakout you pick' : fmtQ(l.qty) + ' ' + esc(l.unit)}${r.p.split ? '. Started from how much of it is inside each breakout\u2019s stations.' : ''}</p>
     <div id="sps" style="margin-top:10px">${rows.map(rowHtml).join('')}</div><button class="btn btn-secondary" id="spAdd">+ Another breakout</button>
     <p id="spSum" class="muted" style="margin-top:8px"></p><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-secondary" id="spCancel">Cancel</button><button class="btn btn-primary" id="spSave">Save</button></div>`;
   $('modal').classList.remove('hidden');
   const read = () => [...$('sps').children].map(d => ({ b: d.querySelector('[data-b]').value, q: parseFloat(d.querySelector('[data-q]').value.replace(/,/g, '')) || 0 })).filter(x => x.b && x.q);
   const left = () => Math.round((q - read().reduce((s, x) => s + x.q, 0)) * 1e4) / 1e4;
-  const sum = () => { const d = left(); $('spSum').textContent = l.qty == null ? '' : Math.abs(d) < 0.005 ? 'Adds up to the plan quantity' : d > 0 ? `${fmtQ(d)} left to give out` : `${fmtQ(-d)} more than the plan quantity`; $('spSum').className = 'muted ' + (Math.abs(d) < 0.005 ? 'ok' : 'warn'); };
+  const sum = () => { if (l.ls) return; const d = left(); $('spSum').textContent = l.qty == null ? '' : Math.abs(d) < 0.005 ? 'Adds up to the plan quantity' : d > 0 ? `${fmtQ(d)} left to give out` : `${fmtQ(-d)} more than the plan quantity`; $('spSum').className = 'muted ' + (Math.abs(d) < 0.005 ? 'ok' : 'warn'); };
   $('sps').oninput = sum; sum();
   $('spAdd').onclick = () => { $('sps').insertAdjacentHTML('beforeend', rowHtml({ b: '', q: Math.max(0, left()) })); sum(); };
   $('spCancel').onclick = closeModal;
   $('spSave').onclick = async () => {
-    const m = new Map(); for (const x of read()) m.set(x.b, Math.round(((m.get(x.b) || 0) + x.q) * 1e4) / 1e4);
+    const m = new Map(); for (const x of read()) m.set(x.b, l.ls ? 1 : Math.round(((m.get(x.b) || 0) + x.q) * 1e4) / 1e4);
     const parts = [...m].map(([b, v]) => ({ b, q: v }));
     if (!parts.length) { toast('Pick a breakout and type its quantity'); return; }
-    if (l.qty != null && Math.abs(left()) >= 0.005) { toast('The quantities must add up to the plan quantity'); return; }
+    if (!l.ls && l.qty != null && Math.abs(left()) >= 0.005) { toast('The quantities must add up to the plan quantity'); return; }
     B.assign(ctx, [l.id], parts.length === 1 ? [{ b: parts[0].b }] : parts); closeModal(); render(); await save();
   };
 }

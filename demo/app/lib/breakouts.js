@@ -205,12 +205,16 @@
     const w = lineWork(line), same = w ? set.filter(b => workOf(b.desc + ' ' + b.type) === w) : [];
     return same.length === 1 ? same[0] : null;
   }
+  // Schedule and lighting / ITS lines go to the SLI breakouts when any of these is one
+  function preferSli(line, set) { const s = lineWork(line) === 'sli' ? set.filter(b => workOf(b.desc + ' ' + b.type) === 'sli') : []; return s.length ? s : set; }
   // The breakout for a line, from its bid item, county, stations and type of work, in that order:
-  //   { b: key or null, check: '' or what to look at, note: how it was told apart, why: why none was picked, cands: [breakout], split: [{ b, share }] or null }
+  //   { b: key or null, check: '' or what to look at, note: how it was told apart, why: why none was picked, cands: [breakout], split: [{ b, share }] or null,
+  //     each: keys of the breakouts a lump sum goes to, 1 in each, or null }
   function propose(line, all, counties) {
     const cands = line.bid ? all.filter(b => b.items.has(line.bid)) : [];
-    const none = (why, split) => ({ b: null, check: '', note: '', why, cands, split: split || null });
-    const pick = (b, check, note) => ({ b: b.key, check: check || '', note: note || '', why: '', cands, split: null });
+    const none = (why, split) => ({ b: null, check: '', note: '', why, cands, split: split || null, each: null });
+    const each = (bs, check) => ({ b: null, check: check || '', note: 'lump sum', why: `Lump sum in ${names(bs)}: 1 in each`, cands, split: null, each: bs.map(b => b.key) });
+    const pick = (b, check, note) => ({ b: b.key, check: check || '', note: note || '', why: '', cands, split: null, each: null });
     if (!line.bid) return none('No bid item number yet');
     if (!cands.length) return none('Bid item is not in the AEB');
     const cty = countyOf(line, counties), sta = b => b.wide ? [] : b.ranges, inCounty = (b, c) => !b.counties.length || b.counties.includes(c);
@@ -223,14 +227,27 @@
       const n = (line.struct.match(/\d{2,}[A-Z]*/) || [''])[0], hit = n ? cands.filter(b => new RegExp('(^|[^0-9])' + n + '(?![0-9])', 'i').test(b.desc + ' ' + b.type)) : [];
       if (hit.length === 1) return pick(hit[0]);
     }
+    const perCounty = xs => xs.map(x => { const s = preferSli(line, cands.filter(b => inCounty(b, x.c))); return { b: s.length === 1 ? s[0] : byWork(line, s), f: x.f }; });
+    const uniq = per => [...new Set(per.map(x => x.b))];
     if (cty.cross) {
-      const per = cty.cross.map(x => { const s = cands.filter(b => inCounty(b, x.c)); return { b: s.length === 1 ? s[0] : byWork(line, s), f: x.f }; });
+      const per = perCounty(cty.cross);
       if (per.every(x => x.b && x.b === per[0].b)) return pick(per[0].b);
+      if (line.ls && per.every(x => x.b)) return each(uniq(per));
       const sum = per.reduce((s, x) => s + x.f, 0);
       return none(`Crosses from ${cty.cross.map(x => x.c).join(' to ')}: pick one${line.at.range ? ' or split it' : ''}`, line.at.range && per.every(x => x.b) ? per.map(x => ({ b: x.b.key, share: x.f / sum })) : null);
     }
-    const set = cty.c ? cands.filter(b => inCounty(b, cty.c)) : cands;
+    // a lump sum from one alignment to another, when the county of one of them isn't known
+    if (line.ls && !cty.c && line.at && Object.keys(counties || {}).length > 1 && new Set(line.at.pts.map(p => p.a)).size > 1) {
+      const per = perCounty(Object.keys(counties).map(c => ({ c, f: 0 })));
+      if (per.every(x => x.b) && uniq(per).length > 1) return each(uniq(per), 'Lump sum given to every county: the county of one end isn\u2019t known');
+    }
+    const place = cty.c ? cands.filter(b => inCounty(b, cty.c)) : cands, set = preferSli(line, place);
     if (!set.length) return none(`This is in ${cty.c}, but ${names(cands)} are not`);
+    if (set.length === 1 && set.length < place.length) {         // the one SLI breakout, whatever the stations of the others are
+      const b = set[0], f = line.at && sta(b).length ? inside(line.at, sta(b)) : 1;
+      return pick(b, f < 0.98 ? `${b.no} is the SLI breakout with this bid item, but ${f > 0.02 ? 'part of this is' : 'this is'} outside its stations`
+        : !cty.c && b.counties.length && place.some(o => !o.counties.some(c => b.counties.includes(c))) ? `${b.no} is the only SLI breakout with this bid item, but the county of this isn\u2019t known` : '', 'SLI breakout');
+    }
     if (set.length === 1) return pick(set[0], '', cty.c);
     // stations, when they say something
     let left = set;
@@ -240,6 +257,7 @@
       if (full.length === 1) return pick(full[0].b, open.length ? `${names(open)} also ha${open.length > 1 ? 've' : 's'} this bid item and ${open.length > 1 ? 'have' : 'has'} no stations` : '');
       if (full.length) left = full.map(x => x.b);
       else if (part.length > 1 && part.reduce((s, x) => s + x.f, 0) < 1.05) {
+        if (line.ls) return each(part.map(x => x.b));
         part.forEach(x => { x.f = inside(line.at, x.b.ranges, 0); });
         const sum = part.reduce((s, x) => s + x.f, 0) || 1;
         return none(`Crosses ${names(part.map(x => x.b))}: pick one${line.at.range ? ' or split it' : ''}`, line.at.range ? part.map(x => ({ b: x.b.key, share: x.f / sum })) : null);
@@ -264,13 +282,15 @@
       const parts = saved.map(s => ({ b: byKey(ctx.breakouts, s.b), q: s.q }));
       if (parts.every(x => x.b)) {
         let check = '';
-        if (parts.length > 1) { const sum = round(parts.reduce((s, x) => s + (+x.q || 0), 0)); if (line.qty != null && Math.abs(sum - line.qty) > 0.005) check = `The split adds up to ${sum}, the plans say ${line.qty}`; }
+        if (line.ls) parts.forEach(x => { x.q = 1; });      // a lump sum is 1 in every breakout, never shared out
+        else if (parts.length > 1) { const sum = round(parts.reduce((s, x) => s + (+x.q || 0), 0)); if (line.qty != null && Math.abs(sum - line.qty) > 0.005) check = `The split adds up to ${sum}, the plans say ${line.qty}`; }
         else if (parts.length) parts[0].q = line.qty;
         if (!check && line.bid) { const no = parts.filter(x => !x.b.items.has(line.bid)); if (no.length) check = `This bid item is not in ${names(no.map(x => x.b))} of the AEB`; }
         return { parts, how: 'hand', notPaid: !saved.length, check, p };
       }
       return { parts: [], how: '', notPaid: false, check: '', p: { ...p, why: 'Its breakout is no longer in the AEB' } };
     }
+    if (ctx.rec.mode === 'auto' && p.each) return { parts: p.each.map(k => ({ b: byKey(ctx.breakouts, k), q: 1 })), how: 'auto', notPaid: false, check: p.check, p };
     if (ctx.rec.mode === 'auto' && p.b) return { parts: [{ b: byKey(ctx.breakouts, p.b), q: line.qty }], how: 'auto', notPaid: false, check: p.check, p };
     return { parts: [], how: '', notPaid: false, check: '', p };
   }
@@ -285,17 +305,20 @@
     const ctx = { projectId, rec, contracts, items, conf: conf || {}, lists: (sl && sl.lists) || [], bidItems: X().bidItemsOf(contracts) };
     return rebuild(ctx);
   }
+  const isLS = u => /^(LS|L\.S\.|LUMP( SUM)?|LSUM)$/i.test(clean(u));
   function rebuild(ctx) {
     ctx.breakouts = breakouts(ctx.contracts, ctx.rec);
     const skip = (ctx.conf.dd || {})[ctx.projectId] === false ? ['DIRECTIONAL DRILL'] : [];
     ctx.lines = structLines(ctx.lists).concat(schedLines(ctx.items, (c, u) => X().bidFor(c, u, ctx.bidItems, ctx.conf, ctx.projectId), skip));
+    const lump = new Set(ctx.breakouts.flatMap(b => [...b.items.values()].filter(i => isLS(i.unit)).map(i => i.key)));
+    for (const l of ctx.lines) if (l.ls || isLS(l.unit) || lump.has(l.bid)) { l.ls = true; l.planQty = l.qty; l.qty = 1; }
     ctx.counties = countyRanges(ctx.breakouts, ctx.lines, ctx.rec);
     for (const l of ctx.lines) l.cty = countiesIn(l.county)[0] || countyOf(l, ctx.counties).c;
     resolveAll(ctx); return ctx;
   }
   const assign = (ctx, ids, parts) => { for (const id of ids) { if (parts) ctx.rec.set[id] = parts; else delete ctx.rec.set[id]; } resolveAll(ctx); };
   // Keep the automatic picks as they are now, so later range changes don't move them
-  function lock(ctx, ids) { for (const l of ctx.lines) { const r = ctx.res.get(l.id); if ((!ids || ids.includes(l.id)) && r.how === 'auto') ctx.rec.set[l.id] = [{ b: r.parts[0].b.key }]; } resolveAll(ctx); }
+  function lock(ctx, ids) { for (const l of ctx.lines) { const r = ctx.res.get(l.id); if ((!ids || ids.includes(l.id)) && r.how === 'auto') ctx.rec.set[l.id] = r.parts.map(p => r.parts.length > 1 ? { b: p.b.key, q: p.q } : { b: p.b.key }); } resolveAll(ctx); }
   // Stations covered by the lines now in a breakout, one range per alignment (to correct the AEB's stations from the plans)
   function rangeFromLines(ctx, key) {
     const by = new Map();
@@ -326,7 +349,7 @@
           const it = aebItem(p.b, l.bid) || any.get(l.bid) || {};
           const how = r.notPaid ? 'Not paid' : r.how === 'hand' ? 'Hand' : r.how === 'auto' ? 'Auto' : '';
           const check = r.how ? r.check : r.p.why;
-          const lead = [p.b ? p.b.contract : '', p.b ? { v: p.b.no, bold: true } : r.notPaid ? '' : { v: '', fill: NO_BREAKOUT }, p.b ? p.b.desc : '', num(l.bid), it.desc || l.bidDesc, l.unit || it.unit || '', p.q ?? '', how,
+          const lead = [p.b ? p.b.contract : '', p.b ? { v: p.b.no, bold: true } : r.notPaid ? '' : { v: '', fill: NO_BREAKOUT }, p.b ? p.b.desc : '', num(l.bid), it.desc || l.bidDesc, l.ls ? 'LS' : l.unit || it.unit || '', p.q ?? '', how,
             check ? { v: check, fill: NO_BREAKOUT } : '', parts.length > 1 ? `${i + 1} of ${parts.length}` : ''];
           out.push(lead.concat(tail(l), [as, st.length ? Math.min(...st) : '', st.length ? Math.max(...st) : ''], src === 'sched' ? [l.cty] : [], [l.id]));
         });
@@ -356,7 +379,7 @@
   function totals(ctx) {
     const m = new Map(), get = (b, k, l) => { const id = b.key + '||' + k; if (!m.has(id)) { const i = b.items.get(k); m.set(id, { b, key: k, desc: i ? i.desc : l ? l.bidDesc : '', unit: i ? i.unit : l ? l.unit : '', aeb: i ? i.qty : null, struct: null, sched: null }); } return m.get(id); };
     for (const b of ctx.breakouts) for (const k of b.items.keys()) get(b, k);
-    for (const l of ctx.lines) for (const p of ctx.res.get(l.id).parts) { if (!l.bid) continue; const t = get(p.b, l.bid, l); t[l.src] = round((t[l.src] || 0) + (+p.q || 0)); }
+    for (const l of ctx.lines) for (const p of ctx.res.get(l.id).parts) { if (!l.bid) continue; const t = get(p.b, l.bid, l); t[l.src] = l.ls ? 1 : round((t[l.src] || 0) + (+p.q || 0)); }
     const ix = new Map(ctx.breakouts.map((b, i) => [b.key, i]));
     return [...m.values()].sort((a, b) => ix.get(a.b.key) - ix.get(b.b.key) || natCmp(a.key, b.key));
   }
