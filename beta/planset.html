@@ -18,6 +18,7 @@
   <script src="lib/schedules.js"></script>
   <script src="lib/structlists.js"></script>
   <script src="lib/sumsheets.js"></script>
+  <script src="lib/manuals.js"></script>
   <script src="lib/ocrsnip.js"></script>
   <title>Plan Set Import — Field Tools</title>
   <style>
@@ -119,6 +120,7 @@
         <li><b>Lighting, signal and ITS schedule</b> sheets: the Schedules checklist</li>
         <li><b>Structure lists</b> (roadway, drainage, lighting &amp; ITS): each note with its sheet, description, stations and bid items</li>
         <li><b>Paving and earthwork summaries</b> (the 3-sheets): base, plantmix, cold milling, excavation and guide posts, for the AEB breakouts</li>
+        <li><b>Manual editions</b> listed on the title sheet (Standard Plans, Standard Specifications and so on), for the project information</li>
       </ul>
     </div>
     <label class="label" for="projSel">Project</label>
@@ -205,7 +207,8 @@ const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
 function show(step) { ['step1', 'step2', 'step3', 'step4'].forEach(s => $(s).classList.toggle('hidden', s !== step)); window.scrollTo(0, 0); }
 
 let projects = [], projId = '', pdfDoc = null, pdfName = '', pdfKey = '', cancelled = false, busy = false;
-let lcFound = [], schFound = [], slFound = [], slCache = {}, planNotes = [], res = null;   // res: what was read, see readAll()
+let lcFound = [], schFound = [], slFound = [], slCache = {}, planNotes = [], cover = null, res = null;   // res: what was read, see readAll()
+// cover: the manual editions listed on the title sheet (FTManuals.readCover)
 // planNotes: the note legend of each plan sheet [{ page, sheet, notes }], for the structure lists' offsets
 
 // \u2500\u2500 Project \u2500\u2500
@@ -292,12 +295,13 @@ async function pdfPicked(inp) {
   } catch (e) { showToast('Could not open the PDF: ' + e.message); return; }
   show('step2'); showLastStop();
   $('fileLine').textContent = `${projTitle()} \u00b7 ${pdfName} \u00b7 ${plural(pdfDoc.numPages, 'page')}`;
-  lcFound = []; schFound = []; slFound = []; slCache = {}; planNotes = []; showFound();
+  lcFound = []; schFound = []; slFound = []; slCache = {}; planNotes = []; cover = null; showFound();
   $('ocrSearchBtn').classList.add('hidden'); $('ocrSearchBtn').textContent = 'Search all pages with OCR (slow)';
   cancelled = false; setBusy(true);
   try {
     const r = await scanText(pdfDoc);
     lcFound = r.lc; schFound = r.sch; slFound = r.sl; showFound();
+    await findCover();
     if (r.scanned) {
       $('scanStatus').textContent = 'This plan set is scanned (no text to search). Type the Location Control and schedule sheet pages (the index on the title sheet lists them), or search every page with OCR (slow: a few seconds a page). Structure lists can only be read from plan sets with a text layer.';
       $('ocrSearchBtn').classList.remove('hidden');
@@ -308,6 +312,10 @@ async function pdfPicked(inp) {
       : 'No Location Control, schedule or structure list sheets found. Type the pages to read.';
   } catch (e) { $('scanStatus').textContent = 'Search failed: ' + e.message; console.error(e); }
   setBusy(false);
+}
+// Manual editions on the title sheet (its DESIGN CRITERIA list). A title sheet that is only a picture is read later, in readAll
+async function findCover(opts) {
+  try { cover = await FTManuals.readCover(pdfDoc, opts); } catch (e) { cover = cover || { items: [], page: 0, scanned: true }; console.warn('title sheet', e); if (opts) throw e; }
 }
 // One pass over the text of every page: Location Control sheets (FTPlans), schedule sheets (FTSched)
 // and structure lists (FTStruct; read here already, the result is kept for Read all)
@@ -421,7 +429,7 @@ function backToPages() { show('step2'); }
 async function readAll() {
   const lcPages = parsePageRanges($('lcPages').value, pdfDoc.numPages), schPages = parsePageRanges($('schPages').value, pdfDoc.numPages);
   const slPages = parsePageRanges($('slPages').value, pdfDoc.numPages);
-  if (!lcPages.length && !schPages.length && !slPages.length) { showToast('Type the pages to read'); return; }
+  if (!lcPages.length && !schPages.length && !slPages.length && !(cover && cover.items.length)) { showToast('Type the pages to read'); return; }
   cancelled = false; setBusy(true);
   // remember the pages to read (scanned sets only), in case the phone runs out of memory and reloads the page
   if ([...lcPages, ...schPages].length) {
@@ -456,6 +464,10 @@ async function readAll() {
         r.slPlan = FTStruct.linkPlanNotes(r.sl, planNotes);
       } catch (e) { r.errors.push('Structure lists: ' + e.message); console.error(e); }
     }
+    // a title sheet that is only a picture: read it now if the OCR engine is on this device (otherwise there is a button for it)
+    if (!cancelled && !(cover && (cover.items.length || cover.ocr)) && await FTPlans.ocrCached()) {
+      try { await findCover({ ocr: true, onStatus: st, cancel: () => cancelled }); } catch (e) { /* the button stays */ }
+    }
     if (cancelled) { st('Stopped.'); setBusy(false); return; }
     r.secs = Math.round((Date.now() - t0) / 1000);
     await loadProjectData(r);
@@ -469,11 +481,12 @@ async function readAll() {
 }
 // What the project already has, so the preview can say what is new
 async function loadProjectData(r) {
+  const proj = (await ftGetAllProjects()).find(p => p.id === projId);
   const [points, aligns, schItems, schProj, sta, slRec, bids] = await Promise.all([
     ftGetControlPointsByProject(projId), FTAlign.getForProject(projId).catch(() => []), ftGetScheduleItems(projId), ftGetScheduleProject(projId), ftGetSetting('ftStationing', null),
     ftGetStructureLists(projId), ftGetBidContractsForProject(projId).catch(() => [])]);
   const ps = sta && sta.p && sta.p[projId];
-  r.have = { slRec, bidKeys: new Set(bids.flatMap(c => (c.breakouts || []).flatMap(b => (b.items || []).map(i => FTStruct.bidKey(i.bidItem))))), pointNames: new Set(points.map(p => String(p.name).toLowerCase())), aligns, schItems, schProj: schProj || { projectId: projId, alignMap: {}, imports: [] }, cf: ps && +ps.cf, units: (ps && ps.units) || 'usft' };
+  r.have = { manuals: proj && proj.manuals, slRec, bidKeys: new Set(bids.flatMap(c => (c.breakouts || []).flatMap(b => (b.items || []).map(i => FTStruct.bidKey(i.bidItem))))), pointNames: new Set(points.map(p => String(p.name).toLowerCase())), aligns, schItems, schProj: schProj || { projectId: projId, alignMap: {}, imports: [] }, cf: ps && +ps.cf, units: (ps && ps.units) || 'usft' };
   // control points in the app's record format (same as the Control Points plan-sheet import)
   r.points = r.lc ? r.lc.points.map(planPointToRecord) : [];
   r.points.forEach(p => { p._exists = r.have.pointNames.has(String(p.name).toLowerCase()); });
@@ -618,19 +631,22 @@ function renderResults() {
   // Structure lists
   if (r.slPages.length && ((r.sl && r.sl.length) || !(r.sums && r.sums.length))) h.push(structCard(r));
   if (r.sums && r.sums.length) h.push(sumCard(r));
+  h.push(manualsCard(r));
   if (!h.length) h.push('<div class="card muted">Nothing was read.</div>');
   const snips = h.some(x => x.includes('class="ftsnip'));
   $('results').innerHTML = (snips ? `<div class="card">${FTSnip.toggleHtml('Show the plan sheet under each row to check')}<div class="muted">A picture of that part of the sheet, the row highlighted and doubtful values outlined. Slide it sideways to see the whole row.</div></div>` : '') + h.join('');
   FTSnip.mount($('results'));
-  renderAlignMap();
+  renderAlignMap(); showCoverPic();
 }
 // Step through the rows the reader wasn't sure of (the sheet, the values, Correct / Skip), then redraw keeping what's ticked
 function rerender() {
-  const ids = ['incPoints', 'incSched', 'incStruct', 'incSums', 'useGf'], was = Object.fromEntries(ids.filter(id => $(id)).map(id => [id, $(id).checked]));
+  const ids = ['incPoints', 'incSched', 'incStruct', 'incSums', 'incMan', 'useGf'], was = Object.fromEntries(ids.filter(id => $(id)).map(id => [id, $(id).checked]));
   const al = Object.fromEntries([...document.querySelectorAll('.al-cb')].map(c => [c.dataset.i, c.checked]));
   const map = Object.fromEntries([...document.querySelectorAll('#alignMap select')].map(x => [x.dataset.l, x.value]));
+  const man = [...document.querySelectorAll('#manEd .man-row')].map(x => ({ year: x.querySelector('.man-y').value, title: x.querySelector('.man-t').value }));
   const y = window.scrollY;
   renderResults();
+  $('manEd').innerHTML = FTManuals.editorHtml(man);
   for (const [id, v] of Object.entries(was)) if ($(id) && !$(id).disabled) $(id).checked = v;
   document.querySelectorAll('.al-cb').forEach(c => { if (c.dataset.i in al) c.checked = al[c.dataset.i]; });
   renderAlignMap();
@@ -691,6 +707,32 @@ function structCard(r) {
   }
   return `<div class="card"><h3><label><input type="checkbox" id="incStruct" ${noteCount(lists) ? 'checked' : 'disabled'}> Structure lists</label><span class="n">${plural(noteCount(lists), 'note')}</span></h3>${b}</div>`;
 }
+// Manual editions from the title sheet, in boxes to correct before saving
+function manualsCard(r) {
+  const c = cover || { items: [], page: 0 }, n = c.items.length, noYear = c.items.filter(i => !i.year).length, have = r.have.manuals && r.have.manuals.items.length;
+  let b = '';
+  if (n) {
+    if (c.ocr) b += chk('warn', '\u26a0', `The title sheet is a picture, so this was read with OCR. Compare it with the picture.`);
+    if (noYear) b += chk('warn', '\u26a0', `${plural(noYear, 'year')} couldn\u2019t be read: type ${noYear === 1 ? 'it' : 'them'} in.`);
+    if (have) b += chk('', '\u2139', 'This project already has a list of manuals: this one replaces it.');
+  } else b += chk('warn', '\u2013', c.ocr ? 'No DESIGN CRITERIA list could be read on the title sheet. Add the manuals here if you want them in the project.' : 'No DESIGN CRITERIA list in the text of the title sheet. If the title sheet is a picture, read it with OCR, or add the manuals here.')
+    + (c.ocr ? '' : '<button class="btn btn-secondary btn-small" id="coverOcrBtn" style="margin:2px 0 8px" onclick="ocrCover()">Read the title sheet with OCR</button>');
+  if (n && c.page) b += '<div id="coverPic" style="margin:6px 0 10px"></div>';
+  return `<div class="card" id="manCard"><h3><label><input type="checkbox" id="incMan" ${n ? 'checked' : ''}> Manuals for this project</label><span class="n">${n ? `title sheet, page ${c.page}` : ''}</span></h3>${b}<div id="manEd" oninput="$('incMan').checked = true">${FTManuals.editorHtml(c.items)}</div></div>`;
+}
+async function ocrCover() {
+  const b = $('coverOcrBtn'); b.disabled = true; b.textContent = 'Reading\u2026';
+  try { await findCover({ ocr: true, onStatus: t => { b.textContent = t; } }); $('manCard').outerHTML = manualsCard(res); showCoverPic(); }
+  catch (e) { b.disabled = false; b.textContent = 'Read the title sheet with OCR'; showToast('Could not read it: ' + e.message, 4000); }
+}
+// The list as it is on the sheet, to compare with
+async function showCoverPic() {
+  const box = $('coverPic'); if (!box || !cover || !cover.rect) return;
+  try {
+    const pg = await pdfDoc.getPage(cover.page), c = await FTPlans.renderRegion(pg, 2.5, cover.rect); FTPlans.freePage(pg);
+    c.style.cssText = 'width:100%;max-width:560px;border:1px solid var(--border-primary);border-radius:8px;display:block'; box.replaceChildren(c);
+  } catch (e) { console.warn('title sheet picture', e); }
+}
 // Paving, earthwork and guide post summaries: totals per county against the sheets' own totals
 function sumCard(r) {
   const warn = r.sums.flatMap(L => L.warnings), okN = r.sums.reduce((s, L) => s + L.ok, 0), name = c => c ? c.toLowerCase().replace(/\b[a-z]/g, x => x.toUpperCase()) + ' County' : 'No county';
@@ -742,8 +784,10 @@ async function saveAll() {
   const wantSl = $('incStruct') && $('incStruct').checked;
   const alIdx = [...document.querySelectorAll('.al-cb:checked')].map(c => +c.dataset.i);
   const mapSel = Object.fromEntries([...document.querySelectorAll('#alignMap select')].map(s => [s.dataset.l, s.value]));
+  const wantMan = $('incMan') && $('incMan').checked, man = wantMan ? FTManuals.readEditor($('manEd')) : null;
+  if (man && man.error) { showToast(man.error, 4000); $('manCard').scrollIntoView({ block: 'center' }); return; }
   const wantSum = $('incSums') && $('incSums').checked;
-  if (!wantPts && !wantSch && !wantGf && !wantSl && !wantSum && !alIdx.length) { showToast('Nothing ticked to save'); return; }
+  if (!wantPts && !wantSch && !wantGf && !wantSl && !wantSum && !(man && man.items.length) && !alIdx.length) { showToast('Nothing ticked to save'); return; }
   if (projId === NEW && !(await newProjectFromPlans(r))) return;
   $('saveBtn').disabled = true;
   const done = [], errs = [];
@@ -814,9 +858,17 @@ async function saveAll() {
         done.push(`summary sheets: ${sums.map(L => `${L.label} (${plural(L.rows.length, 'row')})`).join(', ')}`);
       } catch (e) { errs.push('Summary sheets not saved: ' + e.message); console.error(e); }
     }
+    // manual editions from the title sheet
+    if (man && man.items.length) {
+      try {
+        const proj = (await ftGetAllProjects()).find(p => p.id === projId);
+        proj.manuals = { items: man.items, file: pdfName, page: cover ? cover.page : 0, read: isoDate() };
+        await ftSaveProject(proj); done.push(`${plural(man.items.length, 'manual edition')} added to the project information`);
+      } catch (e) { errs.push('Manuals not saved: ' + e.message); console.error(e); }
+    }
   } finally { $('saveBtn').disabled = false; }
   if (THEN === 'sli' && wantSch && !errs.length) { location.href = `sli_export.html?project=${encodeURIComponent(projId)}&imported=1`; return; }
-  showDone(done, errs, { pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl, sum: wantSum });
+  showDone(done, errs, { man: man && man.items.length, pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl, sum: wantSum });
 }
 // Coordinate zone named on the Location Control sheets (only used when the project has none set)
 function zoneOf(inf) {
@@ -906,6 +958,7 @@ function showDone(done, errs, what) {
   if (what.sl) links.push(`<a href="structures.html${q}"><b>Structure Lists</b><span>notes and their bid items</span></a>`);
   if (what.sum) links.push(`<a href="structures.html${q}&tab=sums"><b>3-Sheets</b><span>paving, earthwork and guide post quantities</span></a>`);
   if (what.sl || what.sum) links.push(`<a href="breakouts.html${q}"><b>AEB Breakouts</b><span>which breakout each quantity is in, checked against the AEB</span></a>`);
+  if (what.man) links.push(`<a href="manuals.html${q}"><b>NDOT Manuals</b><span>open the editions this project uses</span></a>`);
   $('doneLinks').innerHTML = links.join('');
   show('step4');
   showToast(errs.length ? 'Saved, with problems' : 'Saved', 3000);

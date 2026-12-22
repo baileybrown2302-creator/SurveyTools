@@ -21,7 +21,9 @@ BETA_DIFFERS = {'index.html', 'project_manager.html', 'sw.js', 'manifest.json', 
 # One entry per line, so parallel branches don't conflict here.
 BETA_FIRST = set((
     'breakouts.html',
+    'manuals.html',
     'planset.html',
+    'project_manager.html',
     'schedules.html',
     'structures.html',
 ))
