@@ -370,6 +370,28 @@ def test_one_note_split_by_the_aeb_quantities(new_page):
     pg.wait_for_function("Object.keys(ctx.rec.set).length === 1"); assert q('2110110') == ['hand', '', [['03', 930], ['07', 7265]]]
 
 
+def test_quantities_are_checked_against_the_aeb(new_page):
+    pg = new_page(1280, downloads=True); setup(pg)
+    v = lambda: pg.evaluate("Object.fromEntries(FTBreak.verify(ctx).map(v => [v.key, [v.status, v.open, v.rows.map(x => [x.t.b.no, x.text])]]))")
+    r = v()
+    assert r['6230226'] == ['ok', 0, [['01', 'Adds up'], ['02', 'Adds up']]]
+    assert r['9999999'][0] == 'none' and r['6270110'][0] == 'ok'
+    assert r['2030140'] == ['off', 2, [['01', '400 less than the AEB (80%)'], ['02', '650 less than the AEB (93%)']]]
+    # a line put in the wrong breakout: the total is still right
+    pg.evaluate("async () => { const l = ctx.lines.find(l => l.name === 'Pull box 01c'); FTBreak.assign(ctx, [l.id], [{ b: 'c1|01' }]); render(); await save(); }")
+    assert v()['6230226'] == ['moved', 0, [['01', '1 more than the AEB (50%)'], ['02', 'Not on the schedules: the AEB has 1']]]
+    # an AEB quantity that is the plans' plus 10%, and an item that is right where the lists have it
+    pg.evaluate("async () => { const b = ctx.breakouts, i = (n, k) => b[n].items.get(k); i(0, '6231790').qty = 220; i(1, '6231790').qty = 66; const l = ctx.lines.find(l => l.name === 'Conduit run 0102'); FTBreak.assign(ctx, [l.id], [{ b: 'c1|02' }]); }")
+    r = v(); assert r['6231790'][0] == 'plus' and r['5020710'][0] == 'part'
+    pg.click('#vfFold'); assert 'wrong breakout' in pg.inner_text('#vf') and 'don\u2019t' in pg.inner_text('#vfSum')
+    pg.click('[data-vf="6230226"]'); assert pg.locator('.grp.open .ln').count() == 3
+    pg.on('dialog', lambda d: d.accept())
+    with pg.expect_download() as d:
+        pg.click('#expBtn')
+    t = {(x['Breakout'], x['Bid Item']): x['Check'] for x in rows(openpyxl.load_workbook(open(d.value.path(), 'rb'))['TOTALS'])}
+    assert t[('01', 6230226)] == '1 more than the AEB (50%)' and t[('01', 6270110)] == 'Adds up' and t[('03', 5020710)] == 'Not on the structure lists: the AEB has 40'
+
+
 def test_aeb_import_reads_long_descriptions_and_county(new_page):
     """Descriptions of three lines sit above and below their label; the county is in the summary table (made-up AEB text)."""
     pg = new_page(); pg.goto(pg.base + 'bidestimate.html')

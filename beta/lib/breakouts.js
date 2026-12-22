@@ -399,7 +399,7 @@
     breakouts: ['Contract', 'Breakout', 'Breakout Description', 'Construction Type', 'AEB From Station', 'AEB To Station', 'Alignment', 'From Station', 'To Station', 'From (ft)', 'To (ft)', 'Stations Edited', 'County'],
     struct: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'Quantity', 'Assigned By', 'Check', 'Split', 'List', 'County', 'Plan Sheet', 'Group', 'Note', 'Description', 'Station', 'Offset', 'Alignment', 'From (ft)', 'To (ft)', 'Line ID'],
     sched: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'Quantity', 'Assigned By', 'Check', 'Split', 'Discipline', 'Schedule', 'Kind', 'Plan Sheet', 'Number', 'Parent Number', 'Component', 'Count', 'Length (LF)', 'Type', 'From', 'To', 'Station', 'Offset', 'Alignment', 'From (ft)', 'To (ft)', 'County', 'Line ID'],
-    totals: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'AEB Quantity', 'Structure List Quantity', 'Schedule Quantity'],
+    totals: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'AEB Quantity', 'Structure List Quantity', 'Schedule Quantity', 'Check'],
   };
   const NO_BREAKOUT = '#fef3c7';
   function sheets(ctx, meta) {
@@ -428,7 +428,8 @@
     const bk = [];
     for (const b of ctx.breakouts) for (const r of b.ranges.length && !b.wide ? b.ranges : [null])   // blank = stations not used to pick; no To = to the end
       bk.push([b.contract, { v: b.no, bold: true }, b.desc, b.type, b.from, b.to, r ? r.a : '', r ? fmtSta(r.f) : '', r && r.t < FAR ? fmtSta(r.t) : '', r ? r.f : '', r && r.t < FAR ? r.t : '', b.edited ? 'X' : '', b.counties.join(', ')]);
-    const tot = totals(ctx).map(t => [t.b.contract, { v: t.b.no, bold: true }, t.b.desc, num(t.key), t.desc, t.unit, t.aeb ?? '', t.struct ?? '', t.sched ?? '']);
+    const chk = new Map(verify(ctx).flatMap(v => v.rows.map(x => [x.t.b.key + '|' + v.key, x])));
+    const tot = totals(ctx).map(t => [t.b.contract, { v: t.b.no, bold: true }, t.b.desc, num(t.key), t.desc, t.unit, t.aeb ?? '', t.struct ?? '', t.sched ?? '', (x => !x ? '' : x.ok ? x.text : { v: x.text, fill: NO_BREAKOUT })(chk.get(t.b.key + '|' + t.key))]);
     const c = count(ctx);
     const info = [['Field', 'Value'], ['Format', FORMAT], ['Project', (meta && meta.project) || ''], ['Contract No.', (meta && meta.contractNo) || ''], ['NDOT EA', (meta && meta.ea) || ''], ['Exported', (meta && meta.at) || new Date().toLocaleString()],
       ['Assignment Mode', { auto: 'Automatic', suggest: 'Suggest', manual: 'Manual' }[ctx.rec.mode]], ['Lines', c.all], ['Lines without a breakout', c.none], ['Lines to check', c.check], ['Structure List Rows', st.length], ['Schedule Rows', sc.length],
@@ -438,8 +439,34 @@
       { name: 'BREAKOUTS', rows: [COLS.breakouts].concat(bk), widths: [11, 10, 40, 20, 18, 18, 11, 12, 12, 11, 11, 10, 14] },
       { name: 'STRUCTURE LISTS', rows: [COLS.struct].concat(st), widths: [11, 10, 30, 11, 38, 8, 11, 10, 34, 8, 26, 14, 8, 12, 9, 45, 30, 16, 11, 11, 11, 40] },
       { name: 'SCHEDULES', rows: [COLS.sched].concat(sc), widths: [11, 10, 30, 11, 38, 8, 11, 10, 34, 8, 11, 28, 15, 8, 11, 10, 26, 8, 10, 18, 20, 20, 26, 12, 11, 11, 11, 12, 40] },
-      { name: 'TOTALS', rows: [COLS.totals].concat(tot), widths: [11, 10, 34, 11, 42, 8, 13, 13, 13] },
+      { name: 'TOTALS', rows: [COLS.totals].concat(tot), widths: [11, 10, 34, 11, 42, 8, 13, 13, 13, 34] },
     ];
+  }
+  // Do the quantities assigned to each breakout add up to the AEB's? For every bid item on the plans:
+  //   { key, desc, unit, open: lines not assigned yet, status, rows: [{ t: totals row, val, diff: val - AEB, ok, text }] }
+  // status: 'ok'; 'moved' (the item's total is right, its breakouts are not); 'plus' (the AEB is the
+  // plans plus 10%, as on many cable and conduit items); 'part' (right where it is on the plans' lists,
+  // but other breakouts have it too); 'off'; 'none' (not in the AEB).
+  // The structure lists are compared when they have the item, else the schedules: both can hold the same work.
+  const num2 = v => (Math.round(v * 100) / 100).toLocaleString('en-US');
+  function verify(ctx) {
+    const by = new Map(), open = new Map(), src = new Map();
+    for (const t of totals(ctx)) { if (!by.has(t.key)) by.set(t.key, []); by.get(t.key).push(t); }
+    for (const l of ctx.lines) { if (!l.bid) continue; const r = ctx.res.get(l.id); if (r.notPaid) continue;
+      if (src.get(l.bid) !== 'struct') src.set(l.bid, l.src); if (!r.how) open.set(l.bid, (open.get(l.bid) || 0) + 1); }
+    const close = (val, aeb, unit) => Math.abs(val - aeb) <= Math.max(0.01, unit === 'EACH' ? 0 : 0.005 * aeb, aeb % 1 === 0 && val % 1 ? 1 : 0);   // the AEB rounds to whole units
+    const out = [];
+    for (const [key, from] of src) {
+      const ts = by.get(key) || [], inAeb = ts.some(t => t.aeb != null), first = ts[0] || {}, n = open.get(key) || 0, l = ctx.lines.find(x => x.bid === key);
+      const rows = ts.map(t => {
+        const val = t[from] || 0, aeb = t.aeb || 0, diff = round(val - aeb), ok = t.aeb != null && close(val, aeb, t.unit), pct = aeb ? Math.round(Math.abs(diff) / aeb * 100) : 0;
+        return { t, val, diff, ok, src: from, plus: aeb > val && val >= 20 && t.unit !== 'EACH' && !ok && Math.abs(aeb - val * 1.1) <= Math.max(1.1, 0.005 * aeb), text: t.aeb == null ? 'Not in this breakout of the AEB' : ok ? 'Adds up' : !val ? `Not on the ${from === 'struct' ? 'structure lists' : 'schedules'}: the AEB has ${num2(aeb)}` : `${num2(Math.abs(diff))} ${diff > 0 ? 'more than' : 'less than'} the AEB${pct ? ` (${pct}%)` : ''}` };
+      });
+      const sum = k => rows.reduce((s, x) => s + (k === 'a' ? x.t.aeb || 0 : x.val), 0);
+      out.push({ key, desc: first.desc || (l && l.bidDesc) || '', unit: first.unit || (l && l.unit) || '', open: n, rows, src: from,
+        status: !inAeb ? 'none' : rows.every(x => x.ok) ? 'ok' : !n && rows.every(x => x.ok || x.plus) ? 'plus' : !n && !(l && l.ls) && close(sum('v'), sum('a'), first.unit) ? 'moved' : !n && rows.every(x => x.ok || !x.val) ? 'part' : 'off' });
+    }
+    return out.sort((a, b) => natCmp(a.key, b.key));
   }
   // Per breakout and bid item: AEB quantity, and what the structure lists and the schedules put there. The lighting & ITS
   // structure list and the schedules can both hold the same work, so the two are kept apart and never added together.
@@ -458,5 +485,5 @@
   // For the SLI export: the breakouts of one schedule item component -> [{ no, desc, q }] ([] when it has none)
   function partsOf(ctx, it, c) { const r = ctx.res.get(lineId(it, c)); return r ? r.parts.map(p => ({ no: p.b.no, desc: p.b.desc, q: p.q })) : []; }
 
-  root.FTBreak = { FORMAT, MODES, COLS, parseStation, aebRange, rangeText, fmtSta, breakouts, structLines, schedLines, inside, propose, resolve, resolveAll, countiesIn, workOf, FAR, load, rebuild, assign, lock, rangeFromLines, sheets, totals, count, partsOf, placeText, natCmp, bidKey };
+  root.FTBreak = { FORMAT, MODES, COLS, parseStation, aebRange, rangeText, fmtSta, breakouts, structLines, schedLines, inside, propose, resolve, resolveAll, countiesIn, workOf, FAR, load, rebuild, assign, lock, rangeFromLines, sheets, totals, verify, count, partsOf, placeText, natCmp, bidKey };
 })(typeof window !== 'undefined' ? window : globalThis);
