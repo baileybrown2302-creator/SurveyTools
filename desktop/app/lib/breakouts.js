@@ -2,6 +2,7 @@
 
    A line is one bid item quantity on the plans:
      \u2022 structure lists: one note x one bid item (lib/structlists.js, r.q);
+     \u2022 quantity summary sheets (the 3-sheets, lib/sumsheets.js): one row x one column, counted with the structure lists;
      \u2022 schedules: one item x one pay component (lib/sliexport.js components(), bid item from the SLI export's bid item map).
    The AEB (bid items page) says which breakouts carry a bid item and, usually, from which station to which station.
    Those stations can be missing or wrong, so the ranges used here are kept apart from the AEB's own text and can be edited.
@@ -67,7 +68,7 @@
     if (/STRUCTURE|BRIDGE|COVERS?\b|CLEANOUT|LANDSCAP|TRAINING|ENGINEERING/.test(t)) return 'other';
     return 'road';
   }
-  const lineWork = l => l.src === 'sched' || l.kindOf === 'lighting' ? 'sli' : l.kindOf === 'drainage' ? 'drain' : l.kindOf === 'roadway' ? 'road' : '';
+  const lineWork = l => l.work || (l.src === 'sched' || l.kindOf === 'lighting' ? 'sli' : l.kindOf === 'drainage' ? 'drain' : l.kindOf === 'roadway' ? 'road' : '');
   // Where each county is. Typed in (rec.counties), else learned from the notes that sit under a county heading: an
   // alignment with notes of one county is all in it; with two, each reaches to its last note and the stretch between stays open.
   function countyRanges(all, lines, rec) {
@@ -182,6 +183,35 @@
     }
     return out;
   }
+  // Quantity summary sheets. They repeat work that is on the structure lists too (drainage ditches, ITS base): l.dup says where
+  function sumLines(sums, listLines, bidOf) {
+    const out = [], seen = new Map(), N = root.FTSums ? root.FTSums.NAMES : {};
+    for (const L of sums || []) for (const r of L.rows || []) {
+      const at = placeOf(S().locate({ sta: r.sta, desc: '', note: '' }));
+      const base = ['S', 'sum:' + L.kind, r.county, r.sheet, r.group, r.desc, r.sta].map(v => clean(v).toUpperCase().replace(/\|/g, '/')).join('|');
+      const n = (seen.get(base) || 0) + 1; seen.set(base, n);
+      for (const k of Object.keys(r.q || {})) {
+        const it = (L.items || []).find(i => i.key === k) || {}, b = bidOf(k, it.unit || '');
+        out.push({ id: base + (n > 1 ? '#' + n : '') + '|' + k, src: 'struct', kindOf: L.kind, sum: true, group: base + '#' + n, list: L.label, sheet: r.sheet || '', name: (r.sheet ? `Sheet ${r.sheet} \u00b7 ` : '') + (r.desc || k), number: '', struct: '',
+          county: r.county || '', grp: r.group || '', desc: r.desc || '', sta: r.sta || '', off: '', at, component: k, rev: r.rev || '', bid: b ? bidKey(b.bidItem) : '', bidDesc: b ? b.description || k : k, unit: it.unit || '', qty: +r.q[k] || 0, ls: false, dup: '',
+          work: k === N.HYDRO || k === N.DRAIN ? 'drain' : /^ITS\b/i.test(r.desc) ? 'sli' : 'road' });
+      }
+    }
+    // the same work on a structure list
+    const total = ls => round(ls.reduce((s, l) => s + (+l.qty || 0), 0)), num = v => v.toLocaleString('en-US');
+    for (const [kind, own] of [['drainage', out.filter(l => l.work === 'drain')], ['lighting', out.filter(l => l.work === 'sli')]])
+      for (const k of new Set(own.map(l => l.component))) {
+        const mine = own.filter(l => l.component === k), there = listLines.filter(l => l.kindOf === kind && l.bid && l.bid === mine[0].bid); if (!there.length) continue;
+        const a = total(mine), b = total(there);
+        for (const l of mine) { l.dup = `Already on the ${there[0].list}`; if (Math.abs(a - b) > Math.max(1, a * 0.005)) l.dupCheck = `Taken as already on the ${there[0].list}, but that has ${num(b)} in all and this sheet has ${num(a)}`; }
+      }
+    const used = new Set();
+    for (const l of out) { if (l.dup || !l.bid || !l.qty) continue;
+      const o = listLines.find(o => !used.has(o) && o.kindOf === 'roadway' && o.bid === l.bid && o.qty === l.qty && (!o.at || !l.at || touch(o.at, l.at)));
+      if (o) { used.add(o); l.dup = `Already on the ${o.list}: ${o.name}`; } }
+    return out;
+  }
+  const touch = (a, b) => a.pts.some(p => { const m = b.pts.filter(q => q.a === p.a).map(q => q.sta), n = a.pts.filter(q => q.a === p.a).map(q => q.sta); return m.length && Math.min(...m) - 100 <= Math.max(...n) && Math.max(...m) + 100 >= Math.min(...n); });
   function itemPlace(it, items) {
     if (it.kind !== 'conduit') return it.sta == null ? null : { pts: [{ a: lab(it.align), sta: it.sta }], range: false };
     const end = (id, txt) => { const e = (id && items.find(i => i.id === id)) || D().findEndpoint(items, D().endpointRef(txt), it.schedule); return e && e.sta != null ? { a: lab(e.align), sta: e.sta } : null; };
@@ -304,14 +334,17 @@
     }
     const w = byWork(line, left);
     if (w) return pick(w, '', 'type of work');
+    const kin = left.filter(b => workOf(b.desc + ' ' + b.type) === lineWork(line)); if (line.sum && kin.length > 1) left = kin;
     if (!cty.c && Object.keys(counties || {}).length > 1 && new Set(left.map(b => b.counties.join())).size > 1) return none(`Fits ${names(left)}: ${line.at ? 'the plans don\u2019t say which county this station is in' : 'no station or county on the plans'}`);
     if (!line.at && withSta.length) return none(`No station on the plans, and ${names(left)} have this bid item`);
-    return none(`Fits ${names(left)}: same bid item${cty.c ? ', same county' : ''}${withSta.length ? ', same stations' : ''}`);
+    const out = none(`Fits ${names(left)}: same bid item${cty.c ? ', same county' : ''}${withSta.length ? ', same stations' : ''}`);
+    out.left = left.map(b => b.key); return out;
   }
 
   // What a line is assigned to now: { parts: [{ b: breakout, q }], how: 'hand' | 'auto' | '', notPaid, check, p: proposal }
   function resolve(line, ctx) {
     const p = propose(line, ctx.breakouts, ctx.counties), g = ctx.guess.length && !countiesIn(line.county).length && line.at && ctx.guess.find(x => line.at.pts.some(q => q.a === x.a)), saved = ctx.rec.set[line.id];
+    if (line.dup && !saved) return { parts: [], how: 'auto', notPaid: true, check: line.dupCheck || '', p };
     if (g && !p.check && (p.b || p.each)) {      // the pick hangs on a county that was guessed
       const q = propose(line, ctx.breakouts, ctx.sure);
       if (q.b !== p.b || String(q.each) !== String(p.each) || q.check) p.check = `"${g.a}" is taken to be in ${g.c}. Check it under Breakouts, counties and stations`;
@@ -350,8 +383,37 @@
     }
     return null;
   }
+  // The summary sheets give each stretch of road under its own heading, and two breakouts of a county can share the work.
+  // The headings whose quantities add up to what the AEB has in a breakout are its; the rest are the other one's. Items
+  // that don't add up follow the headings of those that did, to be checked.
+  function byHeading(ctx) {
+    const sets = new Map(), learned = new Map(), late = [];
+    for (const l of ctx.lines) { if (!l.sum || !l.bid) continue; const r = ctx.res.get(l.id); if (r.how || !r.p.left || r.p.left.length !== 2) continue;
+      const k = l.bid + '|' + r.p.left.join('|') + '|' + l.cty; if (!sets.has(k)) sets.set(k, { bid: l.bid, left: r.p.left, cty: l.cty, heads: new Map() });
+      const h = sets.get(k).heads, g = l.grp || l.desc; if (!h.has(g)) h.set(g, []); h.get(g).push(l); }
+    const give = (l, key, note, check) => { const r = ctx.res.get(l.id), b = byKey(ctx.breakouts, key); Object.assign(r.p, { b: key, note, check: check || '', why: '' });
+      if (ctx.rec.mode === 'auto') Object.assign(r, { parts: [{ b, q: l.qty }], how: 'auto', check: check || '' }); };
+    for (const s of sets.values()) {
+      const hs = [...s.heads].map(([g, ls]) => ({ g, ls, q: ls.reduce((t, l) => t + l.qty, 0) })), all = hs.reduce((t, h) => t + h.q, 0);
+      const need = s.left.map(k => { let q = byKey(ctx.breakouts, k).items.get(s.bid).qty; for (const l of ctx.lines) if (l.src === 'struct' && l.bid === s.bid) for (const p of ctx.res.get(l.id).parts) if (p.b.key === k) q -= +p.q || 0; return q; });
+      const hits = []; if (hs.length <= 14) for (let m = 1; m < (1 << hs.length) - 1; m++) {
+        let q = 0, n = 0; for (let i = 0; i < hs.length; i++) if (m >> i & 1) { q += hs[i].q; n++; }
+        for (const j of [0, 1]) if (need[j] > 0 && Math.abs(q - need[j]) <= 1) { const rest = Math.abs(all - q - need[1 - j]) <= 1.5; if (rest || n === 1) hits.push({ m, j, n, rest }); }
+      }
+      // adds up on both sides is one answer seen from each side; one heading alone counts when nothing better does
+      const best = hits.some(h => h.rest) ? hits.filter(h => h.rest) : hits, one = new Set(best.map(h => h.j ? h.m : (1 << hs.length) - 1 - h.m)); if (one.size !== 1) { late.push(s); continue; }
+      const mask = [...one][0], sure = best[0].rest;
+      hs.forEach((h, i) => { const key = s.left[mask >> i & 1], hit = sure || key === s.left[best[0].j];
+        if (sure) { const k = s.cty + '|' + h.g; if (!learned.has(k)) learned.set(k, new Set()); learned.get(k).add(key); }
+        for (const l of h.ls) give(l, key, 'adds up by heading', hit ? '' : `${names([byKey(ctx.breakouts, s.left[best[0].j])])} adds up without this heading, so it is taken to be in ${byKey(ctx.breakouts, key).no}`); });
+    }
+    for (const s of late) for (const [g, ls] of s.heads) { const to = [...(learned.get(s.cty + '|' + g) || [])], key = to.length === 1 && s.left.includes(to[0]) ? to[0] : '';
+      for (const l of ls) if (key) give(l, key, 'same heading', `The quantities don\u2019t say which of ${names(s.left.map(k => byKey(ctx.breakouts, k)))} this is. Other items under this heading are in ${byKey(ctx.breakouts, key).no}`);
+        else if (to.length > 1) ctx.res.get(l.id).p.why += '. Other items under this heading are in both'; }
+  }
   function resolveAll(ctx) {
     ctx.res = new Map(ctx.lines.map(l => [l.id, resolve(l, ctx)]));
+    byHeading(ctx);
     const hits = ctx.lines.map(l => [l, fromAeb(l, ctx.res.get(l.id), ctx)]).filter(x => x[1]);
     for (const [l, xs] of hits) {
       const r = ctx.res.get(l.id); r.p.shares = xs; r.p.why = 'The AEB quantities of these breakouts add up to this line';
@@ -367,14 +429,21 @@
     const A = root.FTAlign, aligns = !A ? [] : (await A.getForProject(projectId).catch(() => [])).flatMap(a => { try { const x = A.convertAlign(a, 'usft'); x.poly = A.buildPolyline(x, 'usft'); return [x]; } catch (e) { return []; } });
     const rec = Object.assign({ projectId, mode: 'auto' }, rec0, { projectId });
     rec.ranges = rec.ranges || {}; rec.county = rec.county || {}; rec.counties = rec.counties || {}; rec.aligns = rec.aligns || {}; rec.set = rec.set || {}; if (!MODES.includes(rec.mode)) rec.mode = 'auto';
-    const ctx = { projectId, rec, contracts, items, conf: conf || {}, aligns, lists: (sl && sl.lists) || [], bidItems: X().bidItemsOf(contracts) };
+    const ctx = { projectId, rec, contracts, items, conf: conf || {}, aligns, lists: (sl && sl.lists) || [], sums: (sl && sl.sums) || [], bidItems: X().bidItemsOf(contracts) };
     return rebuild(ctx);
   }
   const isLS = u => /^(LS|L\.S\.|LUMP( SUM)?|LSUM)$/i.test(clean(u));
+  // Bid item of a schedule component or a summary sheet column (sum): the one picked, else matched by name
+  function bidFor(ctx, c, u, sum) {
+    if (!sum) return X().bidFor(c, u, ctx.bidItems, ctx.conf, ctx.projectId);
+    if (c in (((ctx.conf || {}).maps || {})[ctx.projectId] || {})) return X().bidFor(c, u, ctx.bidItems, ctx.conf, ctx.projectId);
+    const b = root.FTSums && root.FTSums.bidFor(c, ctx.bidItems, u); return b ? { bidItem: b.bidItem, description: b.description, how: 'auto' } : null;
+  }
   function rebuild(ctx) {
     ctx.breakouts = breakouts(ctx.contracts, ctx.rec);
     const skip = (ctx.conf.dd || {})[ctx.projectId] === false ? ['DIRECTIONAL DRILL'] : [];
-    ctx.lines = structLines(ctx.lists).concat(schedLines(ctx.items, (c, u) => X().bidFor(c, u, ctx.bidItems, ctx.conf, ctx.projectId), skip));
+    const own = structLines(ctx.lists);
+    ctx.lines = own.concat(sumLines(ctx.sums, own, (c, u) => bidFor(ctx, c, u, true)), schedLines(ctx.items, (c, u) => bidFor(ctx, c, u), skip));
     const lump = new Set(ctx.breakouts.flatMap(b => [...b.items.values()].filter(i => isLS(i.unit)).map(i => i.key)));
     for (const l of ctx.lines) if (l.ls || isLS(l.unit) || lump.has(l.bid)) { l.ls = true; l.planQty = l.qty; l.qty = 1; }
     ctx.counties = countyRanges(ctx.breakouts, ctx.lines, ctx.rec);
@@ -415,9 +484,9 @@
         parts.forEach((p, i) => {
           const it = aebItem(p.b, l.bid) || any.get(l.bid) || {};
           const how = r.notPaid ? 'Not paid' : r.how === 'hand' ? 'Hand' : r.how === 'auto' ? 'Auto' : '';
-          const check = r.how ? r.check : r.p.why;
+          const check = r.how ? r.check || (r.notPaid && l.dup) : r.p.why;
           const lead = [p.b ? p.b.contract : '', p.b ? { v: p.b.no, bold: true } : r.notPaid ? '' : { v: '', fill: NO_BREAKOUT }, p.b ? p.b.desc : '', num(l.bid), it.desc || l.bidDesc, l.ls ? 'LS' : l.unit || it.unit || '', p.q ?? '', how,
-            check ? { v: check, fill: NO_BREAKOUT } : '', parts.length > 1 ? `${i + 1} of ${parts.length}` : ''];
+            check ? (r.check || !r.how ? { v: check, fill: NO_BREAKOUT } : check) : '', parts.length > 1 ? `${i + 1} of ${parts.length}` : ''];
           out.push(lead.concat(tail(l), [as, st.length ? Math.min(...st) : '', st.length ? Math.max(...st) : ''], src === 'sched' ? [l.cty] : [], [l.id]));
         });
       }
@@ -447,6 +516,7 @@
   // status: 'ok'; 'moved' (the item's total is right, its breakouts are not); 'plus' (the AEB is the
   // plans plus 10%, as on many cable and conduit items); 'part' (right where it is on the plans' lists,
   // but other breakouts have it too); 'off'; 'none' (not in the AEB).
+  // revs: change orders that revised the summary sheets these quantities are from; the AEB can be from before.
   // The structure lists are compared when they have the item, else the schedules: both can hold the same work.
   const num2 = v => (Math.round(v * 100) / 100).toLocaleString('en-US');
   function verify(ctx) {
@@ -463,7 +533,7 @@
         return { t, val, diff, ok, src: from, plus: aeb > val && val >= 20 && t.unit !== 'EACH' && !ok && Math.abs(aeb - val * 1.1) <= Math.max(1.1, 0.005 * aeb), text: t.aeb == null ? 'Not in this breakout of the AEB' : ok ? 'Adds up' : !val ? `Not on the ${from === 'struct' ? 'structure lists' : 'schedules'}: the AEB has ${num2(aeb)}` : `${num2(Math.abs(diff))} ${diff > 0 ? 'more than' : 'less than'} the AEB${pct ? ` (${pct}%)` : ''}` };
       });
       const sum = k => rows.reduce((s, x) => s + (k === 'a' ? x.t.aeb || 0 : x.val), 0);
-      out.push({ key, desc: first.desc || (l && l.bidDesc) || '', unit: first.unit || (l && l.unit) || '', open: n, rows, src: from,
+      out.push({ key, desc: first.desc || (l && l.bidDesc) || '', unit: first.unit || (l && l.unit) || '', open: n, rows, src: from, revs: [...new Set(ctx.lines.filter(x => x.bid === key && x.rev && !x.dup).map(x => x.rev))],
         status: !inAeb ? 'none' : rows.every(x => x.ok) ? 'ok' : !n && rows.every(x => x.ok || x.plus) ? 'plus' : !n && !(l && l.ls) && close(sum('v'), sum('a'), first.unit) ? 'moved' : !n && rows.every(x => x.ok || !x.val) ? 'part' : 'off' });
     }
     return out.sort((a, b) => natCmp(a.key, b.key));
@@ -485,5 +555,5 @@
   // For the SLI export: the breakouts of one schedule item component -> [{ no, desc, q }] ([] when it has none)
   function partsOf(ctx, it, c) { const r = ctx.res.get(lineId(it, c)); return r ? r.parts.map(p => ({ no: p.b.no, desc: p.b.desc, q: p.q })) : []; }
 
-  root.FTBreak = { FORMAT, MODES, COLS, parseStation, aebRange, rangeText, fmtSta, breakouts, structLines, schedLines, inside, propose, resolve, resolveAll, countiesIn, workOf, FAR, load, rebuild, assign, lock, rangeFromLines, sheets, totals, verify, count, partsOf, placeText, natCmp, bidKey };
+  root.FTBreak = { FORMAT, MODES, COLS, parseStation, aebRange, rangeText, fmtSta, breakouts, structLines, sumLines, schedLines, bidFor, inside, propose, resolve, resolveAll, countiesIn, workOf, FAR, load, rebuild, assign, lock, rangeFromLines, sheets, totals, verify, count, partsOf, placeText, natCmp, bidKey };
 })(typeof window !== 'undefined' ? window : globalThis);

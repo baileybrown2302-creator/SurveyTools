@@ -15,6 +15,7 @@
   <script src="db.js"></script><script src="lib/betaseed.js"></script>
   <script src="lib/alignments.js"></script>
   <script src="lib/structlists.js"></script>
+  <script src="lib/sumsheets.js"></script>
   <script src="lib/schedules.js"></script>
   <script src="lib/xlsxwrite.js"></script>
   <script src="lib/sliexport.js"></script>
@@ -131,12 +132,12 @@
       <div class="body"><p class="muted" style="margin:6px 0">Tap a breakout to correct its county or stations. The AEB itself is not changed.</p><div id="cos"></div><div class="bks" id="bks"></div></div>
     </div>
     <div class="panel shut hidden" id="biPanel">
-      <button class="fold" id="biFold"><h2>Bid items for schedule components</h2><span class="muted" id="biSum"></span><span class="chev">&#9662;</span></button>
-      <div class="body"><p class="muted" style="margin:6px 0">The schedules don&rsquo;t print bid item numbers, so they are matched to the AEB by name. Pick or type the ones that are missing. Your picks are saved for this project and used by the <a id="sliLink" href="sli_export.html">SLI Schedule Export</a> too.</p><div id="bi"></div></div>
+      <button class="fold" id="biFold"><h2>Bid items for schedules and summary sheets</h2><span class="muted" id="biSum"></span><span class="chev">&#9662;</span></button>
+      <div class="body"><p class="muted" style="margin:6px 0">The schedules and the paving and earthwork summary sheets don&rsquo;t print bid item numbers, so they are matched to the AEB by name. Pick or type the ones that are missing. Your picks are saved for this project and used by the <a id="sliLink" href="sli_export.html">SLI Schedule Export</a> too.</p><div id="bi"></div></div>
     </div>
     <div class="panel shut hidden" id="vfPanel">
       <button class="fold" id="vfFold"><h2>Check against the AEB</h2><span class="muted" id="vfSum"></span><span class="chev">&#9662;</span></button>
-      <div class="body"><p class="muted" style="margin:6px 0">What is assigned to each breakout next to the quantity the AEB has there. The structure lists are compared when they have the item, else the schedules.</p><div id="vf"></div></div>
+      <div class="body"><p class="muted" style="margin:6px 0">What is assigned to each breakout next to the quantity the AEB has there. The structure lists, with the paving and earthwork summary sheets, are compared when they have the item, else the schedules.</p><div id="vf"></div></div>
     </div>
     <div class="chips" id="show"></div>
     <div class="filters">
@@ -179,7 +180,7 @@ async function init() {
   $('projSel').value = projId; $('grpBy').value = by;
   await load(); foldBids();
 }
-const foldBids = () => { $('bkPanel').classList.toggle('shut', !ctx || !ctx.guess.length); $('biPanel').classList.toggle('shut', !ctx || !ctx.lines.some(l => l.src === 'sched' && !l.bid)); };   // open when something is missing or to be checked
+const foldBids = () => { $('bkPanel').classList.toggle('shut', !ctx || !ctx.guess.length); $('biPanel').classList.toggle('shut', !ctx || !ctx.lines.some(l => l.component && !l.bid)); };   // open when something is missing or to be checked
 const saveView = () => ftSetSetting('ftBreakView', { projId, by });
 async function load() {
   ctx = projId ? await B.load(projId) : null; open.clear(); sel.clear(); show = 'all'; bkF = '';
@@ -254,7 +255,8 @@ function renderCheck() {
   $('vfPanel').classList.toggle('hidden', !vs.length);
   $('vfSum').innerHTML = bad.length ? `<span class="ok">${ok.length} add up</span>${plus.length ? `, ${plus.length} with 10% extra` : ''}, <span class="warn">${bad.length} don\u2019t</span>` : `<span class="ok">Everything adds up</span>${plus.length ? `, ${plus.length} with 10% extra` : ''}`;
   const why = v => v.status === 'none' ? 'This bid item is not in the AEB.' : v.status === 'moved' ? 'The total is right, so a line is probably in the wrong breakout.' : v.open ? `${plural(v.open, 'line')} not assigned yet.` : v.status === 'part' ? 'Right where the lists have it. The other breakouts have this item from somewhere else in the plans.' : v.status === 'plus' ? 'The AEB looks like the plan quantity plus 10%.' : '';
-  const row = v => `<div class="bidrow"><div class="row" style="justify-content:space-between"><b>${esc(fmtBid(v.key))} ${esc(v.desc)}</b><button class="btn btn-secondary" data-vf="${esc(v.key)}">See its lines</button></div>${why(v) ? `<div class="muted warn">${why(v)}</div>` : ''}
+  const revs = v => v.revs.length && !['ok', 'plus'].includes(v.status) ? `<div class="muted">The plan sheets with these quantities were revised by ${esc(v.revs.join(', '))}. If the AEB is from before that, it can differ.</div>` : '';
+  const row = v => `<div class="bidrow"><div class="row" style="justify-content:space-between"><b>${esc(fmtBid(v.key))} ${esc(v.desc)}</b><button class="btn btn-secondary" data-vf="${esc(v.key)}">See its lines</button></div>${why(v) ? `<div class="muted warn">${why(v)}</div>` : ''}${revs(v)}
     ${v.rows.length ? `<div class="cmp" style="padding:6px 0;border:0"><table><tr><th>Breakout</th><th>AEB</th><th>${v.src === 'struct' ? 'Structure lists' : 'Schedules'}</th><th></th></tr>${v.rows.map(x => `<tr><td><b>${esc(x.t.b.no)}</b> ${esc(x.t.b.desc.length > 34 ? x.t.b.desc.slice(0, 33) + '\u2026' : x.t.b.desc)}</td><td>${x.t.aeb == null ? '' : fmtQ(x.t.aeb)} ${esc(v.unit)}</td><td>${fmtQ(x.val)}</td><td class="${x.ok ? 'ok' : 'warn'}">${esc(x.text)}</td></tr>`).join('')}</table></div>` : ''}</div>`;
   const rank = v => ({ moved: 0, off: v.open ? 2 : v.rows.some(x => x.diff > 0 && !x.ok) ? 1 : 3, none: 4, part: 5, plus: 6 })[v.status];
   $('vf').innerHTML = bad.concat(plus).sort((a, b) => rank(a) - rank(b)).map(row).join('') + (ok.length ? `<div style="padding:10px 0"><button class="btn btn-secondary" data-vfok>${vfOk ? 'Hide' : 'Show'} the ${ok.length} that ${ok.length === 1 ? 'adds' : 'add'} up</button></div>` : '') + (vfOk ? ok.map(row).join('') : '');
@@ -263,8 +265,8 @@ function renderCheck() {
 // Every pay component read from the schedules and the bid item it is paid as (the same map as the Office SLI export)
 let biAll = false;
 function renderBids() {
-  const m = new Map(); for (const l of ctx.lines) if (l.src === 'sched') { const k = l.component + '|' + l.unit, c = m.get(k) || { component: l.component, unit: l.unit, n: 0, q: 0 }; c.n++; c.q += (l.planQty ?? l.qty) || 0; m.set(k, c); }
-  const list = [...m.values()].sort((a, b) => B.natCmp(a.component, b.component)).map(c => ({ ...c, b: X.bidFor(c.component, c.unit, ctx.bidItems, ctx.conf, projId) }));
+  const m = new Map(); for (const l of ctx.lines) if (l.component) { const k = l.component + '|' + l.unit, c = m.get(k) || { component: l.component, unit: l.unit, sum: l.sum, n: 0, q: 0 }; c.n++; c.q += (l.planQty ?? l.qty) || 0; m.set(k, c); }
+  const list = [...m.values()].sort((a, b) => B.natCmp(a.component, b.component)).map(c => ({ ...c, b: B.bidFor(ctx, c.component, c.unit, c.sum) }));
   const nDd = ctx.items.filter(i => i.kind === 'conduit' && i.dirDrill && !i.existing && !i.remove).length, dd = (ctx.conf.dd || {})[projId];
   $('sliLink').href = 'sli_export.html?project=' + encodeURIComponent(projId);
   $('biPanel').classList.toggle('hidden', !list.length && !nDd);
@@ -327,7 +329,7 @@ function groupHtml(g) {
 function compareHtml(l) {
   if (!l.bid) return bidPickHtml(l);
   const ts = B.totals(ctx).filter(t => t.key === l.bid), hs = ts.some(t => t.struct != null), hc = ts.some(t => t.sched != null);
-  if (!ts.length) return `<div class="cmp warn">This bid item is not in the project\u2019s AEB.</div>${l.src === 'sched' ? bidPickHtml(l) : ''}`;
+  if (!ts.length) return `<div class="cmp warn">This bid item is not in the project\u2019s AEB.</div>${l.component ? bidPickHtml(l) : ''}`;
   return `<div class="cmp"><table><tr><th>Breakout</th><th>Where</th><th>AEB</th>${hs ? '<th>Structure lists</th>' : ''}${hc ? '<th>Schedules</th>' : ''}</tr>` +
     ts.map(t => `<tr><td><b>${esc(t.b.no)}</b> ${esc(t.b.desc)}</td><td>${esc([t.b.counties.map(title).join(', '), t.b.wide ? 'whole project' : B.rangeText(t.b.ranges)].filter(Boolean).join(' \u00b7 ') || 'none')}</td><td>${t.aeb == null ? 'not in it' : fmtQ(t.aeb)} ${esc(t.unit)}</td>${hs ? `<td>${t.struct == null ? '' : fmtQ(t.struct)}</td>` : ''}${hc ? `<td>${t.sched == null ? '' : fmtQ(t.sched)}</td>` : ''}</tr>`).join('') + '</table></div>';
 }
@@ -343,8 +345,8 @@ function lineHtml(l) {
   const opts = mode === 'manual' || !cs.length ? ctx.breakouts.map(opt).join('') : `<optgroup label="Has this bid item">${cs.map(opt).join('')}</optgroup>` + (rest.length ? `<optgroup label="Other breakouts">${rest.map(opt).join('')}</optgroup>` : '');
   const eachB = (p.each || []).map(k => ctx.breakouts.find(b => b.key === k)), best = p.b && cs.find(b => b.key === p.b), sug = mode === 'suggest' && !r.how ? (best ? [best, ...cs.filter(b => b !== best)] : cs).slice(0, 4) : [];
   const why = r.how ? r.check : mode === 'manual' ? '' : (sug.length && best) || (p.each && mode === 'suggest') ? p.check : p.why;
-  const name = by === 'item' ? (l.bid ? `${fmtBid(l.bid)} ${l.bidDesc}` : l.component) : `${l.name}${l.src === 'sched' ? ' \u00b7 ' + l.list : ''}`;
-  const sub = by === 'item' ? (l.src === 'sched' && l.bid ? l.component : '') : [l.desc, l.sta && l.sta !== l.desc ? 'Sta. ' + l.sta : '', l.cty ? title(l.cty) : ''].filter(Boolean).join(' \u00b7 ');
+  const name = by === 'item' ? (l.bid ? `${fmtBid(l.bid)} ${l.bidDesc}` : l.component) : `${l.name}${l.src === 'sched' || l.sum ? ' \u00b7 ' + l.list : ''}`;
+  const sub = by === 'item' ? (l.component && l.bid ? l.component : '') : [l.sum && l.grp !== l.desc ? l.grp : '', l.sum ? '' : l.desc, l.sta && l.sta !== l.desc ? 'Sta. ' + l.sta : '', l.cty ? title(l.cty) : ''].filter(Boolean).join(' \u00b7 ');
   return `<div class="ln" data-id="${esc(l.id)}"><input type="checkbox" data-sel${sel.has(l.id) ? ' checked' : ''} aria-label="Select">
     <div><div class="t">${esc(name)}</div><div class="muted">${esc(sub)}</div></div>
     <div class="q">${l.ls ? 'LS' : fmtQ(l.qty) + ' ' + esc(l.unit)}</div>
@@ -352,7 +354,7 @@ function lineHtml(l) {
       <select class="input${r.how ? '' : ' none'}" data-pick aria-label="Breakout"><option value="">${r.how === 'hand' ? 'Undo my pick' : 'Pick a breakout'}</option>${split ? `<option value="!split" selected>${l.ls ? `Lump sum: 1 in each of ${esc(r.parts.map(x => x.b.no).join(', '))}` : `Split: ${esc(r.parts.map(x => `${x.b.no} (${fmtQ(x.q)})`).join(', '))}`}</option>` : ''}${opts}
         <option value="!dosplit">${l.ls ? 'Put in more than one breakout' : split ? 'Change the split' : 'Split between breakouts'}\u2026</option><option value="!none"${r.notPaid ? ' selected' : ''}>Not paid / no breakout</option></select>
       ${r.how ? `<span class="tag">${r.how === 'auto' ? 'auto' : 'by hand'}</span>` : ''}</div>
-    ${p.shares && r.how === 'auto' ? '<div class="why muted">Split by the AEB: the quantities still open in these breakouts add up to this line.</div>' : ''}${why ? `<div class="why warn">${esc(why)}</div>` : ''}</div>`;
+    ${p.shares && r.how === 'auto' ? '<div class="why muted">Split by the AEB: the quantities still open in these breakouts add up to this line.</div>' : ''}${l.dup && r.how === 'auto' && !why ? `<div class="why muted">${esc(l.dup)}, so it isn\u2019t counted twice.</div>` : ''}${why ? `<div class="why warn">${esc(why)}</div>` : ''}</div>`;
 }
 function renderBulk() { $('bulk').classList.toggle('hidden', !sel.size || !ctx); $('selN').textContent = `${sel.size} selected`; $('bulkSel').value = ''; }
 

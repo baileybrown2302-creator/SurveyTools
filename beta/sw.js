@@ -21,6 +21,7 @@ const ASSETS = [
   './lib/breakouts.js',
   './lib/sliexport.js',
   './lib/structlists.js',
+  './lib/sumsheets.js',
   './lib/ocrsnip.js',
   './csvconverter.html',
   './bidestimate.html',
