@@ -71,7 +71,8 @@ def test_links_and_escaping(new_page):
     row = pg.locator('#groups details', has_text='Chapters').first; row.locator('summary').click()
     assert row.locator('a', has_text='Surveying').get_attribute('href') == 'https://constructionkb.dot.nv.gov/knowledgebase/topics/construction_manual/surveying.htm'
     assert '&lt;b&gt;' in pg.evaluate("FTManuals.rowsHtml([{ year: '2024', title: '<b>x</b>', kind: '' }])")
-    for y, t in [('2014', 'NDOT Standard Specifications for Road and Bridge Construction'), ('2022', 'NDOT Standard Plans for Road and Bridge Construction'), ('2024', 'NDOT Standard Plans'), ('2019', 'NDOT Design Guide')]:
+    for y, t in [('2014', 'NDOT Standard Specifications for Road and Bridge Construction'), ('2022', 'NDOT Standard Plans for Road and Bridge Construction'), ('2024', 'NDOT Standard Plans'), ('2019', 'NDOT Design Guide'),
+                 ('2017', 'NDOT Construction Survey Manual'), ('2026', 'NDOT Field Inspection Guide')]:
         assert pg.evaluate("([year, t]) => FTManuals.linkFor({ year, kind: FTManuals.kindOf(t) }).exact", [y, t]), t
     assert pg.evaluate("FTManuals.DOCS.every(d => new Set(d.editions.map(e => e.year)).size === d.editions.length)")
     # an edition with no PDF of its own goes to NDOT's page and says so
