@@ -157,6 +157,7 @@
   <div id="mainArea" class="hidden">
     <div class="toolbar">
       <button class="btn btn-primary btn-small" onclick="openImport()">⤴ Import plan PDF</button>
+      <button class="btn btn-secondary btn-small" id="bkBtn" onclick="location.href='breakouts.html?src=sched&amp;project=' + encodeURIComponent(projId)" title="Assign the items to the AEB breakouts, and export them with their breakout">AEB breakouts</button>
       <button class="btn btn-secondary btn-small" onclick="openExport()" title="Export the items shown (current filters) to Excel or CSV">⤓ Export</button>
       <button class="btn btn-secondary btn-small" onclick="openAlignMap()">Alignments</button>
       <button class="btn btn-secondary btn-small" id="selectBtn" onclick="toggleSelect()">Select</button>

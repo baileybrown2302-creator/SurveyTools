@@ -12,7 +12,9 @@
   <script src="lib/schedules.js"></script>
   <script src="lib/ocrsnip.js"></script>
   <script src="lib/xlsxwrite.js"></script>
+  <script src="lib/structlists.js"></script>
   <script src="lib/sliexport.js"></script>
+  <script src="lib/breakouts.js"></script>
   <title>SLI Schedule Export — Field Tools</title>
   <!-- Office version only: linked from the Office sidebar (desktop/index.html) and opened by the QT workbook's SLI
        importer macro. Not on the phone home page. -->
@@ -177,9 +179,7 @@ async function selectProject(id) {
 }
 async function reload() {
   [items, contracts] = await Promise.all([ftGetScheduleItems(projId), ftGetBidContractsForProject(projId).catch(() => [])]);
-  bidItems = [];
-  for (const c of contracts) for (const b of c.breakouts || []) for (const it of b.items || []) if (it.bidItem && !bidItems.some(x => x.bidItem === it.bidItem)) bidItems.push(it);
-  bidItems.sort((a, b) => natCmp(a.bidItem, b.bidItem));
+  bidItems = X.bidItemsOf(contracts);
   $('bidList').innerHTML = bidItems.map(b => `<option value="${escHtml(b.bidItem)}">${escHtml(b.description)}</option>`).join('');
   $('noItems').classList.toggle('hidden', !!items.length);
   $('mapBtn').classList.toggle('hidden', !items.length);
@@ -213,21 +213,11 @@ async function renderPlanAlignments() {
 }
 
 // ── Bid item map: saved per project; the last choice for a component is also the default on other projects ──
-const projMap = () => ((conf.maps = conf.maps || {})[projId] = conf.maps[projId] || {});
-function bidFor(component, unit) {
-  const m = projMap();
-  if (component in m) { const n = m[component]; return n ? { bidItem: n, description: (bidItems.find(b => b.bidItem === n) || {}).description || '', how: 'set' } : null; }
-  const g = (conf.global || {})[component];
-  if (g && (!bidItems.length || bidItems.some(b => b.bidItem === g))) return { bidItem: g, description: (bidItems.find(b => b.bidItem === g) || {}).description || '', how: 'last' };
-  const s = X.suggest(component, unit, bidItems);
-  return s ? { bidItem: s.bidItem, description: s.description, how: 'auto' } : null;
-}
+const bidFor = (component, unit) => X.bidFor(component, unit, bidItems, conf, projId);
 async function setBid(component, v) {
-  v = String(v || '').replace(/\s+/g, '').trim();
-  projMap()[component] = v;
-  if (v) (conf.global = conf.global || {})[component] = v;
+  X.setBid(conf, projId, component, v);
   await ftSetSetting('ftSliExport', conf);
-  renderBids(); 
+  renderBids();
 }
 function bidMap() {
   const out = {};
@@ -370,6 +360,8 @@ async function exportFiles(list) {
   if (left && !confirm(`${left} item${left !== 1 ? 's' : ''} still need${left === 1 ? 's' : ''} a check. Export anyway? They are listed in the OCR Check column (highlighted).`)) return;
   const proj = projects.find(p => p.id === projId) || {}, bid = bidMap();
   const meta = { project: ftProjectTitle(proj), contractNo: proj.contractNumber || (contracts[0] || {}).contractNo || '', ea: proj.projectId || '', at: new Date().toLocaleString(), skip: skip() };
+  // AEB breakouts (Breakouts page): FT BREAKOUT and the Breakout columns of QUANTITIES
+  if (contracts.length) { const bk = await FTBreak.load(projId).catch(() => null); if (bk) meta.parts = (it, c) => FTBreak.partsOf(bk, it, c); }
   let n = 0;
   for (const d of list) {
     const data = FTXlsx.build(X.sheets(items, d, meta, bid));

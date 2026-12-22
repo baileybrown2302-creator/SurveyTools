@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en" data-ftd-width="1280">
+<head>
+<script src="lib/ft-ui.js"></script>
+<script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Field Tools">
+  <meta name="theme-color" content="#1a1a2e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <script src="db.js"></script><script src="lib/betaseed.js"></script>
+  <script src="lib/structlists.js"></script>
+  <script src="lib/schedules.js"></script>
+  <script src="lib/xlsxwrite.js"></script>
+  <script src="lib/sliexport.js"></script>
+  <script src="lib/breakouts.js"></script>
+  <title>AEB Breakouts — Field Tools</title>
+  <style>
+    :root {
+      --bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;
+      --text-primary:#111827;--text-secondary:#374151;--text-tertiary:#6b7280;--text-muted:#9ca3af;
+      --border-primary:#e5e7eb;--border-secondary:#d1d5db;--accent-blue:#3b82f6;--input-bg:#ffffff;--input-border:#d1d5db;
+      --warn-bg:#fffbeb;--warn-border:#fcd34d;--warn-text:#92400e;--ok-text:#15803d;
+    }
+    [data-theme="high-contrast"] {
+      --bg-primary:#000;--bg-secondary:#0a0a0a;--bg-tertiary:#111;--text-primary:#fff;--text-secondary:#f0f0f0;--text-tertiary:#ccc;--text-muted:#999;
+      --border-primary:#333;--border-secondary:#444;--input-bg:#111;--input-border:#555;--warn-bg:#2a2000;--warn-border:#a16207;--warn-text:#fcd34d;--ok-text:#4ade80;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;padding-bottom:110px;}
+    .hidden{display:none!important;}
+    .top-nav{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;background:var(--bg-secondary);border-bottom:1px solid var(--border-primary);position:sticky;top:0;z-index:20;}
+    .nav-back{color:var(--accent-blue);text-decoration:none;font-weight:600;}
+    .nav-title{flex:1;font-weight:800;font-size:1.05em;}
+    .content{padding:12px 14px;max-width:1280px;margin:0 auto;}
+    .btn{border:0;border-radius:9px;padding:9px 13px;font-weight:700;font-size:0.86em;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-block;}
+    .btn-primary{background:var(--accent-blue);color:#fff;}
+    .btn-secondary{background:var(--bg-tertiary);color:var(--text-primary);border:1px solid var(--border-secondary);}
+    .btn:disabled{opacity:.45;cursor:default;}
+    .input{width:100%;padding:9px 10px;border:1.5px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--text-primary);font-size:16px;font-family:inherit;}
+    .muted{color:var(--text-tertiary);font-size:0.85em;line-height:1.45;}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+    .panel{background:var(--bg-secondary);border:1px solid var(--border-primary);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
+    .panel h2{font-size:1em;font-weight:800;}
+    .box{border-radius:9px;padding:9px 11px;margin:8px 0;font-size:.88em;line-height:1.45;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);}
+    .seg{display:flex;background:var(--bg-tertiary);border:1px solid var(--border-secondary);border-radius:10px;padding:3px;gap:3px;}
+    .seg button{flex:1;border:0;background:none;border-radius:8px;padding:8px 10px;font-weight:700;font-size:0.86em;color:var(--text-secondary);cursor:pointer;font-family:inherit;}
+    .seg button.on{background:var(--bg-secondary);color:var(--accent-blue);box-shadow:0 1px 3px rgba(0,0,0,.12);}
+    .fold{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;text-align:left;font:inherit;color:inherit;cursor:pointer;}
+    .fold h2{flex:1;}
+    .chev{color:var(--text-muted);transition:transform .2s;}
+    .shut .chev{transform:rotate(-90deg);}
+    .shut .body{display:none;}
+    .bk{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--border-primary);cursor:pointer;width:100%;background:none;border-width:1px 0 0;font:inherit;color:inherit;text-align:left;}
+    .no{background:var(--accent-blue);color:#fff;border-radius:7px;padding:3px 8px;font-size:.8em;font-weight:800;flex-shrink:0;}
+    .bk .m{flex:1;min-width:0;}
+    .bk .d{font-weight:700;font-size:.9em;}
+    .warn{color:var(--warn-text);} .ok{color:var(--ok-text);}
+    .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none;}
+    .chips::-webkit-scrollbar{display:none;}
+    .chip{flex-shrink:0;border:1.5px solid var(--border-secondary);background:var(--bg-secondary);color:var(--text-secondary);border-radius:20px;padding:7px 12px;font-weight:700;font-size:.82em;cursor:pointer;font-family:inherit;white-space:nowrap;}
+    .chip.on{background:var(--accent-blue);border-color:var(--accent-blue);color:#fff;}
+    .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0;}
+    .filters #q{grid-column:1/-1;}
+    .grp{background:var(--bg-secondary);border:1.5px solid var(--border-primary);border-radius:12px;margin-bottom:8px;overflow:hidden;}
+    .gh{display:flex;align-items:center;gap:10px;padding:11px 12px;width:100%;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;}
+    .gh .m{flex:1;min-width:0;}
+    .gh .t{font-weight:700;font-size:.9em;}
+    .gh .c{font-size:.76em;font-weight:700;white-space:nowrap;}
+    .grp:not(.open) .chev{transform:rotate(-90deg);}
+    .gb{border-top:1px solid var(--border-primary);}
+    .cmp{background:var(--bg-tertiary);padding:8px 12px;font-size:.8em;overflow-x:auto;border-bottom:1px solid var(--border-primary);}
+    .cmp table{border-collapse:collapse;}
+    .cmp th,.cmp td{text-align:right;padding:2px 14px 2px 0;font-variant-numeric:tabular-nums;white-space:nowrap;}
+    .cmp th:first-child,.cmp td:first-child{text-align:left;}
+    .cmp th{color:var(--text-tertiary);font-weight:600;}
+    .ln{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;padding:10px 12px;border-bottom:1px solid var(--border-primary);align-items:start;}
+    .ln:last-child{border-bottom:0;}
+    .ln input[type=checkbox]{width:22px;height:22px;margin-top:1px;}
+    .ln .t{font-weight:700;font-size:.86em;}
+    .ln .q{font-weight:700;font-size:.84em;white-space:nowrap;font-variant-numeric:tabular-nums;}
+    .ln .pick{grid-column:2/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+    .ln select{width:auto;max-width:100%;flex:1 1 200px;font-size:16px;padding:7px 8px;}
+    .ln select.none{border-color:var(--warn-border);background:var(--warn-bg);color:var(--warn-text);}
+    .ln .why{grid-column:2/-1;font-size:.78em;line-height:1.4;}
+    .tag{border-radius:6px;padding:2px 7px;font-size:.72em;font-weight:700;background:var(--bg-tertiary);border:1px solid var(--border-secondary);color:var(--text-secondary);}
+    .sugg{border:1.5px solid var(--accent-blue);background:none;color:var(--accent-blue);border-radius:8px;padding:7px 11px;font-weight:700;font-size:.84em;cursor:pointer;font-family:inherit;}
+    .bidrow{padding:10px 12px;border-bottom:1px solid var(--border-primary);background:var(--bg-tertiary);}
+    #bulk{position:fixed;left:0;right:0;bottom:0;background:var(--bg-secondary);border-top:1px solid var(--border-secondary);padding:10px 14px max(10px,env(safe-area-inset-bottom));z-index:30;display:flex;gap:8px;align-items:center;box-shadow:0 -3px 12px rgba(0,0,0,.12);}
+    #bulk select{flex:1;min-width:0;max-width:460px;}
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:100;}
+    .sheet{background:var(--bg-secondary);width:100%;max-width:560px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom));}
+    @media(min-width:700px){.modal{align-items:center;}.sheet{border-radius:16px;}}
+    .sheet h3{font-size:1.05em;margin-bottom:6px;}
+    .rg{display:grid;grid-template-columns:70px 1fr 1fr 40px;gap:6px;margin-bottom:6px;align-items:center;}
+    .rg .l{font-size:.75em;color:var(--text-tertiary);font-weight:700;}
+    .sp{display:grid;grid-template-columns:1fr 110px;gap:8px;margin-bottom:8px;}
+    .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;max-width:90vw;}
+    .toast.show{opacity:1;}
+    html.ftd .filters{grid-template-columns:2fr 1fr 1fr 1fr;} html.ftd .filters #q{grid-column:auto;}
+    html.ftd .ln{grid-template-columns:auto minmax(0,1fr) 120px minmax(300px,420px);} html.ftd .ln .q{text-align:right;}
+    html.ftd .ln .pick{grid-column:4;grid-row:1;} html.ftd .ln .why{grid-column:4;} html.ftd .ln select{font-size:14px;}
+    html.ftd .bks{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;}
+  </style>
+<link rel="stylesheet" href="lib/desktop.css">
+<script src="lib/desktop.js"></script>
+<link rel="stylesheet" href="lib/ft-ui.css">
+</head>
+<body>
+<div class="top-nav">
+  <a href="index.html" class="nav-back">‹ Menu</a>
+  <span class="nav-title">AEB Breakouts</span>
+  <button class="btn btn-primary" id="expBtn" disabled>Export Excel</button>
+</div>
+<div class="content">
+  <select class="input" id="projSel" style="margin-bottom:12px" aria-label="Project"></select>
+  <div id="empty" class="panel hidden"></div>
+  <div id="main" class="hidden">
+    <div class="panel">
+      <div class="seg" id="mode"><button data-m="auto">Automatic</button><button data-m="suggest">Suggest</button><button data-m="manual">Manual</button></div>
+      <p class="muted" id="modeTxt" style="margin-top:8px"></p>
+      <div class="row" style="margin-top:8px" id="modeBtns"></div>
+    </div>
+    <div class="panel shut" id="bkPanel">
+      <button class="fold" id="bkFold"><h2>Breakouts and their stations</h2><span class="muted" id="bkSum"></span><span class="chev">&#9662;</span></button>
+      <div class="body"><p class="muted" style="margin:6px 0">Tap a breakout to correct its stations. The AEB itself is not changed.</p><div class="bks" id="bks"></div></div>
+    </div>
+    <div class="chips" id="show"></div>
+    <div class="filters">
+      <input class="input" id="q" type="search" placeholder="Search item no., note, station&hellip;">
+      <select class="input" id="fSrc" aria-label="Structure lists or schedules"></select>
+      <select class="input" id="fBk" aria-label="Breakout"></select>
+      <select class="input" id="grpBy" aria-label="Group by"><option value="bid">Group by bid item</option><option value="item">Group by note / schedule item</option></select>
+    </div>
+    <div id="list"></div>
+  </div>
+</div>
+<div id="bulk" class="hidden"><b id="selN"></b><select class="input" id="bulkSel" aria-label="Breakout for the selected lines"></select><button class="btn btn-secondary" id="selClear">Clear</button></div>
+<div id="modal" class="modal hidden"><div class="sheet" id="sheet"></div></div>
+<datalist id="bidList"></datalist>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const B = FTBreak, X = FTSli, $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let _tt; function toast(m, ms = 2600) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), ms); }
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const fmtQ = v => v == null ? '?' : (Math.round(v * 1000) / 1000).toLocaleString('en-US');
+const fmtBid = k => k.length === 7 ? k.slice(0, 3) + ' ' + k.slice(3) : k;
+let projects = [], projId = '', ctx = null, show = 'all', src = 'all', bkF = '', by = 'bid', open = new Set(), sel = new Set(), limit = new Map();
+const MODE_TXT = {
+  auto: 'Every line goes to the breakout that has its bid item and covers its station. You can change any of them, and your changes stay. Lines that fit more than one breakout are left for you to pick.',
+  suggest: 'Each line shows the breakouts that have its bid item, the best match first. Nothing is assigned until you tap one.',
+  manual: 'Pick the breakout for each line yourself, from the full list.',
+};
+
+// ── Project ──
+async function init() {
+  projects = await ftFillProjectSelect($('projSel'), '', '\u2014 Select project \u2014');
+  const live = projects.filter(p => !p.archived), qp = new URLSearchParams(location.search), last = await ftGetSetting('ftBreakView', null);
+  if (['struct', 'sched'].includes(qp.get('src'))) src = qp.get('src');
+  if (last && last.by) by = last.by;
+  projId = [qp.get('project'), last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : '');
+  $('projSel').value = projId; $('grpBy').value = by;
+  await load();
+}
+const saveView = () => ftSetSetting('ftBreakView', { projId, by });
+async function load() {
+  ctx = projId ? await B.load(projId) : null; open.clear(); sel.clear(); show = 'all'; bkF = '';
+  const q = '?project=' + encodeURIComponent(projId), link = (h, t) => `<a class="btn btn-primary" href="${h}${q}">${t}</a>`;
+  let e = '';
+  if (!projId) e = '<b>Pick a project</b>';
+  else if (!ctx.breakouts.length) e = `<b>No AEB for this project yet</b><p class="muted" style="margin:6px 0 10px">Breakouts come from the Agreement Estimate. Import its PDF in Bid Items and link it to this project.</p>${link('bidestimate.html', 'Open Bid Items')}`;
+  else if (!ctx.lines.length) e = `<b>Nothing to assign yet</b><p class="muted" style="margin:6px 0 10px">Read the structure lists and schedules from the plan set first.</p>${link('planset.html', 'Open Plan Set Import')}`;
+  $('empty').innerHTML = e; $('empty').classList.toggle('hidden', !e); $('main').classList.toggle('hidden', !!e); $('expBtn').disabled = !!e;
+  if (e) { renderBulk(); return; }
+  $('bidList').innerHTML = ctx.bidItems.map(b => `<option value="${esc(b.bidItem)}">${esc(b.description)}</option>`).join('');
+  if (!ctx.lines.some(l => l.src === src)) src = 'all';
+  render();
+}
+async function save() { try { await ftSaveBreakouts(ctx.rec); } catch (e) { toast('Could not save: ' + e.message, 5000); } }
+
+// ── Render ──
+function render() {
+  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === ctx.rec.mode));
+  $('modeTxt').textContent = MODE_TXT[ctx.rec.mode];
+  const c = B.count(ctx), autos = c.done - c.hand;
+  $('modeBtns').innerHTML = (autos ? `<button class="btn btn-secondary" id="lockBtn">Keep the ${autos.toLocaleString()} automatic picks as they are</button>` : '') + (c.hand ? `<button class="btn btn-secondary" id="clearBtn">Clear my ${c.hand.toLocaleString()} picks</button>` : '');
+  const chips = [['all', 'All', c.all], ['none', 'Needs a breakout', c.none], ['check', 'Check', c.check], ['hand', 'Picked by hand', c.hand]];
+  $('show').innerHTML = chips.map(([k, t, n]) => `<button class="chip${show === k ? ' on' : ''}" data-s="${k}">${t} ${n.toLocaleString()}</button>`).join('');
+  const has = s => ctx.lines.some(l => l.src === s);
+  $('fSrc').innerHTML = '<option value="all">Lists and schedules</option>' + (has('struct') ? '<option value="struct">Structure lists</option>' : '') + (has('sched') ? '<option value="sched">Schedules</option>' : '');
+  $('fSrc').value = src;
+  $('fBk').innerHTML = '<option value="">Any breakout</option>' + ctx.breakouts.map(b => `<option value="${esc(b.key)}">${esc(bkName(b))}</option>`).join('');
+  $('fBk').value = bkF;
+  $('bulkSel').innerHTML = `<option value="">Assign to\u2026</option>` + ctx.breakouts.map(b => `<option value="${esc(b.key)}">${esc(bkName(b))}</option>`).join('') + '<option value="!none">Not paid / no breakout</option><option value="!auto">Undo my pick</option>';
+  renderBreakouts(); renderList(); renderBulk();
+}
+const multi = () => ctx.contracts.length > 1;
+const bkName = b => `${b.no} ${b.desc}${multi() && b.contract ? ' (' + b.contract + ')' : ''}`;
+const WHY = { none: 'The AEB gives no stations', milepost: 'The AEB gives mileposts, not stations', unread: 'The AEB stations could not be read' };
+
+function renderBreakouts() {
+  const labels = new Set(ctx.lines.flatMap(l => l.at ? l.at.pts.map(p => p.a) : []).filter(Boolean)), n = new Map(), out = new Map();
+  for (const l of ctx.lines) for (const p of ctx.res.get(l.id).parts) {
+    n.set(p.b.key, (n.get(p.b.key) || 0) + 1);
+    if (l.at && p.b.ranges.length && B.inside(l.at, p.b.ranges) < 0.98) out.set(p.b.key, (out.get(p.b.key) || 0) + 1);
+  }
+  const same = b => b.ranges.length ? ctx.breakouts.filter(o => o !== b && B.rangeText(o.ranges) === B.rangeText(b.ranges) && [...b.items.keys()].some(k => o.items.has(k))) : [];
+  const noSta = ctx.breakouts.filter(b => !b.ranges.length).length;
+  $('bkSum').textContent = noSta ? `${noSta} without stations` : '';
+  $('bks').innerHTML = ctx.breakouts.map(b => {
+    const w = [], s = same(b), odd = b.ranges.filter(r => r.a && labels.size && !labels.has(r.a)).map(r => r.a);
+    if (!b.ranges.length && !b.edited) w.push(WHY[b.aeb.why] + (b.from || b.to ? `: ${b.from} ${b.to}`.trimEnd() : ''));
+    if (s.length) w.push(`Same stations as ${s.map(o => o.no).join(', ')}, so stations can\u2019t tell them apart`);
+    if (odd.length) w.push(`Nothing on the plans is on alignment ${odd.join(', ')}`);
+    if (out.get(b.key)) w.push(`${plural(out.get(b.key), 'line')} assigned here ${out.get(b.key) === 1 ? 'is' : 'are'} outside its stations`);
+    return `<button class="bk" data-bk="${esc(b.key)}"><span class="no">${esc(b.no)}</span><span class="m"><span class="d">${esc(b.desc)}</span>${multi() ? ` <span class="muted">${esc(b.contract)}</span>` : ''}
+      <div class="muted">${b.ranges.length ? esc(B.rangeText(b.ranges)) : 'No stations'}${b.edited ? ' <span class="tag">edited</span>' : ''} \u00b7 ${plural(n.get(b.key) || 0, 'line')}</div>
+      ${w.map(x => `<div class="muted warn">${esc(x)}</div>`).join('')}</span><span class="muted">Edit</span></button>`; }).join('');
+}
+
+const hay = l => [l.name, l.bid, fmtBid(l.bid), l.bidDesc, l.desc, l.sta, l.component, l.list, l.county, l.tab].join(' ').toUpperCase();
+function filtered() {
+  const q = $('q').value.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  return ctx.lines.filter(l => {
+    const r = ctx.res.get(l.id);
+    if (src !== 'all' && l.src !== src) return false;
+    if (show === 'none' && r.how) return false;
+    if (show === 'check' && !r.check) return false;
+    if (show === 'hand' && r.how !== 'hand') return false;
+    if (bkF && !r.parts.some(p => p.b.key === bkF)) return false;
+    if (!q.length) return true;
+    const h = hay(l); return q.every(w => h.includes(w));
+  });
+}
+function groups(list) {
+  const m = new Map();
+  for (const l of list) {
+    const k = by === 'bid' ? (l.bid ? 'b:' + l.bid : 'c:' + l.component + '|' + l.unit) : l.group;
+    if (!m.has(k)) m.set(k, { k, lines: [], l }); m.get(k).lines.push(l);
+  }
+  const out = [...m.values()];
+  return by === 'bid' ? out.sort((a, b) => (a.l.bid ? 1 : 0) - (b.l.bid ? 1 : 0) || B.natCmp(a.l.bid || a.l.component, b.l.bid || b.l.component)) : out;
+}
+const STEP = 60;                 // lines drawn at a time in an open group: some items have hundreds
+function renderList() {
+  const list = filtered(), gs = groups(list);
+  if (gs.length === 1) open.add(gs[0].k);
+  $('list').innerHTML = gs.length ? gs.map(groupHtml).join('') : `<div class="panel" style="text-align:center">${show === 'none' ? '<b class="ok">Every line has a breakout</b>' : 'Nothing matches'}</div>`;
+}
+function groupHtml(g) {
+  const l = g.l, isOpen = open.has(g.k), left = g.lines.filter(x => !ctx.res.get(x.id).how).length, chk = g.lines.filter(x => ctx.res.get(x.id).check).length;
+  const aeb = l.bid && ctx.breakouts.map(b => b.items.get(l.bid)).find(Boolean);
+  const t = by === 'item' ? `${esc(l.name)} <span class="muted">${esc(l.list)}</span>` : l.bid ? `${esc(fmtBid(l.bid))} ${esc((aeb && aeb.desc) || l.bidDesc)}` : `${esc(l.component)} <span class="muted">no bid item</span>`;
+  const sub = by === 'item' ? [l.desc, l.sta].filter(Boolean).join(' \u00b7 ') : plural(g.lines.length, 'line');
+  const st = left ? `<span class="c warn">${left} to assign</span>` : chk ? `<span class="c warn">${chk} to check</span>` : '<span class="c ok">\u2713 assigned</span>';
+  let body = '';
+  if (isOpen) {
+    const max = limit.get(g.k) || STEP, all = g.lines.every(x => sel.has(x.id));
+    body = `<div class="gb">${by === 'bid' ? compareHtml(l) : ''}` +
+      (g.lines.length > 1 ? `<div style="padding:8px 12px 0"><button class="btn btn-secondary" data-all="${esc(g.k)}">${all ? 'Unselect all' : `Select all ${g.lines.length}`}</button></div>` : '') +
+      g.lines.slice(0, max).map(lineHtml).join('') + (g.lines.length > max ? `<div style="padding:10px 12px"><button class="btn btn-secondary" data-more="${esc(g.k)}">Show ${Math.min(STEP, g.lines.length - max)} more of ${g.lines.length - max}</button></div>` : '') + '</div>';
+  }
+  return `<div class="grp${isOpen ? ' open' : ''}"><button class="gh" data-g="${esc(g.k)}"><span class="m"><span class="t">${t}</span><div class="muted">${esc(sub)}</div></span>${st}<span class="chev">\u25be</span></button>${body}</div>`;
+}
+// The breakouts with this bid item: AEB quantity next to what is assigned to each
+function compareHtml(l) {
+  if (!l.bid) return bidPickHtml(l);
+  const ts = B.totals(ctx).filter(t => t.key === l.bid), hs = ts.some(t => t.struct != null), hc = ts.some(t => t.sched != null);
+  if (!ts.length) return `<div class="cmp warn">This bid item is not in the project\u2019s AEB.</div>${l.src === 'sched' ? bidPickHtml(l) : ''}`;
+  return `<div class="cmp"><table><tr><th>Breakout</th><th>Stations</th><th>AEB</th>${hs ? '<th>Structure lists</th>' : ''}${hc ? '<th>Schedules</th>' : ''}</tr>` +
+    ts.map(t => `<tr><td><b>${esc(t.b.no)}</b> ${esc(t.b.desc)}</td><td>${esc(B.rangeText(t.b.ranges) || 'none')}</td><td>${t.aeb == null ? 'not in it' : fmtQ(t.aeb)} ${esc(t.unit)}</td>${hs ? `<td>${t.struct == null ? '' : fmtQ(t.struct)}</td>` : ''}${hc ? `<td>${t.sched == null ? '' : fmtQ(t.sched)}</td>` : ''}</tr>`).join('') + '</table></div>';
+}
+function bidPickHtml(l) {
+  const cs = X.candidates(l.component, l.unit, ctx.bidItems, 4);
+  return `<div class="bidrow"><div class="muted">Which bid item pays for ${esc(l.component)}? Saved for this project and used by the SLI export too.</div>
+    <div class="row" style="margin-top:6px"><input class="input" style="max-width:180px" list="bidList" placeholder="item no." data-bid="${esc(l.component)}" aria-label="Bid item">${cs.map(c => `<button class="sugg" data-bidpick="${esc(c.bidItem)}" data-comp="${esc(l.component)}">${esc(c.bidItem)} ${esc(c.description)}</button>`).join('')}</div></div>`;
+}
+function lineHtml(l) {
+  const r = ctx.res.get(l.id), p = r.p, mode = ctx.rec.mode, split = r.parts.length > 1, val = split ? '!split' : r.notPaid ? '!none' : r.parts.length ? r.parts[0].b.key : '';
+  const opt = b => `<option value="${esc(b.key)}"${b.key === val ? ' selected' : ''}>${esc(bkName(b))}</option>`;
+  const cs = p.cands, rest = ctx.breakouts.filter(b => !cs.includes(b));
+  const opts = mode === 'manual' || !cs.length ? ctx.breakouts.map(opt).join('') : `<optgroup label="Has this bid item">${cs.map(opt).join('')}</optgroup>` + (rest.length ? `<optgroup label="Other breakouts">${rest.map(opt).join('')}</optgroup>` : '');
+  const best = p.b && cs.find(b => b.key === p.b), sug = mode === 'suggest' && !r.how ? (best ? [best, ...cs.filter(b => b !== best)] : cs).slice(0, 4) : [];
+  const why = r.how ? r.check : mode === 'manual' ? '' : sug.length && best ? p.check : p.why;
+  const title = by === 'item' ? (l.bid ? `${fmtBid(l.bid)} ${l.bidDesc}` : l.component) : `${l.name}${l.src === 'sched' ? ' \u00b7 ' + l.list : ''}`;
+  const sub = by === 'item' ? (l.src === 'sched' && l.bid ? l.component : '') : [l.desc, l.sta && l.sta !== l.desc ? 'Sta. ' + l.sta : ''].filter(Boolean).join(' \u00b7 ');
+  return `<div class="ln" data-id="${esc(l.id)}"><input type="checkbox" data-sel${sel.has(l.id) ? ' checked' : ''} aria-label="Select">
+    <div><div class="t">${esc(title)}</div><div class="muted">${esc(sub)}</div></div>
+    <div class="q">${l.ls ? 'LS' : fmtQ(l.qty) + ' ' + esc(l.unit)}</div>
+    <div class="pick">${sug.map((b, i) => `<button class="sugg" data-to="${esc(b.key)}"${i === 0 && best ? ' style="background:var(--accent-blue);color:#fff"' : ''}>${esc(b.no)} ${esc(b.desc)}</button>`).join('')}
+      <select class="input${r.how ? '' : ' none'}" data-pick aria-label="Breakout"><option value="">${r.how === 'hand' ? 'Undo my pick' : 'Pick a breakout'}</option>${split ? `<option value="!split" selected>Split: ${esc(r.parts.map(x => `${x.b.no} (${fmtQ(x.q)})`).join(', '))}</option>` : ''}${opts}
+        <option value="!dosplit">${split ? 'Change the split' : 'Split between breakouts'}\u2026</option><option value="!none"${r.notPaid ? ' selected' : ''}>Not paid / no breakout</option></select>
+      ${r.how ? `<span class="tag">${r.how === 'auto' ? 'auto' : 'by hand'}</span>` : ''}</div>
+    ${why ? `<div class="why warn">${esc(why)}</div>` : ''}</div>`;
+}
+function renderBulk() { $('bulk').classList.toggle('hidden', !sel.size || !ctx); $('selN').textContent = `${sel.size} selected`; $('bulkSel').value = ''; }
+
+// ── Assign ──
+async function put(ids, v) {
+  B.assign(ctx, ids, v === '!none' ? [] : v === '!auto' || !v ? null : [{ b: v }]);
+  render(); await save();
+}
+const lineOf = el => { const d = el.closest('.ln'); return d && ctx.lines.find(l => l.id === d.dataset.id); };
+$('list').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+  if (d.g) { open.has(d.g) ? open.delete(d.g) : open.add(d.g); renderList(); }
+  else if (d.more) { limit.set(d.more, (limit.get(d.more) || STEP) + STEP); renderList(); }
+  else if (d.all) { const ls = groups(filtered()).find(g => g.k === d.all).lines, on = !ls.every(l => sel.has(l.id)); ls.forEach(l => on ? sel.add(l.id) : sel.delete(l.id)); renderList(); renderBulk(); }
+  else if (d.to) await put([lineOf(t).id], d.to);
+  else if (d.bidpick) await setBid(d.comp, d.bidpick);
+});
+$('list').addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.sel !== undefined) { const id = lineOf(t).id; t.checked ? sel.add(id) : sel.delete(id); renderBulk(); }
+  else if (t.dataset.pick !== undefined) { const l = lineOf(t); if (t.value === '!dosplit') { openSplit(l); renderList(); } else if (t.value !== '!split') await put([l.id], t.value); }
+  else if (t.dataset.bid) await setBid(t.dataset.bid, t.value);
+});
+async function setBid(comp, v) {
+  ctx.conf = (await ftGetSetting('ftSliExport', null)) || {};
+  X.setBid(ctx.conf, projId, comp, v); await ftSetSetting('ftSliExport', ctx.conf);
+  B.rebuild(ctx); if (v) open.add('b:' + B.bidKey(v)); render(); toast(v ? `${comp} is paid as ${v}` : 'Bid item cleared');
+}
+$('bulkSel').onchange = async e => { if (!e.target.value) return; const n = sel.size, ids = [...sel]; sel.clear(); await put(ids, e.target.value); toast(`${plural(n, 'line')} changed`); };
+$('selClear').onclick = () => { sel.clear(); renderList(); renderBulk(); };
+$('mode').onclick = async e => { const m = e.target.dataset.m; if (!m) return; ctx.rec.mode = m; B.resolveAll(ctx); render(); await save(); };
+$('modeBtns').onclick = async e => {
+  if (e.target.id === 'lockBtn') { B.lock(ctx); toast('Automatic picks kept'); }
+  else if (e.target.id === 'clearBtn') { if (!confirm('Clear every breakout picked by hand, splits included? Automatic picks are worked out again.')) return; ctx.rec.set = {}; B.resolveAll(ctx); }
+  else return;
+  render(); await save();
+};
+$('show').onclick = e => { const s = e.target.dataset.s; if (!s) return; show = s; sel.clear(); render(); };
+$('fSrc').onchange = e => { src = e.target.value; sel.clear(); render(); };
+$('fBk').onchange = e => { bkF = e.target.value; sel.clear(); render(); };
+$('grpBy').onchange = e => { by = e.target.value; open.clear(); saveView(); renderList(); };
+let _qt; $('q').oninput = () => { clearTimeout(_qt); _qt = setTimeout(() => { if (ctx) { sel.clear(); renderList(); renderBulk(); } }, 150); };
+$('projSel').onchange = async e => { projId = e.target.value; saveView(); await load(); };
+$('bkFold').onclick = () => $('bkPanel').classList.toggle('shut');
+
+// ── A breakout's stations ──
+const closeModal = () => $('modal').classList.add('hidden');
+$('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
+$('bks').onclick = e => { const b = e.target.closest('[data-bk]'); if (b) openRanges(b.dataset.bk); };
+function openRanges(key) {
+  const b = ctx.breakouts.find(x => x.key === key), aeb = `${b.from} to ${b.to}`.replace(/^ to $/, '').trim(), cover = B.rangeFromLines(ctx, key);
+  const rowHtml = r => `<div class="rg"><input class="input" data-a value="${esc(r.a)}" placeholder="any" aria-label="Alignment"><input class="input" data-f value="${r.f == null ? '' : B.fmtSta(r.f)}" placeholder="10+00" aria-label="From station"><input class="input" data-t value="${r.t == null ? '' : B.fmtSta(r.t)}" placeholder="24+50" aria-label="To station"><button class="btn btn-secondary" data-del aria-label="Remove">\u2715</button></div>`;
+  const fill = rs => { $('rgs').innerHTML = (rs.length ? rs : [{ a: '' }]).map(rowHtml).join(''); };
+  $('sheet').innerHTML = `<h3>Breakout ${esc(b.no)}: ${esc(b.desc)}</h3><p class="muted">AEB stations: ${esc(aeb || 'none')}</p>
+    <div class="rg" style="margin-top:10px"><span class="l">Alignment</span><span class="l">From</span><span class="l">To</span><span></span></div><div id="rgs"></div>
+    <div class="row"><button class="btn btn-secondary" id="rgAdd">+ Another range</button>${cover.length ? '<button class="btn btn-secondary" id="rgCover">Use the stations of its lines</button>' : ''}${b.edited ? '<button class="btn btn-secondary" id="rgAeb">Back to the AEB</button>' : ''}</div>
+    <p class="muted" style="margin-top:8px">Leave the alignment empty to match any. Leave the stations empty if this breakout has none.</p><div id="rgErr" class="box hidden"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-secondary" id="rgCancel">Cancel</button><button class="btn btn-primary" id="rgSave">Save</button></div>`;
+  fill(b.ranges); $('modal').classList.remove('hidden');
+  $('rgAdd').onclick = () => $('rgs').insertAdjacentHTML('beforeend', rowHtml({ a: '' }));
+  $('rgs').onclick = e => { if (e.target.dataset.del !== undefined) e.target.closest('.rg').remove(); };
+  if ($('rgCover')) $('rgCover').onclick = () => fill(cover);
+  const done = async () => { closeModal(); B.rebuild(ctx); render(); await save(); const c = B.count(ctx); toast(`Stations saved. ${c.none ? plural(c.none, 'line') + ' still need a breakout' : 'Every line has a breakout'}`); };
+  // drop what was saved under this breakout's older key too (the AEB imported again)
+  const drop = () => { const ids = new Set(ctx.breakouts.map(x => x.key)); for (const k of Object.keys(ctx.rec.ranges)) if (k === key || (!ids.has(k) && k.endsWith('|' + b.no))) delete ctx.rec.ranges[k]; };
+  if ($('rgAeb')) $('rgAeb').onclick = async () => { drop(); await done(); };
+  $('rgCancel').onclick = closeModal;
+  $('rgSave').onclick = async () => {
+    const out = []; let bad = '';
+    for (const d of $('rgs').children) {
+      const [a, f, t] = ['a', 'f', 't'].map(k => d.querySelector(`[data-${k}]`).value.trim());
+      if (!f && !t) continue;
+      const F1 = B.parseStation(f, true), T1 = B.parseStation(t, true);
+      if (!F1 || !T1) { bad = `Type both stations like 10+00 (${f || 'empty'} to ${t || 'empty'})`; break; }
+      out.push({ a: a.toUpperCase().replace(/[^A-Z0-9]/g, '') || F1.a || T1.a, f: Math.min(F1.sta, T1.sta), t: Math.max(F1.sta, T1.sta) });
+    }
+    if (bad) { $('rgErr').textContent = bad; $('rgErr').classList.remove('hidden'); return; }
+    drop(); if (B.rangeText(out) !== B.rangeText(b.aeb.r)) ctx.rec.ranges[key] = out;
+    await done();
+  };
+}
+
+// ── Split one line between breakouts ──
+function openSplit(l) {
+  const r = ctx.res.get(l.id), q = l.qty || 0;
+  let rows = r.parts.length > 1 ? r.parts.map(p => ({ b: p.b.key, q: p.q })) : r.p.split ? r.p.split.map(s => ({ b: s.b, q: Math.round(q * s.share * 100) / 100 }))
+    : [...new Set([...(r.parts.map(p => p.b.key)), ...r.p.cands.map(b => b.key)])].slice(0, 2).map((b, i) => ({ b, q: i ? 0 : q }));
+  while (rows.length < 2) rows.push({ b: '', q: 0 });
+  if (r.parts.length < 2 && r.p.split) rows[rows.length - 1].q = Math.round((q - rows.slice(0, -1).reduce((s, x) => s + x.q, 0)) * 100) / 100;
+  const rowHtml = x => `<div class="sp"><select class="input" data-b aria-label="Breakout"><option value="">Pick a breakout</option>${ctx.breakouts.map(b => `<option value="${esc(b.key)}"${b.key === x.b ? ' selected' : ''}>${esc(bkName(b))}</option>`).join('')}</select><input class="input" data-q inputmode="decimal" value="${x.q || ''}" aria-label="Quantity"></div>`;
+  $('sheet').innerHTML = `<h3>Split ${esc(l.name)}</h3><p class="muted">${esc(l.bid ? fmtBid(l.bid) + ' ' + l.bidDesc : l.component)}: ${l.ls ? 'lump sum (1)' : fmtQ(l.qty) + ' ' + esc(l.unit)}${r.p.split ? '. Started from how much of it is inside each breakout\u2019s stations.' : ''}</p>
+    <div id="sps" style="margin-top:10px">${rows.map(rowHtml).join('')}</div><button class="btn btn-secondary" id="spAdd">+ Another breakout</button>
+    <p id="spSum" class="muted" style="margin-top:8px"></p><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-secondary" id="spCancel">Cancel</button><button class="btn btn-primary" id="spSave">Save</button></div>`;
+  $('modal').classList.remove('hidden');
+  const read = () => [...$('sps').children].map(d => ({ b: d.querySelector('[data-b]').value, q: parseFloat(d.querySelector('[data-q]').value.replace(/,/g, '')) || 0 })).filter(x => x.b && x.q);
+  const left = () => Math.round((q - read().reduce((s, x) => s + x.q, 0)) * 1e4) / 1e4;
+  const sum = () => { const d = left(); $('spSum').textContent = l.qty == null ? '' : Math.abs(d) < 0.005 ? 'Adds up to the plan quantity' : d > 0 ? `${fmtQ(d)} left to give out` : `${fmtQ(-d)} more than the plan quantity`; $('spSum').className = 'muted ' + (Math.abs(d) < 0.005 ? 'ok' : 'warn'); };
+  $('sps').oninput = sum; sum();
+  $('spAdd').onclick = () => { $('sps').insertAdjacentHTML('beforeend', rowHtml({ b: '', q: Math.max(0, left()) })); sum(); };
+  $('spCancel').onclick = closeModal;
+  $('spSave').onclick = async () => {
+    const m = new Map(); for (const x of read()) m.set(x.b, Math.round(((m.get(x.b) || 0) + x.q) * 1e4) / 1e4);
+    const parts = [...m].map(([b, v]) => ({ b, q: v }));
+    if (!parts.length) { toast('Pick a breakout and type its quantity'); return; }
+    if (l.qty != null && Math.abs(left()) >= 0.005) { toast('The quantities must add up to the plan quantity'); return; }
+    B.assign(ctx, [l.id], parts.length === 1 ? [{ b: parts[0].b }] : parts); closeModal(); render(); await save();
+  };
+}
+
+// ── Export ──
+$('expBtn').onclick = async () => {
+  const c = B.count(ctx);
+  if ((c.none || c.check) && !confirm(`${[c.none ? plural(c.none, 'line') + ' without a breakout' : '', c.check ? plural(c.check, 'line') + ' to check' : ''].filter(Boolean).join(' and ')}. Export anyway? They are marked in yellow with the reason.`)) return;
+  const proj = projects.find(p => p.id === projId) || {}, base = (ftProjectTitle(proj) || 'project').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+  const meta = { project: ftProjectTitle(proj), contractNo: proj.contractNumber || (ctx.contracts[0] || {}).contractNo || '', ea: proj.projectId || '', at: new Date().toLocaleString() };
+  try { if (await ftSaveTextFile(FTXlsx.build(B.sheets(ctx, meta)), `${base}_breakouts_${new Date().toLocaleDateString('en-CA')}.xlsx`, FTXlsx.MIME)) toast('Exported'); }
+  catch (e) { toast('Export failed: ' + e.message, 5000); }
+};
+
+init().catch(e => { console.error(e); $('empty').classList.remove('hidden'); $('empty').textContent = 'Could not load: ' + e.message; });
+</script>
+</body>
+</html>

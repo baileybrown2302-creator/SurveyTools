@@ -123,6 +123,7 @@
   </div>
   <div class="tabs hidden" id="tabs"></div>
   <div class="row hidden" id="listBar" style="justify-content:flex-end">
+    <button class="btn btn-secondary" id="bkBtn" onclick="location.href='breakouts.html?src=struct&amp;project=' + encodeURIComponent(projId)" title="Assign the notes to the AEB breakouts, and export them with their breakout">AEB breakouts</button>
     <button class="btn btn-secondary" id="xlsxBtn" onclick="exportFile('xlsx')" title="Save the tab and search on screen as an Excel workbook: a tab per list">Export Excel</button>
     <button class="btn btn-secondary" id="csvBtn" onclick="exportFile('csv')" title="Save the tab and search on screen as one CSV table">Export CSV</button>
     <button class="btn btn-secondary" id="expandBtn" onclick="expandAll()">Expand all</button>
