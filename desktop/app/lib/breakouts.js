@@ -10,6 +10,7 @@
      { projectId, mode: 'auto' | 'suggest' | 'manual',
        county: { <breakout key>: ['LYON'] },                                  corrected county of a breakout; [] = any
        counties: { LYON: [{ a: 'X', f, t }] },                               where a county is, when typed in
+       aligns: { CA: 'LYON' },                                               county of an alignment no county heading covers, when confirmed
        ranges: { <breakout key>: [{ a: 'S1', f: 1000, t: 2463.3 }] },       a: alignment ('' = any); [] = no stations
        set: { <line id>: [{ b: <breakout key>, q: 12.5 }] } }               picked by hand; q only when split; [] = not paid
    Many AEBs give every breakout the whole project's stations and repeat the same work per county. Those stations say
@@ -81,6 +82,38 @@
       cs.forEach(([c, r], i) => out[c].ranges.push({ a, f: i ? r.f : 0, t: i < cs.length - 1 ? r.t : FAR }));
     }
     for (const n of names) if (rec.counties && rec.counties[n]) out[n] = { ranges: rec.counties[n], edited: true };
+    return out;
+  }
+
+  // An alignment no county heading covers: the county the user confirmed (rec.aligns), else a guess to be checked, from
+  // where it runs next to an alignment whose county is known, and from bid items only one county's breakouts have.
+  // Adds the alignment to `counties` and returns the guesses: [{ a, c, why }]
+  const NEAR = 1000;                 // feet from the other alignment
+  function placeAligns(counties, all, lines, rec, aligns) {
+    const names = Object.keys(counties), out = [], known = a => names.some(c => counties[c].ranges.some(r => !lab(r.a) || lab(r.a) === a));
+    if (names.length < 2) return out;
+    const on = new Map(); for (const l of lines) if (l.at) for (const p of l.at.pts) if (p.a && !known(p.a)) { if (!on.has(p.a)) on.set(p.a, []); on.get(p.a).push({ l, sta: p.sta }); }
+    const T = root.FTAlign, als = (aligns || []).filter(a => a.poly && a.poly.xs && a.poly.xs.length > 1), found = [];
+    for (const [a, ps] of on) {
+      const own = (rec.aligns || {})[a]; if (names.includes(own)) { found.push([a, own]); continue; }
+      const me = als.find(x => lab(x.name) === a), near = new Map(), others = me ? als.filter(x => lab(x.name) !== a && known(lab(x.name))) : [];
+      if (others.length) for (const sta of new Set(ps.map(p => p.sta))) {
+        const pt = T.pointAt(me.poly, T.internalSta(me, sta), 0); let best = null;
+        for (const o of others) { const so = T.stationOffset(o.poly, pt.x, pt.y); if (so && so.dist <= NEAR && (!best || so.dist < best.d)) best = { o, d: so.dist, sta: T.displaySta(o, so.sta) }; }
+        const c = best && names.filter(n => counties[n].ranges.some(r => (!lab(r.a) || lab(r.a) === lab(best.o.name)) && best.sta >= r.f - TOL && best.sta <= r.t + TOL));
+        if (c && c.length === 1) near.set(c[0], lab(best.o.name));
+      }
+      const votes = new Map();
+      for (const { l } of ps) { if (!l.bid || l.at.pts.some(p => p.a !== a)) continue;
+        const bs = all.filter(b => b.items.has(l.bid)), cs = new Set(bs.flatMap(b => b.counties)); if (bs.length && bs.every(b => b.counties.length === 1) && cs.size === 1) { const c = [...cs][0]; if (!votes.has(c)) votes.set(c, new Set()); votes.get(c).add(l.bid); } }
+      const cs = new Set([...near.keys(), ...votes.keys()]); if (cs.size !== 1) continue;       // nothing found, or they disagree
+      const c = [...cs][0], v = votes.has(c) ? votes.get(c).size : 0, why = [];
+      if (!near.has(c) && v < 2) continue;
+      if (near.has(c)) why.push(`it runs next to "${near.get(c)}", which is in that county`);
+      if (v) why.push(`${v} of its bid items ${v === 1 ? 'is' : 'are'} only in that county\u2019s breakouts`);
+      found.push([a, c]); out.push({ a, c, why: why.join(', and ') });
+    }
+    for (const [a, c] of found) counties[c].ranges = counties[c].ranges.concat({ a, f: 0, t: FAR });
     return out;
   }
 
@@ -233,8 +266,9 @@
       const per = perCounty(cty.cross);
       if (per.every(x => x.b && x.b === per[0].b)) return pick(per[0].b);
       if (line.ls && per.every(x => x.b)) return each(uniq(per));
-      const sum = per.reduce((s, x) => s + x.f, 0);
-      return none(`Crosses from ${cty.cross.map(x => x.c).join(' to ')}: pick one${line.at.range ? ' or split it' : ''}`, line.at.range && per.every(x => x.b) ? per.map(x => ({ b: x.b.key, share: x.f / sum })) : null);
+      const sum = per.reduce((s, x) => s + x.f, 0), out = none(`Crosses from ${cty.cross.map(x => x.c).join(' to ')}: pick one or split it`, line.at.range && per.every(x => x.b) ? per.map(x => ({ b: x.b.key, share: x.f / sum })) : null);
+      if (per.every(x => x.b)) out.cross = uniq(per).map(b => b.key);
+      return out;
     }
     // a lump sum from one alignment to another, when the county of one of them isn't known
     if (line.ls && !cty.c && line.at && Object.keys(counties || {}).length > 1 && new Set(line.at.pts.map(p => p.a)).size > 1) {
@@ -277,7 +311,11 @@
 
   // What a line is assigned to now: { parts: [{ b: breakout, q }], how: 'hand' | 'auto' | '', notPaid, check, p: proposal }
   function resolve(line, ctx) {
-    const p = propose(line, ctx.breakouts, ctx.counties), saved = ctx.rec.set[line.id];
+    const p = propose(line, ctx.breakouts, ctx.counties), g = ctx.guess.length && !countiesIn(line.county).length && line.at && ctx.guess.find(x => line.at.pts.some(q => q.a === x.a)), saved = ctx.rec.set[line.id];
+    if (g && !p.check && (p.b || p.each)) {      // the pick hangs on a county that was guessed
+      const q = propose(line, ctx.breakouts, ctx.sure);
+      if (q.b !== p.b || String(q.each) !== String(p.each) || q.check) p.check = `"${g.a}" is taken to be in ${g.c}. Check it under Breakouts, counties and stations`;
+    }
     if (saved) {
       const parts = saved.map(s => ({ b: byKey(ctx.breakouts, s.b), q: s.q }));
       if (parts.every(x => x.b)) {
@@ -294,15 +332,42 @@
     if (ctx.rec.mode === 'auto' && p.b) return { parts: [{ b: byKey(ctx.breakouts, p.b), q: line.qty }], how: 'auto', notPaid: false, check: p.check, p };
     return { parts: [], how: '', notPaid: false, check: '', p };
   }
-  function resolveAll(ctx) { ctx.res = new Map(ctx.lines.map(l => [l.id, resolve(l, ctx)])); return ctx.res; }
+  // One note can hold a bid item's whole quantity for several breakouts. When what the AEB still has open in those
+  // breakouts adds up to it, those are the shares.
+  function fromAeb(line, r, ctx) {
+    const p = r.p, one = line.at && !line.at.range && new Set(line.at.pts.map(x => x.a + x.sta)).size === 1;
+    if (r.how || r.notPaid || line.ls || !line.bid || !(line.qty > 0) || p.cands.length < 2 || one) return null;
+    const used = new Map();
+    for (const l of ctx.lines) { if (l === line || l.src !== line.src || l.bid !== line.bid) continue;
+      const o = ctx.res.get(l.id); if (o.notPaid) continue; if (!o.how) return null;                // another one is open too: can't tell
+      for (const x of o.parts) used.set(x.b.key, (used.get(x.b.key) || 0) + (+x.q || 0)); }
+    const tol = Math.max(0.01, line.qty * 0.005), open = bs => bs.map(b => ({ b: b.key, q: round(b.items.get(line.bid).qty - (used.get(b.key) || 0)) })).filter(x => x.q > tol);
+    for (const bs of [p.cross && p.cross.length > 1 ? p.cands.filter(b => p.cross.includes(b.key)) : null, p.cands]) {
+      const xs = bs ? open(bs) : [], sum = xs.reduce((s, x) => s + x.q, 0);
+      if (xs.length < 2 || Math.abs(sum - line.qty) > tol) continue;
+      xs[xs.length - 1].q = round(line.qty - xs.slice(0, -1).reduce((s, x) => s + x.q, 0));
+      return xs;
+    }
+    return null;
+  }
+  function resolveAll(ctx) {
+    ctx.res = new Map(ctx.lines.map(l => [l.id, resolve(l, ctx)]));
+    const hits = ctx.lines.map(l => [l, fromAeb(l, ctx.res.get(l.id), ctx)]).filter(x => x[1]);
+    for (const [l, xs] of hits) {
+      const r = ctx.res.get(l.id); r.p.shares = xs; r.p.why = 'The AEB quantities of these breakouts add up to this line';
+      if (ctx.rec.mode === 'auto') Object.assign(r, { parts: xs.map(x => ({ b: byKey(ctx.breakouts, x.b), q: x.q })), how: 'auto' });
+    }
+    return ctx.res;
+  }
 
   // ── Project ──
   async function load(projectId) {
     const [rec0, contracts, sl, items, conf] = await Promise.all([root.ftGetBreakouts(projectId), root.ftGetBidContractsForProject(projectId).catch(() => []), root.ftGetStructureLists(projectId).catch(() => null),
       root.ftGetScheduleItems(projectId).catch(() => []), root.ftGetSetting('ftSliExport', null)]);
+    const A = root.FTAlign, aligns = !A ? [] : (await A.getForProject(projectId).catch(() => [])).flatMap(a => { try { const x = A.convertAlign(a, 'usft'); x.poly = A.buildPolyline(x, 'usft'); return [x]; } catch (e) { return []; } });
     const rec = Object.assign({ projectId, mode: 'auto' }, rec0, { projectId });
-    rec.ranges = rec.ranges || {}; rec.county = rec.county || {}; rec.counties = rec.counties || {}; rec.set = rec.set || {}; if (!MODES.includes(rec.mode)) rec.mode = 'auto';
-    const ctx = { projectId, rec, contracts, items, conf: conf || {}, lists: (sl && sl.lists) || [], bidItems: X().bidItemsOf(contracts) };
+    rec.ranges = rec.ranges || {}; rec.county = rec.county || {}; rec.counties = rec.counties || {}; rec.aligns = rec.aligns || {}; rec.set = rec.set || {}; if (!MODES.includes(rec.mode)) rec.mode = 'auto';
+    const ctx = { projectId, rec, contracts, items, conf: conf || {}, aligns, lists: (sl && sl.lists) || [], bidItems: X().bidItemsOf(contracts) };
     return rebuild(ctx);
   }
   const isLS = u => /^(LS|L\.S\.|LUMP( SUM)?|LSUM)$/i.test(clean(u));
@@ -313,6 +378,8 @@
     const lump = new Set(ctx.breakouts.flatMap(b => [...b.items.values()].filter(i => isLS(i.unit)).map(i => i.key)));
     for (const l of ctx.lines) if (l.ls || isLS(l.unit) || lump.has(l.bid)) { l.ls = true; l.planQty = l.qty; l.qty = 1; }
     ctx.counties = countyRanges(ctx.breakouts, ctx.lines, ctx.rec);
+    ctx.guess = placeAligns(ctx.counties, ctx.breakouts, ctx.lines, ctx.rec, ctx.aligns);
+    ctx.sure = Object.fromEntries(Object.entries(ctx.counties).map(([c, o]) => [c, { ...o, ranges: o.ranges.filter(r => !ctx.guess.some(g => g.a === r.a && g.c === c)) }]));
     for (const l of ctx.lines) l.cty = countiesIn(l.county)[0] || countyOf(l, ctx.counties).c;
     resolveAll(ctx); return ctx;
   }

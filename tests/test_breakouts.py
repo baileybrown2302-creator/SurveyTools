@@ -326,6 +326,50 @@ def test_lump_sum_is_one_in_every_breakout_and_schedules_go_to_sli(new_page):
     pg.wait_for_function("Object.values(ctx.rec.set).length === 2"); assert n('Sheet 4 \u00b7 Note 5 / 2010100')[:2] == ['03+07', 'hand']
 
 
+ALIGNS = """async P => {
+  const al = (name, id, x0, y0, x1, y1, sta) => FTAlign.apPut('alignments', { id, projId: P, name, units: 'usft', staStart: sta, els: [{ t: 'L', s: { x: x0, y: y0 }, e: { x: x1, y: y1 } }], eqs: [], visible: true, imported: 1 });
+  await al('X', 'alx', 0, 0, 90000, 0, 0); await al('Ca', 'alca', 15000, 0, 15000, 500, 9900);        // a side street at "X" 150+00, in Lyon
+}"""
+
+
+def test_county_of_a_side_street_is_worked_out_and_flagged(new_page):
+    pg = new_page(); open_beta_with_sample(pg); pg.evaluate(COUNTY, P); open_page(pg)
+    assert pg.evaluate("ctx.guess.length") == 0                       # nothing to go by
+    pg.evaluate(ALIGNS, P); open_page(pg)
+    n = lambda: got(pg)['Sheet 3 \u00b7 Note L4 / 6231820']
+    assert n()[:2] == ['05', 'auto'] and '"CA" is taken to be in LYON' in n()[2]
+    txt = pg.inner_text('#cos'); assert 'looks like it is in Lyon County' in txt and 'runs next to "X"' in txt and '1 county to check' in pg.inner_text('#bkSum')
+    pg.click('#cos [data-al="CA"][data-in="LYON"]'); pg.wait_for_function("ctx.guess.length === 0")
+    assert n()[:3] == ['05', 'auto', '']
+    open_page(pg); assert n()[:3] == ['05', 'auto', ''] and pg.evaluate("ctx.rec.aligns") == {'CA': 'LYON'}
+    # the other answer, from a fresh start
+    pg.evaluate("async () => { ctx.rec.aligns = {}; FTBreak.rebuild(ctx); render(); await save(); }")
+    pg.click('#bkFold')
+    pg.click('#cos [data-al="CA"][data-in="MINERAL"]'); assert n()[:3] == ['04', 'auto', '']
+
+
+def test_one_note_split_by_the_aeb_quantities(new_page):
+    pg = new_page(); open_beta_with_sample(pg); pg.evaluate(COUNTY, P)
+    pg.evaluate("""async P => {
+      const c = await ftGetBidContract('k1'); c.breakouts.push({ ...c.breakouts[2], no: '07', county: 'Mineral County', items: [] });
+      const it = (no, bidItem, quantity) => c.breakouts.find(b => b.no === no).items.push({ id: 'x' + no + bidItem, bidItem, description: 'ITEM', unitMeas: 'CUYD', quantity });
+      it('03', '2110110', 930); it('07', '2110110', 7265); it('03', '2110150', 3); it('07', '2110150', 18); it('03', '2110160', 40); it('07', '2110160', 60);
+      await ftSaveBidContract(c);
+      const sl = await ftGetStructureLists(P), row = (n, note, sta, q) => ({ id: 'z' + n, sheet: '4', county: '', group: '', note, desc: '', sta, q });
+      sl.lists.push({ kind: 'roadway', label: 'Roadway Structure List', items: ['2110110', '2110150', '2110160'].map(k => ({ key: k, no: k, desc: 'ITEM', unit: 'CUYD' })),
+        rows: [row(1, '2', '"CA" 99+57.58 TO "X" 900+00', { '2110110': 8195, '2110150': 30, '2110160': 80 }), row(2, '3', '"X" 100+00', { '2110160': 20 })] });
+      await ftSaveStructureLists(sl); }""", P)
+    open_page(pg)
+    q = lambda bid: pg.evaluate("bid => { const l = ctx.lines.find(l => l.bid === bid && l.number === '2'), r = ctx.res.get(l.id); return [r.how, r.check, r.parts.map(p => [p.b.no, p.q])]; }", bid)
+    assert q('2110110') == ['auto', '', [['03', 930], ['07', 7265]]]
+    assert q('2110150') == ['', '', []]                                       # 3 + 18 is not 30: left to pick
+    assert q('2110160') == ['auto', '', [['03', 20], ['07', 60]]]              # what note 3 already used in 03 is taken off
+    # Suggest mode offers it as one tap, and the split form starts from it
+    pg.click('[data-m="suggest"]'); assert q('2110110')[0] == ''
+    pg.click('[data-g="b:2110110"]'); b = pg.locator('[data-shares]'); assert b.inner_text() == 'Split 03 (930), 07 (7,265)'; b.click()
+    pg.wait_for_function("Object.keys(ctx.rec.set).length === 1"); assert q('2110110') == ['hand', '', [['03', 930], ['07', 7265]]]
+
+
 def test_aeb_import_reads_long_descriptions_and_county(new_page):
     """Descriptions of three lines sit above and below their label; the county is in the summary table (made-up AEB text)."""
     pg = new_page(); pg.goto(pg.base + 'bidestimate.html')
