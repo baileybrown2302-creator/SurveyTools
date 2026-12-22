@@ -336,8 +336,8 @@
     const st = rowsOf('struct', l => [l.list, l.cty || l.county, l.sheet, l.grp, l.struct || l.number, l.desc, l.sta, l.off]);
     const sc = rowsOf('sched', l => [l.list, l.tab, l.kind, l.sheet, l.number, l.parent, l.component, l.count, l.length ?? '', l.from || l.to ? '' : l.desc, l.from, l.to, l.sta, l.off]);
     const bk = [];
-    for (const b of ctx.breakouts) for (const r of b.ranges.length ? b.ranges : [null])
-      bk.push([b.contract, { v: b.no, bold: true }, b.desc, b.type, b.from, b.to, r ? r.a : '', r ? fmtSta(r.f) : '', r ? fmtSta(r.t) : '', r ? r.f : '', r ? r.t : '', b.edited ? 'X' : '', b.counties.join(', ')]);
+    for (const b of ctx.breakouts) for (const r of b.ranges.length && !b.wide ? b.ranges : [null])   // blank = stations not used to pick; no To = to the end
+      bk.push([b.contract, { v: b.no, bold: true }, b.desc, b.type, b.from, b.to, r ? r.a : '', r ? fmtSta(r.f) : '', r && r.t < FAR ? fmtSta(r.t) : '', r ? r.f : '', r && r.t < FAR ? r.t : '', b.edited ? 'X' : '', b.counties.join(', ')]);
     const tot = totals(ctx).map(t => [t.b.contract, { v: t.b.no, bold: true }, t.b.desc, num(t.key), t.desc, t.unit, t.aeb ?? '', t.struct ?? '', t.sched ?? '']);
     const c = count(ctx);
     const info = [['Field', 'Value'], ['Format', FORMAT], ['Project', (meta && meta.project) || ''], ['Contract No.', (meta && meta.contractNo) || ''], ['NDOT EA', (meta && meta.ea) || ''], ['Exported', (meta && meta.at) || new Date().toLocaleString()],

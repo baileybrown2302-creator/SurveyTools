@@ -231,6 +231,21 @@ def test_whole_project_stations_go_by_county_and_type_of_work(new_page):
     assert n('D1', '2020285')[0] == '03' and n('L4', '6231820')[0] == '05'
 
 
+def test_export_with_counties_and_open_ranges(new_page):
+    pg = new_page(1280, downloads=True); open_beta_with_sample(pg); pg.evaluate(COUNTY, P); open_page(pg)
+    pg.click('#bkFold'); pg.locator('.bk', has_text='TRAINING').click()
+    pg.locator('#rgs [data-a]').fill('X'); pg.locator('#rgs [data-f]').fill('500+00'); pg.locator('#rgs [data-t]').fill(''); pg.click('#rgSave')
+    pg.wait_for_selector('#modal', state='hidden')
+    pg.on('dialog', lambda d: d.accept())
+    with pg.expect_download() as d:
+        pg.click('#expBtn')
+    wb = openpyxl.load_workbook(open(d.value.path(), 'rb')); bk = {r['Breakout']: r for r in rows(wb['BREAKOUTS'])}
+    # whole-project stations weren't used, so only the AEB's own text is there; an open end is blank
+    assert [bk['01'][k] for k in ('AEB From Station', 'From Station', 'From (ft)', 'To (ft)', 'County')] == ['100+00.00', '', '', '', 'LYON']
+    assert [bk['06'][k] for k in ('Alignment', 'From (ft)', 'To Station', 'To (ft)', 'Stations Edited', 'County')] == ['X', 50000, '', '', 'X', 'LYON, MINERAL']
+    assert {r['Note']: r['County'] for r in rows(wb['STRUCTURE LISTS'])} == {'D1': 'LYON', 'D2': 'LYON', 'D3': 'MINERAL', 'L1': 'MINERAL', 'L2': '', 'L3': 'LYON', 'L4': ''}
+
+
 def test_aeb_import_reads_long_descriptions_and_county(new_page):
     """Descriptions of three lines sit above and below their label; the county is in the summary table (made-up AEB text)."""
     pg = new_page(); pg.goto(pg.base + 'bidestimate.html')
