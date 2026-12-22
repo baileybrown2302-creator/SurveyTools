@@ -68,6 +68,8 @@ def test_links_and_escaping(new_page):
     for a in pg.evaluate("[...document.querySelectorAll('#groups a')].map(a => [a.href, a.target, a.rel])"):
         assert a[0].startswith('https://') and a[1:] == ['_blank', 'noopener']
     assert all(l['url'].startswith('https://') and l['year'].isdigit() for l in pg.evaluate('FTManuals.DOCS.flatMap(d => d.editions)'))
+    row = pg.locator('#groups details', has_text='Chapters').first; row.locator('summary').click()
+    assert row.locator('a', has_text='Surveying').get_attribute('href') == 'https://constructionkb.dot.nv.gov/knowledgebase/topics/construction_manual/surveying.htm'
     assert '&lt;b&gt;' in pg.evaluate("FTManuals.rowsHtml([{ year: '2024', title: '<b>x</b>', kind: '' }])")
     for y, t in [('2014', 'NDOT Standard Specifications for Road and Bridge Construction'), ('2022', 'NDOT Standard Plans for Road and Bridge Construction'), ('2024', 'NDOT Standard Plans'), ('2019', 'NDOT Design Guide')]:
         assert pg.evaluate("([year, t]) => FTManuals.linkFor({ year, kind: FTManuals.kindOf(t) }).exact", [y, t]), t

@@ -1,7 +1,7 @@
 // FTManuals: the NDOT manuals and standards the crew can open (NDOT Manuals page), and the editions a project uses, read
 // from the DESIGN CRITERIA list on the plan set's title sheet ("2024  NDOT STANDARD PLANS FOR ROAD AND BRIDGE CONSTRUCTION").
 //
-// FTManuals.DOCS                        the manuals: { id, group, name, desc, page, editions: [{ year, url, note }] }
+// FTManuals.DOCS                        the manuals: { id, group, name, desc, page, editions: [{ year, url, note }], chapters: [{ name, url }] }
 // FTManuals.parse(items)                words with positions (FTPlans.pageTextItems) -> [{ year, title, kind }], year '' when OCR could not read it
 // FTManuals.readCover(pdf, opts)        title sheet of an open PDF -> { items, page, rect (where the list is), ocr, scanned }
 // FTManuals.linkFor(item)               -> { url, exact, label } or null (exact: that edition's own PDF)
@@ -16,7 +16,9 @@
   const CONSTR = 'https://www.dot.nv.gov/doing-business/about-ndot/ndot-divisions/operations/construction/';
   const KB = 'https://constructionkb.dot.nv.gov/knowledgebase/';
   const NDOT_DOC = 'https://www.dot.nv.gov/home/showpublisheddocument/';
-  const GROUPS = [['std', 'Specifications and plans'], ['field', 'Construction and documentation'], ['test', 'Testing'], ['other', 'Traffic control']];
+  // a knowledge base manual is web pages, one for each chapter: [name, file]
+  const chapters = (folder, list) => list.map(([name, f]) => ({ name, url: KB + 'topics/' + folder + '/' + f + '.htm' }));
+  const GROUPS = [['std', 'Specifications and plans'], ['field', 'Construction and documentation'], ['test', 'Testing'], ['soft', 'AWP and Mobile Inspector'], ['other', 'Traffic control']];
   const DOCS = [
     { id: 'stdspecs', group: 'std', name: 'Standard Specifications', desc: 'Road and Bridge Construction', page: SPECS_PAGE, editions: [
       { year: '2014', url: NDOT_DOC + '6916/636257041112930000' },
@@ -39,15 +41,40 @@
     { id: 'ada', group: 'std', name: 'ADA Design Guidelines', desc: 'Version 2.0', page: SPECS_PAGE, editions: [{ year: '2020', url: NDOT_DOC + '19997/637739607996700000' }] },
     { id: 'adafield', group: 'std', name: 'ADA Field Guide', desc: 'NDOT field guide for accessible ramps and sidewalks', page: SPECS_PAGE, editions: [{ year: '2017', url: NDOT_DOC + '6444/636334666326030000' }] },
     { id: 'specspage', group: 'std', name: 'Older editions and more', desc: 'NDOT\u2019s Standard Specifications and Plans page', page: SPECS_PAGE, editions: [] },
-    { id: 'constman', group: 'field', name: 'Construction Manual', desc: 'How NDOT construction contracts are run and inspected', page: KB + 'topics/construction_manual/introduction.htm', editions: [] },
-    { id: 'docman', group: 'field', name: 'Documentation Manual', desc: 'Records, forms and pay documentation', page: KB + 'topics/documentation_manual/introduction.htm', editions: [] },
-    { id: 'kb', group: 'field', name: 'Construction Knowledge Base', desc: 'Search the construction and documentation manuals online', page: KB + 'home.htm', editions: [] },
-    { id: 'crewman', group: 'field', name: 'Crew manuals on SharePoint', desc: 'PDF manuals for NDOT staff (needs your NDOT sign-in)', page: 'https://nevadadot.sharepoint.com/sites/040-Construction/Construction%20Crew%20Documents/Forms/AllItems.aspx?id=%2Fsites%2F040%2DConstruction%2FConstruction%20Crew%20Documents%2FManuals%20and%20Related%20Documents', editions: [] },
-    { id: 'constpage', group: 'field', name: 'More construction guides', desc: 'Survey manual, inspection guide, SDS manual, partnering guide', page: 'https://www.dot.nv.gov/doing-business/contractors-construction/construction', editions: [] },
+    { id: 'constman', group: 'field', name: 'Construction Manual', desc: 'Contract administration, surveying, testing and inspection', page: KB + 'topics/construction_manual/construction_manual.htm', editions: [], chapters: chapters('construction_manual', [
+      ['Introduction', 'introduction'], ['Contract Administration', 'contract_administration'], ['Surveying', 'surveying'],
+      ['Sampling and Testing', 'sampling_and_testing'], ['Inspection', 'inspection']]) },
+    { id: 'docman', group: 'field', name: 'Documentation Manual', desc: 'Inspector reports, measuring and paying each kind of item', page: KB + 'topics/documentation_manual/construction_documentation_manual.htm', editions: [], chapters: chapters('documentation_manual', [
+      ['Introduction', 'introduction'], ['Measurement and Payment Guidelines', 'meas_pay_guidelines'], ['Contract Startup', 'contract_start_up'],
+      ['Crew Office Responsibilities', 'office_responsibilities'], ['e-Ticketing', 'e_ticketing'], ['Change Orders', 'change_orders'],
+      ['Letters of Authorization', 'letters_of_authorization'], ['Force Account', 'force_account'], ['Progress Payments', 'progress_payments'],
+      ['Contract Closeout', 'contract_closeout'], ['Mobile Inspector Daily Reports', 'mobile_inspector_report_guidance'],
+      ['Inspector\u2019s Responsibilities', 'inspector_responsibilities'],
+      ['Survey Crew Chief Responsibilities', 'survey_crew_chief_responsibilities'], ['AREA Items', 'area_items'], ['EACH Items', 'each_items'],
+      ['LENGTH Items', 'length_items'], ['LUMP SUM Items', 'lumpsum_items'], ['TIME Items', 'time_items'], ['VOLUME Items', 'volume_items'],
+      ['WEIGHT Items', 'weight_items'], ['Calculation Formulas', 'calculation_formulas'], ['Abbreviations', 'abbreviations']]) },
+    { id: 'survman', group: 'field', name: 'Construction Survey Manual', desc: 'Surveying on NDOT construction contracts', page: CONSTR + 'construction-survey-manual', editions: [] },
+    { id: 'locinst', group: 'field', name: 'Special Instructions for Location Consultants', desc: 'Location Division: monuments and property lines', page: 'https://www.nevadadot.com/Home/ShowDocument?id=8630', editions: [] },
+    { id: 'fig', group: 'field', name: 'Field Inspection Guide', desc: 'What to inspect, by specification section', page: CONSTR + 'field-inspection-guide', editions: [] },
+    { id: 'partner', group: 'field', name: 'Guide to Partnering', desc: 'Partnering on NDOT projects', page: NDOT_DOC + '2063/637332773399300000', editions: [] },
+    { id: 'compliance', group: 'field', name: 'Contract Compliance Manual', desc: 'Subcontractors, payrolls and labor compliance', page: NDOT_DOC + '17694/637232257763570000', editions: [] },
+    { id: 'kb', group: 'field', name: 'Construction Knowledge Base', desc: 'Search all of the knowledge base manuals', page: KB + 'home.htm', editions: [] },
+    { id: 'miguide', group: 'soft', name: 'Mobile Inspector User Guide', desc: 'Daily reports on a phone or tablet', page: KB + 'topics/mobile_inspector_user_guide/mi_front_cover.htm', editions: [], chapters: chapters('mobile_inspector_user_guide', [
+      ['Viewing Contract Items', 'viewing_items'], ['Entering Reports', 'entering_reports'],
+      ['Locking Reports and SYNC Process', 'locking_reports_and_sync'], ['Copying Reports', 'copying_reports'],
+      ['Correcting Reports', 'correcting_reports']]) },
+    { id: 'awpguide', group: 'soft', name: 'AWP Construction User Guide', desc: 'DWRs, diaries, change orders and estimates', page: KB + 'topics/awp_construction_user_guide/awp_user_guide.htm', editions: [], chapters: chapters('awp_construction_user_guide', [
+      ['General Navigation', 'awp_general_navigation_m'], ['Contract Setup', 'contract_setup_m'], ['Adding Subcontractors', 'subcontractors_m'],
+      ['Contract Items', 'contract_items_m'], ['Stockpiles', 'stockpiles_m'], ['Daily Work Reports (DWR)', 'daily_work_reports_m'],
+      ['Daily Diaries', 'daily_diaries_m'], ['Change Orders', 'change_orders_m'], ['Payment Estimates', 'payment_estimates_m'],
+      ['Crew Closeout', 'field_closeout_m'], ['Change Order Reason Types', 'change_order_types_m']]) },
+    { id: 'ftg4', group: 'soft', name: 'AWP User Guides for testing', desc: 'Field Testing Guide, Part 4', page: NDOT_DOC + '23180/638738288025830000', editions: [] },
     { id: 'ftg', group: 'test', name: 'Field Testing Guide', desc: 'Project testing, frequency tables and forms', page: CONSTR + 'field-testing-guide', editions: [] },
-    { id: 'synopsis', group: 'test', name: 'Field testing synopsis', desc: 'Short version of the test methods used in the field', page: CONSTR + 'synopsis-of-materials-division-testing-manual-for-field-testing', editions: [] },
+    { id: 'synopsis', group: 'test', name: 'Field testing synopsis', desc: 'The test methods used in the field, from the Materials Test Manual', page: CONSTR + 'synopsis-of-materials-division-testing-manual-for-field-testing', editions: [] },
+    { id: 'freq', group: 'test', name: 'Sampling and Testing Frequencies', desc: 'Minimum samples and tests, project and IA', page: CONSTR + 'materials-sampling-and-testing-frequencies', editions: [] },
     { id: 'testman', group: 'test', name: 'Materials Test Manual', desc: 'All of the Nevada test methods', page: 'https://www.dot.nv.gov/doing-business/about-ndot/ndot-divisions/operations/materials-section/materials-test-manual', editions: [] },
     { id: 'mutcd', group: 'other', name: 'MUTCD', desc: 'Signs, striping and traffic control (FHWA)', page: 'https://mutcd.fhwa.dot.gov/kno_11th_Edition.htm', editions: [{ year: '2023', note: '11th edition', url: 'https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/mutcd11thedition.pdf' }] },
+    { id: 'wzguide', group: 'other', name: 'Work Zone Safety and Mobility Guide', desc: 'NDOT implementation guide', page: 'https://www.nevadadot.com/home/showdocument?id=4756', editions: [] },
   ];
   const doc = id => DOCS.find(d => d.id === id) || null;
   const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -62,6 +89,7 @@
     if (/STANDARD SPEC/.test(t)) return 'stdspecs';
     if (/CONSTRUCTION MANUAL/.test(t)) return 'constman';
     if (/DOCUMENTATION MANUAL/.test(t)) return 'docman';
+    if (/SURVEY MANUAL/.test(t)) return 'survman';
     if (/PLAN PREP/.test(t)) return 'planprep';
     if (/\bADA\b.*FIELD/.test(t)) return 'adafield';
     if (/\bADA\b.*(GUIDE|DESIGN)/.test(t)) return 'ada';
