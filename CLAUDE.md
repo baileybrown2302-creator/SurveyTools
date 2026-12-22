@@ -56,6 +56,10 @@ https://raw.githack.com/baileybrown2302-creator/SurveyTools/<branch>/<page>.html
   - `schedules.html` + `lib/schedules.js` (FTSched: lighting / signal / ITS schedule sheets from a plan PDF → checklist;
     scanned sets use the bundled OCR in `ocr/`, downloaded on first use into the `ft-ocr` cache).
   - `soilcompaction.html` (T103G), `thinlift.html` (T335), `hma.html`, `grade.html`, `area.html`, `csvconverter.html` (LOIS).
+- **Quantities area (beta-first):** `quantities.html` leads to Roadway and Structures (`structures.html?area=…`), SLI (`schedules.html` +
+  `structures.html?area=sli`), Bid Items (`bidestimate.html` + `breakouts.html`, `?view=check`) and `export.html` (every Excel file; in beta
+  `sli_export.html` only redirects there). `lib/qtynav.js` (FTQty) draws the tab strips that join them, `lib/structexport.js`
+  (FTStructX) builds the list files. The tracker's file formats (`FT-BREAKOUTS 1`, `FT-SLI 2`) are read by macros: don't change them.
 - `db.js`: all IndexedDB access (`ftSaveProject`, `ftGetSetting`/`ftSetSetting`, backups, `ftSaveTextFile`, project
   manifests for export, `ftBidMatchesProject`, …). Every page loads it.
 - `lib/`:

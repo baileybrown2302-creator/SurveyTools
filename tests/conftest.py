@@ -75,3 +75,12 @@ def open_beta_with_sample(pg):
             return
         pg.wait_for_timeout(250)
     raise AssertionError('Beta sample project was not seeded within 20 s')
+
+
+def export_list(pg, fmt):
+    """From a structure list on screen: its Export button, then Excel / CSV of the row the Export page marks. Returns the download, back on the list."""
+    pg.click('#expBtn'); pg.wait_for_selector('.xr.hit')
+    with pg.expect_download() as d:
+        pg.click(f'.xr.hit [data-fmt="{fmt}"]')
+    d.value.path(); pg.go_back(); pg.wait_for_selector('.note-card')
+    return d.value
