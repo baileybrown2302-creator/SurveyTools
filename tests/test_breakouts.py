@@ -138,6 +138,35 @@ def test_component_without_bid_item(new_page):
     assert got(pg)['Pull box 01a / 6230226'][0] == '01'
 
 
+def test_bid_items_panel(new_page):
+    """Components without a bid item are set on this page, without the Office version's SLI export."""
+    pg = new_page(); setup(pg)
+    pg.evaluate(f"ftSetSetting('ftSliExport', {{ maps: {{ {P}: {{ 'NO. 3 1/2 PULL BOX': '' }} }} }})")
+    pg.evaluate("async () => { const i = (await ftGetScheduleItems('bk_test')).find(i => i.itemNo === '0102'); i.dirDrill = true; await ftSaveScheduleItem(i); }")
+    open_page(pg)
+    assert '2 without a bid item' in pg.inner_text('#biSum') and pg.is_visible('#bi')      # open by itself while some are missing
+    pg.click('#bi [data-dd="0"]'); pg.wait_for_function("!ctx.lines.some(l => l.component === 'DIRECTIONAL DRILL')")
+    pg.click('#bi [data-bidpick="6230226"]'); pg.wait_for_function("ctx.lines.filter(l => l.bid === '6230226').length === 3")
+    assert got(pg)['Pull box 01a / 6230226'][0] == '01' and pg.inner_text('#biSum') == 'All set'
+    # one that was matched by name can be changed, and it is saved
+    pg.click('#bi [data-biall]'); pg.fill('#bi [data-bid=\'2" CONDUIT\']', '6230226'); pg.press('#bi [data-bid=\'2" CONDUIT\']', 'Tab')
+    pg.wait_for_function("ctx.lines.filter(l => l.bid === '6230226').length === 5")
+    open_page(pg)
+    assert pg.evaluate("ctx.lines.filter(l => l.bid === '6230226').length") == 5 and pg.evaluate("$('biPanel').classList.contains('shut')")
+
+
+def test_sli_export_opens_in_beta(new_page):
+    """The Office SLI export is on the beta's home page, and shares its bid items with the Breakouts page."""
+    pg = new_page(1280); setup(pg)
+    pg.goto(pg.base + 'beta/index.html'); pg.wait_for_selector('a[href="sli_export.html"]', state='attached')
+    open_page(pg); pg.click('#biFold') if not pg.is_visible('#sliLink') else None
+    pg.click('#sliLink'); pg.wait_for_selector('#bidArea [data-c=\'2" CONDUIT\']')
+    pg.fill('#bidArea [data-c=\'2" CONDUIT\']', '6230226'); pg.press('#bidArea [data-c=\'2" CONDUIT\']', 'Tab')
+    pg.wait_for_function("ftGetSetting('ftSliExport').then(c => c && c.maps.bk_test['2\" CONDUIT'] === '6230226')")
+    open_page(pg)
+    assert pg.evaluate("ctx.lines.filter(l => l.bid === '6230226').length") == 5
+
+
 def rows(ws):
     r = [[c if c is not None else '' for c in x] for x in ws.iter_rows(values_only=True)]
     return [dict(zip(r[0], x)) for x in r[1:]]
@@ -223,6 +252,10 @@ def test_whole_project_stations_go_by_county_and_type_of_work(new_page):
     pg.locator('#rgs .rg').nth(1).locator('[data-t]').fill('349+46.85'); pg.click('#rgAdd'); pg.locator('#rgs [data-a]').last.fill('ca'); pg.click('#rgSave')
     pg.wait_for_selector('#modal', state='hidden')
     assert n('L2', '6231820')[0] == '05' and n('L4', '6231820')[0] == '05'
+    # groups open, and their lines show the county
+    for g in pg.locator('.gh').all():
+        g.click()
+    assert '\u00b7 Lyon' in pg.inner_text('#list') and '\u00b7 Mineral' in pg.inner_text('#list')
     # a breakout's county can be corrected
     pg.locator('.bk', has_text='HYDRAULICS SR-999 LYON').click(); pg.select_option('#rgCo', 'MINERAL'); pg.click('#rgSave')
     pg.wait_for_selector('#modal', state='hidden')

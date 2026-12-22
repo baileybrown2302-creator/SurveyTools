@@ -129,6 +129,10 @@
       <button class="fold" id="bkFold"><h2>Breakouts, counties and stations</h2><span class="muted" id="bkSum"></span><span class="chev">&#9662;</span></button>
       <div class="body"><p class="muted" style="margin:6px 0">Tap a breakout to correct its county or stations. The AEB itself is not changed.</p><div id="cos"></div><div class="bks" id="bks"></div></div>
     </div>
+    <div class="panel shut hidden" id="biPanel">
+      <button class="fold" id="biFold"><h2>Bid items for schedule components</h2><span class="muted" id="biSum"></span><span class="chev">&#9662;</span></button>
+      <div class="body"><p class="muted" style="margin:6px 0">The schedules don&rsquo;t print bid item numbers, so they are matched to the AEB by name. Pick or type the ones that are missing. Your picks are saved for this project and used by the <a id="sliLink" href="sli_export.html">SLI Schedule Export</a> too.</p><div id="bi"></div></div>
+    </div>
     <div class="chips" id="show"></div>
     <div class="filters">
       <input class="input" id="q" type="search" placeholder="Search item no., note, station&hellip;">
@@ -168,8 +172,9 @@ async function init() {
   if (last && last.by) by = last.by;
   projId = [qp.get('project'), last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : '');
   $('projSel').value = projId; $('grpBy').value = by;
-  await load();
+  await load(); foldBids();
 }
+const foldBids = () => $('biPanel').classList.toggle('shut', !ctx || !ctx.lines.some(l => l.src === 'sched' && !l.bid));   // open when some are missing
 const saveView = () => ftSetSetting('ftBreakView', { projId, by });
 async function load() {
   ctx = projId ? await B.load(projId) : null; open.clear(); sel.clear(); show = 'all'; bkF = '';
@@ -200,7 +205,7 @@ function render() {
   $('fBk').innerHTML = '<option value="">Any breakout</option>' + ctx.breakouts.map(b => `<option value="${esc(b.key)}">${esc(bkName(b))}</option>`).join('');
   $('fBk').value = bkF;
   $('bulkSel').innerHTML = `<option value="">Assign to\u2026</option>` + ctx.breakouts.map(b => `<option value="${esc(b.key)}">${esc(bkName(b))}</option>`).join('') + '<option value="!none">Not paid / no breakout</option><option value="!auto">Undo my pick</option>';
-  renderBreakouts(); renderList(); renderBulk();
+  renderBreakouts(); renderBids(); renderList(); renderBulk();
 }
 const multi = () => ctx.contracts.length > 1;
 const bkName = b => `${b.no} ${b.desc}${multi() && b.contract ? ' (' + b.contract + ')' : ''}`;
@@ -233,6 +238,25 @@ function renderBreakouts() {
     return `<button class="bk" data-bk="${esc(b.key)}"><span class="no">${esc(b.no)}</span><span class="m"><span class="d">${esc(b.desc)}</span>${multi() ? ` <span class="muted">${esc(b.contract)}</span>` : ''}
       <div class="muted">${b.counties.length ? esc(b.counties.map(title).join(', ')) + ' \u00b7 ' : ''}${b.wide ? 'Whole project' : b.ranges.length ? esc(B.rangeText(b.ranges)) : 'No stations'}${b.edited ? ' <span class="tag">edited</span>' : ''} \u00b7 ${plural(n.get(b.key) || 0, 'line')}</div>
       ${w.map(x => `<div class="muted warn">${esc(x)}</div>`).join('')}</span><span class="muted">Edit</span></button>`; }).join('');
+}
+
+// Every pay component read from the schedules and the bid item it is paid as (the same map as the Office SLI export)
+let biAll = false;
+function renderBids() {
+  const m = new Map(); for (const l of ctx.lines) if (l.src === 'sched') { const k = l.component + '|' + l.unit, c = m.get(k) || { component: l.component, unit: l.unit, n: 0, q: 0 }; c.n++; c.q += l.qty || 0; m.set(k, c); }
+  const list = [...m.values()].sort((a, b) => B.natCmp(a.component, b.component)).map(c => ({ ...c, b: X.bidFor(c.component, c.unit, ctx.bidItems, ctx.conf, projId) }));
+  const nDd = ctx.items.filter(i => i.kind === 'conduit' && i.dirDrill && !i.existing && !i.remove).length, dd = (ctx.conf.dd || {})[projId];
+  $('sliLink').href = 'sli_export.html?project=' + encodeURIComponent(projId);
+  $('biPanel').classList.toggle('hidden', !list.length && !nDd);
+  const no = list.filter(c => !c.b), has = list.filter(c => c.b);
+  $('biSum').innerHTML = no.length ? `<span class="warn">${no.length} without a bid item</span>` : 'All set';
+  const row = c => `<div class="bidrow" data-comp-row="${esc(c.component)}"><div><b>${esc(c.component)}</b> <span class="muted">${fmtQ(c.q)} ${esc(c.unit)} \u00b7 ${plural(c.n, 'line')}</span></div>
+    <div class="row" style="margin-top:6px"><input class="input" style="max-width:180px" list="bidList" placeholder="item no." value="${esc(c.b ? c.b.bidItem : '')}" data-bid="${esc(c.component)}" aria-label="Bid item for ${esc(c.component)}">${c.b
+      ? `<span class="muted">${esc(c.b.description || 'Not in the AEB')} <span class="tag">${{ set: 'your pick', last: 'from another project', auto: 'matched by name' }[c.b.how]}</span></span>`
+      : X.candidates(c.component, c.unit, ctx.bidItems, 4).map(x => `<button class="sugg" data-bidpick="${esc(x.bidItem)}" data-comp="${esc(c.component)}">${esc(x.bidItem)} ${esc(x.description)}</button>`).join('') || '<span class="muted">Nothing close in the AEB. Type the item number.</span>'}</div></div>`;
+  $('bi').innerHTML = (!nDd || dd === true ? '' : `<div class="box">${dd === false ? `Directional drilling (${plural(nDd, 'run')}) is left out: not its own bid item on this project. <button class="btn btn-secondary" data-dd="1">It is a bid item</button>`
+      : `<b>${plural(nDd, 'conduit run')} directionally drilled.</b> Is directional drilling its own bid item on this project? <div class="row" style="margin-top:6px"><button class="btn btn-secondary" data-dd="1">Yes, it has a bid item</button><button class="btn btn-secondary" data-dd="0">No, leave it out</button></div>`}</div>`) +
+    no.map(row).join('') + (has.length ? `<div style="padding:10px 0"><button class="btn btn-secondary" data-biall>${biAll ? 'Hide' : 'Show'} the ${has.length} that ${has.length === 1 ? 'has' : 'have'} a bid item</button></div>` : '') + (biAll ? has.map(row).join('') : '');
 }
 
 const hay = l => [l.name, l.bid, fmtBid(l.bid), l.bidDesc, l.desc, l.sta, l.component, l.list, l.cty || l.county, l.tab].join(' ').toUpperCase();
@@ -299,10 +323,10 @@ function lineHtml(l) {
   const opts = mode === 'manual' || !cs.length ? ctx.breakouts.map(opt).join('') : `<optgroup label="Has this bid item">${cs.map(opt).join('')}</optgroup>` + (rest.length ? `<optgroup label="Other breakouts">${rest.map(opt).join('')}</optgroup>` : '');
   const best = p.b && cs.find(b => b.key === p.b), sug = mode === 'suggest' && !r.how ? (best ? [best, ...cs.filter(b => b !== best)] : cs).slice(0, 4) : [];
   const why = r.how ? r.check : mode === 'manual' ? '' : sug.length && best ? p.check : p.why;
-  const title = by === 'item' ? (l.bid ? `${fmtBid(l.bid)} ${l.bidDesc}` : l.component) : `${l.name}${l.src === 'sched' ? ' \u00b7 ' + l.list : ''}`;
+  const name = by === 'item' ? (l.bid ? `${fmtBid(l.bid)} ${l.bidDesc}` : l.component) : `${l.name}${l.src === 'sched' ? ' \u00b7 ' + l.list : ''}`;
   const sub = by === 'item' ? (l.src === 'sched' && l.bid ? l.component : '') : [l.desc, l.sta && l.sta !== l.desc ? 'Sta. ' + l.sta : '', l.cty ? title(l.cty) : ''].filter(Boolean).join(' \u00b7 ');
   return `<div class="ln" data-id="${esc(l.id)}"><input type="checkbox" data-sel${sel.has(l.id) ? ' checked' : ''} aria-label="Select">
-    <div><div class="t">${esc(title)}</div><div class="muted">${esc(sub)}</div></div>
+    <div><div class="t">${esc(name)}</div><div class="muted">${esc(sub)}</div></div>
     <div class="q">${l.ls ? 'LS' : fmtQ(l.qty) + ' ' + esc(l.unit)}</div>
     <div class="pick">${sug.map((b, i) => `<button class="sugg" data-to="${esc(b.key)}"${i === 0 && best ? ' style="background:var(--accent-blue);color:#fff"' : ''}>${esc(b.no)} ${esc(b.desc)}</button>`).join('')}
       <select class="input${r.how ? '' : ' none'}" data-pick aria-label="Breakout"><option value="">${r.how === 'hand' ? 'Undo my pick' : 'Pick a breakout'}</option>${split ? `<option value="!split" selected>Split: ${esc(r.parts.map(x => `${x.b.no} (${fmtQ(x.q)})`).join(', '))}</option>` : ''}${opts}
@@ -351,7 +375,15 @@ $('fSrc').onchange = e => { src = e.target.value; sel.clear(); render(); };
 $('fBk').onchange = e => { bkF = e.target.value; sel.clear(); render(); };
 $('grpBy').onchange = e => { by = e.target.value; open.clear(); saveView(); renderList(); };
 let _qt; $('q').oninput = () => { clearTimeout(_qt); _qt = setTimeout(() => { if (ctx) { sel.clear(); renderList(); renderBulk(); } }, 150); };
-$('projSel').onchange = async e => { projId = e.target.value; saveView(); await load(); };
+$('projSel').onchange = async e => { projId = e.target.value; saveView(); await load(); foldBids(); };
+$('biFold').onclick = () => $('biPanel').classList.toggle('shut');
+$('bi').onclick = async e => {
+  const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+  if (d.bidpick) await setBid(d.comp, d.bidpick);
+  else if (d.biall !== undefined) { biAll = !biAll; renderBids(); }
+  else if (d.dd) { ctx.conf = (await ftGetSetting('ftSliExport', null)) || {}; (ctx.conf.dd = ctx.conf.dd || {})[projId] = d.dd === '1'; await ftSetSetting('ftSliExport', ctx.conf); B.rebuild(ctx); render(); }
+};
+$('bi').onchange = e => { if (e.target.dataset.bid) setBid(e.target.dataset.bid, e.target.value); };
 $('bkFold').onclick = () => $('bkPanel').classList.toggle('shut');
 
 // ── A breakout's stations ──

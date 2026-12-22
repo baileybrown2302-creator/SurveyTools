@@ -17,6 +17,7 @@ const ASSETS = [
   './planset.html',
   './structures.html',
   './breakouts.html',
+  './sli_export.html',
   './lib/breakouts.js',
   './lib/sliexport.js',
   './lib/structlists.js',
