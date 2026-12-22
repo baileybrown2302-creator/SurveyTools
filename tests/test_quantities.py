@@ -13,7 +13,7 @@ def start(pg):
 def test_home_page_leads_to_every_tool(new_page):
     pg = new_page(); open_beta_with_sample(pg)
     hrefs = pg.eval_on_selector_all('#homeGroups a', 'e => e.map(a => a.getAttribute("href"))')
-    assert len(hrefs) == len(set(hrefs)) == 16
+    assert len(hrefs) == len(set(hrefs)) == 17
     assert {'quantities.html', 'planset.html', 'project_manager.html', 'schedules.html', 'structures.html?area=roadway', 'structures.html?area=structures'} <= set(hrefs)
     for h in hrefs:
         assert pg.request.get(pg.base + 'beta/' + h).ok, h
