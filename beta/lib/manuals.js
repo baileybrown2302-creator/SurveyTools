@@ -172,9 +172,12 @@
       try { const items = parse((await P.pageTextItems(pdfjs, pg, p)).items); if (items.length) return { items, page: p, rect: items.rect, ocr: false, scanned: false }; } finally { P.freePage(pg); }
     }
     if (!opts.ocr) return { items: [], page: 0, ocr: false, scanned: true };
+    const off = () => !!(opts.cancel && opts.cancel());
+    opts.onStatus && opts.onStatus('Reading the title sheet with OCR (the first time, this downloads about 11 MB)\u2026');
     const w = await P.createOcrWorker();
     try {
       for (const p of opts.pages ? pages : pages.slice(0, 2)) {
+        if (off()) break;
         const pg = await pdf.getPage(p);
         try {
           opts.onStatus && opts.onStatus(`Reading the title sheet (page ${p}) with OCR\u2026`);
@@ -188,7 +191,7 @@
           // find the heading in a quick look at the top of the sheet, then read the list under it enlarged
           const big = Math.max(v.width, v.height), top = await words({ x0: 0, x1: v.width, y0: 0, y1: v.height * 0.4 }, Math.min(3, 2448 / big), '11');
           for (const c of top.filter(x => /CR[I1L]TER/i.test(x.str))) {
-            if (opts.cancel && opts.cancel()) break;
+            if (off()) break;
             // from the heading's left edge (a border line beside the list upsets the reading), else a wider look
             const u = big / 1224, d = top.find(x => /^DES/i.test(x.str) && Math.abs(x.y - c.y) < c.h && x.x0 < c.x0 && c.x0 - x.x1 < c.h * 3);
             let best = [];
@@ -203,7 +206,7 @@
         } finally { P.freePage(pg); }
       }
     } finally { try { await w.terminate(); } catch (e) {} }
-    return { items: [], page: 0, ocr: true, scanned: true };
+    return { items: [], page: 0, ocr: !off(), scanned: true };        // stopped: not looked at yet
   }
 
   function linkFor(it) {

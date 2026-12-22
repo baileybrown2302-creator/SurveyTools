@@ -17,7 +17,7 @@ def opened(pg, pdf):
     pg.goto(pg.base + f'beta/planset.html?project={P}')
     pg.wait_for_function("projId === 'beta_test'")
     pg.locator('#pdfInput').set_input_files(os.path.join(DATA, pdf))
-    pg.wait_for_function("cover && !busy", timeout=30000)
+    pg.wait_for_function("cover && !busy", timeout=60000)
 
 
 def test_title_sheet_to_project(new_page):
@@ -49,17 +49,31 @@ def test_title_sheet_to_project(new_page):
     assert pg.evaluate(f"ftGetAllProjects().then(a => a.find(p => p.id === '{P}').manuals.items.length)") == 6
 
 
-def test_scanned_title_sheet(new_page):
-    pg = new_page(); opened(pg, 'sample_titlesheet_scan.pdf')
-    assert pg.evaluate('cover.items.length') == 0
-    pg.locator('#lcPages').fill('1'); pg.evaluate("res = { plans: 1, aebs: [], lcPages: [], schPages: [], slPages: [], errors: [], points: [], items: [], have: { aligns: [], schProj: {} } }; renderResults(); show('step3')")
-    assert not pg.locator('#incMan').is_checked()
-    pg.locator('#coverOcrBtn').click()
-    pg.wait_for_function('cover.ocr && cover.items.length', timeout=60000)
+def check_scan(pg):
     got = pg.evaluate(COVER)
     assert len(got) == 6 and [g[2] for g in got] == [w[2] for w in WANT]
     assert all(g[0] in (w[0], '') for g, w in zip(got, WANT))           # a year it can't read is left blank, not guessed
     assert 'read with OCR' in pg.locator('#manCard').inner_text(); pg.wait_for_selector('#coverPic canvas')
+
+
+def test_scanned_title_sheet(new_page):
+    """No list in the text: the title sheet is read with OCR without asking."""
+    pg = new_page(); opened(pg, 'sample_titlesheet_scan.pdf')
+    assert pg.evaluate('cover.ocr')
+    pg.evaluate('readAll()'); pg.wait_for_selector('#incMan')
+    assert pg.locator('#incMan').is_checked() and pg.locator('#coverOcrBtn').count() == 0
+    check_scan(pg)
+
+
+def test_scan_without_ocr_engine(new_page):
+    """The OCR engine can't load (no signal): the import goes on, and the card has a button to try again."""
+    pg = new_page(); pg.route('**/ocr/*', lambda r: r.abort()); opened(pg, 'sample_titlesheet_scan.pdf')
+    assert pg.evaluate('!cover.ocr && !cover.items.length')
+    pg.evaluate("res = { plans: 1, aebs: [], lcPages: [], schPages: [], slPages: [], errors: [], points: [], items: [], have: { aligns: [], schProj: {} } }; renderResults(); show('step3')")
+    assert not pg.locator('#incMan').is_checked()
+    pg.unroute('**/ocr/*'); pg.locator('#coverOcrBtn').click()
+    pg.wait_for_function('cover.ocr && cover.items.length', timeout=60000)
+    check_scan(pg)
 
 
 def test_links_and_escaping(new_page):

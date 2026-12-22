@@ -388,6 +388,7 @@ async function scanFile(x) {
     const r = await scanText(pdfDoc);
     lcFound = r.lc; schFound = r.sch; slFound = r.sl; showFound();
     await findCover();
+    if (!cancelled && !cover.items.length) await scanCover();
     x.scanned = r.scanned;
     if (r.scanned) {
       $('scanStatus').textContent = 'This plan set is scanned (no text to search). Type the Location Control and schedule sheet pages (the index on the title sheet lists them), or search every page with OCR (slow: a few seconds a page). Structure lists can only be read from plan sets with a text layer.';
@@ -487,7 +488,12 @@ function ownPages(o) {
 const ownPage = n => joined.length && n > 0 ? pageAt(n).p : n, fileOf = n => joined.length && n > 0 ? pageAt(n).x.name : pdfName;
 const filesOf = nums => [...new Set(nums.map(fileOf))].join(' + ');
 async function keepSnip(src) { const k = await FTSnip.keep(pdfDoc, src); if (k) k.page = ownPage(k.page); return k; }
-// Manual editions on the title sheet (its DESIGN CRITERIA list). A title sheet that is only a picture is read later, in readAll
+// No DESIGN CRITERIA list in the title sheet's text: take it as a picture and read it with OCR (owner, 2026-12-22). Without the OCR
+// engine (no connection yet) it is tried again in readAll, and then there is a button for it
+async function scanCover(st = t => { $('scanStatus').textContent = t; }) {
+  try { await findCover({ ocr: true, onStatus: st, cancel: () => cancelled }); ocrStateRefresh(); } catch (e) { /* tried again later */ }
+}
+// Manual editions on the title sheet (its DESIGN CRITERIA list)
 async function findCover(opts) {
   try { cover = await FTManuals.readCover(pdfDoc, opts); } catch (e) { cover = cover || { items: [], page: 0, scanned: true }; console.warn('title sheet', e); if (opts) throw e; }
 }
@@ -661,10 +667,7 @@ async function readAll() {
         for (const L of [...r.sl, ...r.sums]) for (const k of ['warnings', 'notes']) if (L[k]) L[k] = L[k].map(t => typeof t === 'string' ? fixPages(t) : t);
       } catch (e) { r.errors.push('Structure lists: ' + e.message); console.error(e); }
     }
-    // a title sheet that is only a picture: read it now if the OCR engine is on this device (otherwise there is a button for it)
-    if (plans.length && !cancelled && !(cover && (cover.items.length || cover.ocr)) && await FTPlans.ocrCached()) {
-      try { await findCover({ ocr: true, onStatus: st, cancel: () => cancelled }); } catch (e) { /* the button stays */ }
-    }
+    if (plans.length && !cancelled && !(cover && (cover.items.length || cover.ocr))) await scanCover(st);
     if (one && cover) plans[0].st.cover = cover;
     if (cancelled) { stopped('Stopped.'); setBusy(false); return; }
     r.secs = Math.round((Date.now() - t0) / 1000);
@@ -983,7 +986,7 @@ function manualsCard(r) {
     const other = (r.covers || []).slice(1).filter(o => JSON.stringify(o.items.map(i => [i.year, i.title])) !== JSON.stringify(r.covers[0].items.map(i => [i.year, i.title])));
     for (const o of other) b += chk('warn', '\u26a0', `The plan sets list different manuals. This is the list in ${escHtml(r.covers[0].file)}. <b>${escHtml(o.file)}</b> lists: ${o.items.map(i => escHtml([i.year, i.title].filter(Boolean).join(' '))).join('; ')}.`);
     if (have) b += chk('', '\u2139', 'This project already has a list of manuals: this one replaces it.');
-  } else b += chk('warn', '\u2013', c.ocr ? 'No DESIGN CRITERIA list could be read on the title sheet. Add the manuals here if you want them in the project.' : 'No DESIGN CRITERIA list in the text of the title sheet. If the title sheet is a picture, read it with OCR, or add the manuals here.')
+  } else b += chk('warn', '\u2013', c.ocr ? 'No DESIGN CRITERIA list could be read on the title sheet. Add the manuals here if you want them in the project.' : 'No DESIGN CRITERIA list in the text of the title sheet, and it couldn\u2019t be read as a picture. The OCR engine needs a connection the first time. Try again, or add the manuals here.')
     + (c.ocr ? '' : '<button class="btn btn-secondary btn-small" id="coverOcrBtn" style="margin:2px 0 8px" onclick="ocrCover()">Read the title sheet with OCR</button>');
   if (n && c.page) b += '<div id="coverPic" style="margin:6px 0 10px"></div>';
   return `<div class="card" id="manCard"><h3><label><input type="checkbox" id="incMan" ${n ? 'checked' : ''}> Manuals for this project</label><span class="n">${n ? `title sheet, page ${escHtml(pageLabel(c.page))}` : ''}</span></h3>${b}<div id="manEd" oninput="$('incMan').checked = true">${FTManuals.editorHtml(c.items)}</div></div>`;
