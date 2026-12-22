@@ -205,6 +205,7 @@
         const a = total(mine), b = total(there);
         for (const l of mine) { l.dup = `Already on the ${there[0].list}`; if (Math.abs(a - b) > Math.max(1, a * 0.005)) l.dupCheck = `Taken as already on the ${there[0].list}, but that has ${num(b)} in all and this sheet has ${num(a)}`; }
       }
+    for (const l of out) if (l.component === N.BORROW && l.qty < 0) l.dup = 'Left over material, not borrow: more excavation than embankment here';
     const used = new Set();
     for (const l of out) { if (l.dup || !l.bid || !l.qty) continue;
       const o = listLines.find(o => !used.has(o) && o.kindOf === 'roadway' && o.bid === l.bid && o.qty === l.qty && (!o.at || !l.at || touch(o.at, l.at)));
@@ -404,7 +405,7 @@
       const best = hits.some(h => h.rest) ? hits.filter(h => h.rest) : hits, one = new Set(best.map(h => h.j ? h.m : (1 << hs.length) - 1 - h.m)); if (one.size !== 1) { late.push(s); continue; }
       const mask = [...one][0], sure = best[0].rest;
       hs.forEach((h, i) => { const key = s.left[mask >> i & 1], hit = sure || key === s.left[best[0].j];
-        if (sure) { const k = s.cty + '|' + h.g; if (!learned.has(k)) learned.set(k, new Set()); learned.get(k).add(key); }
+        { const k = s.cty + '|' + h.g; if (!learned.has(k)) learned.set(k, new Set()); learned.get(k).add(key); }
         for (const l of h.ls) give(l, key, 'adds up by heading', hit ? '' : `${names([byKey(ctx.breakouts, s.left[best[0].j])])} adds up without this heading, so it is taken to be in ${byKey(ctx.breakouts, key).no}`); });
     }
     for (const s of late) for (const [g, ls] of s.heads) { const to = [...(learned.get(s.cty + '|' + g) || [])], key = to.length === 1 && s.left.includes(to[0]) ? to[0] : '';

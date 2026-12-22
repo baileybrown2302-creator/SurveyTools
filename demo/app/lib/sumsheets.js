@@ -17,12 +17,12 @@
   const STA = /\d+\+\d{2}/, UNITS = /^(STATIONS|FEET|INCH|CUYD|TONS|SQYD|PER)$/;
   const KINDS = { paving: 'Base & Surface Summary', earth: 'Earthwork Summary', posts: 'Guide Post Summary' };
   const BASE = 'BASE AGGREGATE', DENSE = 'PLANTMIX DENSE GRADE', OPEN = 'PLANTMIX OPEN GRADE', MILL = 'COLD MILLING', MISC = 'MISCELLANEOUS COLD MILLING',
-    ROAD = 'ROADWAY EXCAVATION', HYDRO = 'ROADWAY EXCAVATION (HYDRAULICS)', DRAIN = 'DRAINAGE EXCAVATION', POST = 'GUIDE POSTS', MARK = 'OBJECT MARKERS';
-  const UNIT = { [BASE]: 'CUYD', [DENSE]: 'TON', [OPEN]: 'TON', [MILL]: 'SQYD', [MISC]: 'SQYD', [ROAD]: 'CUYD', [HYDRO]: 'CUYD', [DRAIN]: 'CUYD', [POST]: 'EACH', [MARK]: 'EACH' };
+    ROAD = 'ROADWAY EXCAVATION', HYDRO = 'ROADWAY EXCAVATION (HYDRAULICS)', DRAIN = 'DRAINAGE EXCAVATION', BORROW = 'BORROW', POST = 'GUIDE POSTS', MARK = 'OBJECT MARKERS';
+  const UNIT = { [BASE]: 'CUYD', [DENSE]: 'TON', [OPEN]: 'TON', [MILL]: 'SQYD', [MISC]: 'SQYD', [ROAD]: 'CUYD', [HYDRO]: 'CUYD', [DRAIN]: 'CUYD', [BORROW]: 'CUYD', [POST]: 'EACH', [MARK]: 'EACH' };
   // the AEB item a component is paid as
   const ITEM = { [BASE]: d => /AGGREGATE BASE/.test(d), [DENSE]: d => /PLANT ?MIX/.test(d) && /SURFAC/.test(d) && !/OPEN/.test(d), [OPEN]: d => /PLANT ?MIX/.test(d) && /OPEN/.test(d),
     [MILL]: d => /COLD MILL/.test(d) && !/MISC/.test(d), [MISC]: d => /COLD MILL/.test(d) && /MISC/.test(d), [ROAD]: d => /^ROADWAY EXCAVATION/.test(d), [HYDRO]: d => /^ROADWAY EXCAVATION/.test(d),
-    [DRAIN]: d => /^DRAINAGE EXCAVATION/.test(d), [POST]: d => /GUIDE ?POST/.test(d) && !/REMOV/.test(d), [MARK]: d => /OBJECT MARKER/.test(d) && !/REMOV/.test(d) };
+    [DRAIN]: d => /^DRAINAGE EXCAVATION/.test(d), [BORROW]: d => /^BORROW/.test(d), [POST]: d => /GUIDE ?POST/.test(d) && !/REMOV/.test(d), [MARK]: d => /OBJECT MARKER/.test(d) && !/REMOV/.test(d) };
 
   const isCandidate = words => { const t = words.map(w => w.str).join(' ').toUpperCase(); return /SUMMARY\s*OF\s*(BASE|EARTH)|BASE\s*AGGREGATE.*PLANT\s*MIX.*GRADE/.test(t) || (/GUIDE\s*POSTS/.test(t) && /REFLECTORS/.test(t)); };
   // The PDF's own bookmarks, "Sheet 3A [Change Order 3]" -> { page: { sheet, rev } }. The sheet number is often not in the text
@@ -88,14 +88,16 @@
       return { q, rest };
     }, right: W };
   }
-  // Earthwork: five CUYD columns, and the approach excavation list beside them
+  // Earthwork. BORROW on a row is its embankment less its roadway excavation: above 0 is fill to bring in, below 0 is material
+  // left over (kept negative, so the sheet's own totals check; it is not a borrow quantity). Embankment is no bid item: not kept.
+  // Five CUYD columns, and the approach excavation list beside them
   function readEarth(ls, W) {
     const ui = ls.findIndex(l => l.ws.filter(w => /^CUYD$/i.test(w.s)).length >= 3); if (ui < 0) return null;
     const ap = ls.flatMap(l => l.ws).find(w => /^APPROACH$/i.test(w.s) && w.x0 > ls[ui].ws.filter(u => /^CUYD$/i.test(u.s))[2].x1);
     const us = ls[ui].ws.filter(w => /^CUYD$/i.test(w.s) && (!ap || w.x0 < ap.x0)), top = ls.slice(0, ui).flatMap(l => l.ws);
     const cols = us.map((w, i) => { const lo = i ? (us[i - 1].xc + w.xc) / 2 : w.xc - (us[1].xc - w.xc) / 2, hi = us[i + 1] ? (w.xc + us[i + 1].xc) / 2 : w.xc + (w.xc - us[i - 1].xc) / 2;
       const t = clean(top.filter(x => x.xc > lo && x.xc < hi && x.y > ls[ui].y - 5 * ls[ui].h).sort((a, b) => Math.abs(a.y - b.y) > a.h / 2 ? a.y - b.y : a.x0 - b.x0).map(x => x.s).join(' ')).toUpperCase();
-      return { x: w.xc, lo, hi, name: /HYDRAUL/.test(t) ? HYDRO : /DRAINAGE/.test(t) ? DRAIN : /ROADWAY/.test(t) ? ROAD : '' }; });
+      return { x: w.xc, lo, hi, name: /HYDRAUL/.test(t) ? HYDRO : /DRAINAGE/.test(t) ? DRAIN : /ROADWAY/.test(t) ? ROAD : /BORROW/.test(t) ? BORROW : '' }; });
     if (!cols.some(c => c.name)) return null;
     const left = cols[0].lo, right = cols[cols.length - 1].hi;
     const edge = ap ? ap.x0 - ap.h / 2 : right;
@@ -168,7 +170,7 @@
     const hit = (bidItems || []).filter(b => b && b.bidItem && f(String(b.description || '').toUpperCase()) && (!unit || !b.unitMeas || u(b.unitMeas) === u(unit)));   // tons and cubic yards can't be compared
     return new Set(hit.map(b => b.bidItem)).size === 1 ? hit[0] : null;
   }
-  const api = { isCandidate, bookmarks, readPage, readItems, combine, bidFor, KINDS, NAMES: { BASE, DENSE, OPEN, MILL, MISC, ROAD, HYDRO, DRAIN, POST, MARK } };
+  const api = { isCandidate, bookmarks, readPage, readItems, combine, bidFor, KINDS, NAMES: { BASE, DENSE, OPEN, MILL, MISC, ROAD, HYDRO, DRAIN, BORROW, POST, MARK } };
   root.FTSums = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

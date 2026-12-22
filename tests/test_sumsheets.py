@@ -10,11 +10,11 @@ SEED = """async P => {
   await ftSaveProject({ id: P, name: 'Summary Sample', contractNumber: '3997', created: '2026-12-01' });
   const it = (bidItem, description, unitMeas, quantity) => ({ id: 'b' + bidItem + Math.random(), bidItem, description, unitMeas, quantity });
   const base = q => it('3020140', 'TYPE 1 CLASS B AGGREGATE BASE', 'CUYD', q), dense = q => it('4020180', 'PLANTMIX SURFACING (TYPE 2) (WET)', 'TON', q), open = q => it('4030110', 'PLANTMIX OPEN-GRADED SURFACING (3/8-INCH) (WET)', 'TON', q),
-    ex = q => it('2030140', 'ROADWAY EXCAVATION', 'CUYD', q), gp = q => it('6190210', 'GUIDE POSTS (FLEXIBLE)', 'EACH', q);
+    ex = q => it('2030140', 'ROADWAY EXCAVATION', 'CUYD', q), bo = q => it('2030230', 'BORROW EMBANKMENT', 'CUYD', q), gp = q => it('6190210', 'GUIDE POSTS (FLEXIBLE)', 'EACH', q);
   await ftSaveBidContract({ id: 'c7', contractNo: '3997', breakouts: [
-    { no: '01', description: 'ROADWAY US-50 CHURCHILL', county: 'Churchill County', items: [it('2020990', 'REMOVAL OF BITUMINOUS SURFACE (COLD MILLING)', 'SQYD', 10100), it('2020995', 'REMOVAL OF BITUMINOUS SURFACE (MISCELLANEOUS COLD MILLING)', 'SQYD', 404), ex(110), base(60), dense(410), open(61), gp(24)] },
-    { no: '02', description: 'ROADWAY SAFETY US-50 CHURCHILL', county: 'Churchill County', items: [ex(250), base(99), dense(120), open(12)] },
-    { no: '03', description: 'ROADWAY US-50 PERSHING', county: 'Pershing County', items: [ex(900), base(300), dense(250), open(25), gp(30), it('6190280', 'OBJECT MARKERS, TYPE 3', 'EACH', 6)] },
+    { no: '01', description: 'ROADWAY US-50 CHURCHILL', county: 'Churchill County', items: [it('2020990', 'REMOVAL OF BITUMINOUS SURFACE (COLD MILLING)', 'SQYD', 10100), it('2020995', 'REMOVAL OF BITUMINOUS SURFACE (MISCELLANEOUS COLD MILLING)', 'SQYD', 404), ex(110), bo(5), base(60), dense(410), open(61), gp(24)] },
+    { no: '02', description: 'ROADWAY SAFETY US-50 CHURCHILL', county: 'Churchill County', items: [ex(250), bo(80), base(99), dense(120), open(12)] },
+    { no: '03', description: 'ROADWAY US-50 PERSHING', county: 'Pershing County', items: [ex(900), bo(300), base(300), dense(250), open(25), gp(30), it('6190280', 'OBJECT MARKERS, TYPE 3', 'EACH', 6)] },
     { no: '04', description: 'HYDRAULICS US-50 CHURCHILL', county: 'Churchill County', items: [ex(60), it('2030160', 'DRAINAGE EXCAVATION', 'CUYD', 40)] },
     { no: '05', description: 'SLI US-50 PERSHING', county: 'Pershing County', items: [base(20)] } ] });
   const row = (id, sheet, county, sta, q) => ({ id, sheet, county, group: '', note: '1', desc: 'NOTE', sta, q });
@@ -39,7 +39,7 @@ def imported(pg):
 def test_read_and_saved(new_page):
     pg = new_page(); imported(pg)
     s = pg.evaluate('res.sums')
-    assert [(L['kind'], len(L['rows'])) for L in s] == [('paving', 7), ('earth', 5), ('posts', 4)]
+    assert [(L['kind'], len(L['rows'])) for L in s] == [('paving', 7), ('earth', 6), ('posts', 4)]
     assert not [w for L in s for w in L['warnings']] and s[0]['ok'] >= 7 and s[1]['ok'] >= 5
     a, b, c, pads = s[0]['rows'][:4]
     # the heading and the county go on over the page break; the sheet number comes from the bookmarks
@@ -47,6 +47,7 @@ def test_read_and_saved(new_page):
     assert b['group'] == 'US50 NB MILL & OVERLAY' and a['county'] == b['county'] == 'CHURCHILL' and s[0]['rows'][4]['county'] == 'PERSHING'
     assert c['group'] == 'US 50 NB WIDENING RIVER EAST' and c['sta'] == '"E" 30+00.00 to "E" 40+00.00' and pads['q'] == {'BASE AGGREGATE': 46}
     assert [r['q'] for r in s[1]['rows'] if r['group'] == 'APPROACH EXCAVATION'] == [{'ROADWAY EXCAVATION': 20.25}, {'ROADWAY EXCAVATION': 14.25}]
+    assert [r['q'].get('BORROW') for r in s[1]['rows'][:4]] == [80, -65.5, -885, 300]
     assert 'Change Order 9 revised sheets 3, 3A, 3B' in pg.locator('.card:has(#incSums)').inner_text()
     pg.locator('#saveBtn').click(); pg.wait_for_function("/summary sheets/.test(document.getElementById('doneSummary').textContent)")
     rec = pg.evaluate("P => ftGetStructureLists(P)", P)
@@ -68,6 +69,8 @@ def test_breakouts_and_check(new_page):
     # what a structure list has too is not counted twice
     for k, where in ((('RIVER EAST', 'ROADWAY EXCAVATION (HYDRAULICS)'), 'Drainage'), (('DITCH REALIGNMENT', 'DRAINAGE EXCAVATION'), 'Drainage'), (('ITS QUANTITIES', 'BASE AGGREGATE'), 'Lighting'), (('GRAVEL ACCESS PADS', 'BASE AGGREGATE'), 'Roadway')):
         assert g[k][:3] == ['', True, ''] and where in g[k][3], k
+    # borrow: the places that need material, in the breakout of their excavation; left over material is not taken off
+    assert g['RIVER EAST', 'BORROW'][0] == '02' and g['DITCH REALIGNMENT', 'BORROW'][1] and 'Left over' in g['DITCH REALIGNMENT', 'BORROW'][3] and g['DEPOT FILL', 'BORROW'][:2] == ['03', False]
     v = {x['key']: x for x in pg.evaluate("FTBreak.verify(ctx).map(v => ({ key: v.key, status: v.status, revs: v.revs, rows: v.rows.map(x => [x.t.b.no, x.val, x.ok]) }))")}
     assert all(v[k]['status'] == 'ok' for k in ('2020990', '2020995', '2030140', '2030160', '4020180', '4030110', '6190210', '6190280')), v
     assert v['3020140']['status'] == 'off' and v['3020140']['revs'] == ['Change Order 9']

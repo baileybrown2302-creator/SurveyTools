@@ -58,8 +58,8 @@ def earth(c, name):
     for x, ws in cols:
         for i, w in enumerate(ws): s.mid(x, 58 + 10 * i, w)
         s.mid(x, 92, 'CUYD')
-    rows = ['CHURCHILL COUNTY', 'RIVER EAST', ('"E" 30+00.00 to "E" 40+00.00', '250', '', '60', '90', '-160'), 'DITCH REALIGNMENT', ('"E" 12+00.00 to "E" 14+00.00', '75.5', '40', '', '10', ''),
-            ('CHURCHILL COUNTY TOTAL', '325.5', '40', '60', '100', '-160'), 'PERSHING COUNTY', 'DEPOT', ('"E" 60+00.00 to "E" 70+00.00', '900', '', '', '15', '885'), ('PERSHING COUNTY TOTAL', '900', '', '', '15', '885'), ('PROJECT TOTAL', '1225.5', '40', '60', '115', '725')]
+    rows = ['CHURCHILL COUNTY', 'RIVER EAST', ('"E" 30+00.00 to "E" 40+00.00', '250', '', '60', '330', '80'), 'DITCH REALIGNMENT', ('"E" 12+00.00 to "E" 14+00.00', '75.5', '40', '', '10', '-65.5'),
+            ('CHURCHILL COUNTY TOTAL', '325.5', '40', '60', '340', '14.5'), 'PERSHING COUNTY', 'DEPOT', ('"E" 60+00.00 to "E" 70+00.00', '900', '', '', '15', '-885'), 'DEPOT FILL', ('"E" 70+00.00 to "E" 72+00.00', '', '', '', '300', '300'), ('PERSHING COUNTY TOTAL', '900', '', '', '315', '-585'), ('PROJECT TOTAL', '1225.5', '40', '60', '655', '-570.5')]
     y = 115
     for r in rows:
         if isinstance(r, str): s.text(60, y, r)
