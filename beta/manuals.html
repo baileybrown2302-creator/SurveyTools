@@ -47,6 +47,7 @@
     .data-item-name{font-weight:700;font-size:0.92em;}
     .data-item-meta{color:var(--text-tertiary);font-size:0.8em;margin-top:2px;line-height:1.35;}
     .data-item-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:55%;}
+    .older{padding:0 0 10px;font-size:0.86em;} .older summary{cursor:pointer;color:var(--text-secondary);font-weight:600;padding:4px 0 8px;} .older .data-item-actions{max-width:none;justify-content:flex-start;}
     .offline{background:#fffbeb;border:1px solid #fcd34d;color:#92400e;border-radius:10px;padding:9px 12px;font-size:0.86em;margin-bottom:12px;}
     [data-theme="high-contrast"] .offline{background:#2a2000;border-color:#a16207;color:#fcd34d;}
   </style>
@@ -65,7 +66,7 @@
     <div id="projList" style="margin-top:6px"></div>
   </div>
   <div id="groups"></div>
-  <p class="muted">These open from NDOT, Nevada State Library and FHWA websites, so they need a connection. To have one with no signal, open it and save the PDF to your phone.</p>
+  <p class="muted">These open from NDOT's and FHWA's websites, so they need a connection. To have one with no signal, open it and save the PDF to your phone.</p>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -90,8 +91,9 @@ function renderGroups() {
   $('groups').innerHTML = FTManuals.GROUPS.map(([g, name]) => `<div class="card"><h2>${esc(name)}</h2>${FTManuals.DOCS.filter(d => d.group === g).map(d => {
     const eds = [...d.editions].sort((a, b) => b.year - a.year);
     return `<div class="data-item"><div class="data-item-info"><div class="data-item-name">${esc(d.name)}</div><div class="data-item-meta">${esc(d.desc)}</div></div><div class="data-item-actions">`
-      + eds.map((e, i) => FTManuals.linkHtml(e.url, e.year + (e.note ? ' (' + e.note + ')' : ''), 'btn ' + (i ? 'btn-secondary' : 'btn-primary'))).join('')
-      + (eds.length ? '' : FTManuals.linkHtml(d.page, 'Open', 'btn btn-primary')) + '</div></div>';
+      + eds.slice(0, 3).map((e, i) => FTManuals.linkHtml(e.url, e.year + (e.note ? ' (' + e.note + ')' : ''), 'btn ' + (i ? 'btn-secondary' : 'btn-primary'))).join('')
+      + (eds.length ? '' : FTManuals.linkHtml(d.page, 'Open', 'btn btn-primary')) + '</div></div>'
+      + (eds.length > 3 ? `<details class="older"><summary>Older editions (${eds.length - 3})</summary><div class="data-item-actions">${eds.slice(3).map(e => FTManuals.linkHtml(e.url, e.year, 'btn btn-secondary')).join('')}</div></details>` : '');
   }).join('')}</div>`).join('');
 }
 const net = () => $('offline').classList.toggle('hidden', navigator.onLine !== false);

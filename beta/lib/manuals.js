@@ -15,13 +15,30 @@
   const SPECS_PAGE = 'https://www.dot.nv.gov/doing-business/contractors-construction/contract-services/standard-specifications-and-plans';
   const CONSTR = 'https://www.dot.nv.gov/doing-business/about-ndot/ndot-divisions/operations/construction/';
   const KB = 'https://constructionkb.dot.nv.gov/knowledgebase/';
+  const NDOT_DOC = 'https://www.dot.nv.gov/home/showpublisheddocument/';
   const GROUPS = [['std', 'Specifications and plans'], ['field', 'Construction and documentation'], ['test', 'Testing'], ['other', 'Traffic control']];
   const DOCS = [
     { id: 'stdspecs', group: 'std', name: 'Standard Specifications', desc: 'Road and Bridge Construction', page: SPECS_PAGE, editions: [
-      { year: '2014', url: 'https://epubs.nsla.nv.gov/statepubs/epubs/642529-2014.pdf' }] },   // the Nevada State Library's copy
-    { id: 'specspage', group: 'std', name: 'All editions, errata and design guides', desc: 'NDOT\u2019s Standard Specifications and Plans page', page: SPECS_PAGE, editions: [] },
-    { id: 'stdplans', group: 'std', name: 'Standard Plans', desc: 'Road and Bridge Construction', page: SPECS_PAGE, editions: [] },
-    { id: 'ndotrdg', group: 'std', name: 'Road Design Guide', desc: 'With the Plan Preparation Guide and title sheet standards', page: SPECS_PAGE, editions: [] },
+      { year: '2014', url: NDOT_DOC + '6916/636257041112930000' },
+      { year: '2001', url: NDOT_DOC + '6914/636257041451370000' }] },
+    { id: 'stdplans', group: 'std', name: 'Standard Plans', desc: 'Road and Bridge Construction', page: SPECS_PAGE, editions: [
+      { year: '2026', url: NDOT_DOC + '25072/639300736064470000' },
+      { year: '2024', url: NDOT_DOC + '23088/638702162862070000' },
+      { year: '2022', url: NDOT_DOC + '21537/638150725828230000' },
+      { year: '2020', url: NDOT_DOC + '17276/637322602696100000' },
+      { year: '2017', url: NDOT_DOC + '6926/636257722022770000' },
+      { year: '2010', url: NDOT_DOC + '6924/636257722427270000' },
+      { year: '2007', url: NDOT_DOC + '6672/636257721674970000' },
+      { year: '2005', url: NDOT_DOC + '6473/636227629971470000' },
+      { year: '2003', url: NDOT_DOC + '6467/636252509479230000' },
+      { year: '2001', url: NDOT_DOC + '6668/636250119842270000' }] },
+    { id: 'ndotrdg', group: 'std', name: 'Road Design Guide', desc: 'NDOT roadway design', page: SPECS_PAGE, editions: [
+      { year: '2019', url: 'https://www.nevadadot.com/home/showdocument?id=16066' },
+      { year: '2010', url: NDOT_DOC + '1535/636257055521770000' }] },
+    { id: 'planprep', group: 'std', name: 'Plan Preparation Guide', desc: 'How NDOT plan sheets are laid out', page: SPECS_PAGE, editions: [{ year: '2020', url: NDOT_DOC + '18896/637487277710300000' }] },
+    { id: 'ada', group: 'std', name: 'ADA Design Guidelines', desc: 'Version 2.0', page: SPECS_PAGE, editions: [{ year: '2020', url: NDOT_DOC + '19997/637739607996700000' }] },
+    { id: 'adafield', group: 'std', name: 'ADA Field Guide', desc: 'NDOT field guide for accessible ramps and sidewalks', page: SPECS_PAGE, editions: [{ year: '2017', url: NDOT_DOC + '6444/636334666326030000' }] },
+    { id: 'specspage', group: 'std', name: 'Older editions and more', desc: 'NDOT\u2019s Standard Specifications and Plans page', page: SPECS_PAGE, editions: [] },
     { id: 'constman', group: 'field', name: 'Construction Manual', desc: 'How NDOT construction contracts are run and inspected', page: KB + 'topics/construction_manual/introduction.htm', editions: [] },
     { id: 'docman', group: 'field', name: 'Documentation Manual', desc: 'Records, forms and pay documentation', page: KB + 'topics/documentation_manual/introduction.htm', editions: [] },
     { id: 'kb', group: 'field', name: 'Construction Knowledge Base', desc: 'Search the construction and documentation manuals online', page: KB + 'home.htm', editions: [] },
@@ -45,6 +62,9 @@
     if (/STANDARD SPEC/.test(t)) return 'stdspecs';
     if (/CONSTRUCTION MANUAL/.test(t)) return 'constman';
     if (/DOCUMENTATION MANUAL/.test(t)) return 'docman';
+    if (/PLAN PREP/.test(t)) return 'planprep';
+    if (/\bADA\b.*FIELD/.test(t)) return 'adafield';
+    if (/\bADA\b.*(GUIDE|DESIGN)/.test(t)) return 'ada';
     if (/NDOT.*DESIGN GUIDE|ROAD(WAY)? DESIGN GUIDE/.test(t)) return 'ndotrdg';
     return '';
   }
