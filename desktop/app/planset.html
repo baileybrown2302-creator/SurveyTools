@@ -18,7 +18,11 @@
   <script src="lib/plansheets.js"></script>
   <script src="lib/schedules.js"></script>
   <script src="lib/structlists.js"></script>
+  <script src="lib/sumsheets.js"></script>
+  <script src="lib/manuals.js"></script>
   <script src="lib/ocrsnip.js"></script>
+  <script src="lib/qtynav.js"></script>
+  <script src="lib/aebread.js"></script>
   <title>Plan Set Import — Field Tools</title>
   <style>
     :root {
@@ -95,6 +99,20 @@
     .done-list a span{font-weight:500;color:var(--text-tertiary);font-size:0.85em;margin-left:auto;text-align:right;}
     .toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%) translateY(20px);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:0.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;max-width:90vw;}
     .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+    .file-row{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--border-primary);border-radius:10px;margin-bottom:6px;background:var(--bg-secondary);}
+    .file-row.on{border-color:var(--accent-blue);box-shadow:inset 0 0 0 1px var(--accent-blue);}
+    .file-row .f{flex:1;min-width:0;background:none;border:0;padding:4px 0;text-align:left;font:inherit;color:var(--text-primary);cursor:pointer;}
+    .file-row .f b{display:block;font-size:0.9em;overflow-wrap:anywhere;}
+    .file-row .f span{display:block;font-size:0.8em;color:var(--text-tertiary);}
+    .file-row .f span.warn{color:var(--warn-text);}
+    .file-row select{width:auto;flex:none;font-size:16px;padding:7px 6px;}
+    .file-row .x{flex:none;width:36px;height:36px;border:0;background:none;color:var(--text-tertiary);font-size:1.2em;cursor:pointer;}
+    #bgView{position:fixed;inset:0;z-index:400;display:flex;flex-direction:column;background:var(--bg-primary);}
+    #bgBar{display:flex;gap:10px;align-items:center;padding:max(8px,env(safe-area-inset-top)) 12px 8px;background:#1f2937;color:#fff;font-size:0.84em;line-height:1.3;}
+    #bgBar.done{background:#15803d;}
+    #bgBar span{flex:1;min-width:0;}
+    #bgBar button{flex:none;border:0;border-radius:8px;padding:9px 12px;font:700 1em/1 inherit;font-family:inherit;background:#fff;color:#111827;cursor:pointer;}
+    #bgView iframe{flex:1;width:100%;border:0;}
     html.ftd .two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;align-items:stretch;margin:6px 0 10px;}
     html.ftd .two-col > .card{display:flex;flex-direction:column;margin-bottom:0;}
     html.ftd .two-col .sheet-list{flex:1;max-height:min(52vh,520px);overflow-y:auto;padding-right:4px;}
@@ -105,7 +123,7 @@
 </head>
 <body>
 <div class="top-nav">
-  <a href="index.html" class="nav-back">‹ Menu</a>
+  <a href="index.html" class="nav-back" id="navBack">‹ Menu</a>
   <span class="nav-title">Plan Set Import</span>
   <button class="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
 </div>
@@ -113,19 +131,23 @@
 <div class="content">
   <!-- Step 1: project + PDF -->
   <div id="step1">
-    <div class="intro">Pick the project, then the plan set PDF. Every sheet the app can read is found and read in one go:
+    <div class="intro">Pick the project, then its PDFs: the plan set, or several plan sets and the AEB together. The app tells them apart, and every sheet it can read is found and read in one go:
       <ul>
         <li><b>Location Control</b> sheets: control points, the project alignments, and the datum / grid factor</li>
         <li><b>Lighting, signal and ITS schedule</b> sheets: the Schedules checklist</li>
         <li><b>Structure lists</b> (roadway, drainage, lighting &amp; ITS): each note with its sheet, description, stations and bid items</li>
+        <li><b>Paving and earthwork summaries</b> (the 3-sheets): base, plantmix, cold milling, excavation and guide posts, for the AEB breakouts</li>
+        <li><b>Bridge / structure plans</b>: the bid items and quantities of each structure, from the QUANTITIES tables on its sheets and the striping summary</li>
+        <li><b>Manual editions</b> listed on the title sheet (Standard Plans, Standard Specifications and so on), for the project information</li>
+        <li><b>The AEB</b> (Agreement Estimate): its breakouts and bid items, the same as Import PDF in Bid Items</li>
       </ul>
     </div>
     <label class="label" for="projSel">Project</label>
     <select class="input" id="projSel" onchange="projectChanged()"></select>
     <div id="noProject" class="muted hidden" style="margin-top:6px">No projects yet: keep <b>New project from this plan set</b> (you fill in its numbers before saving), or make one in <a href="project_manager.html">Project Manager</a>.</div>
     <div style="margin-top:12px">
-      <label class="drop" for="pdfInput" id="dropLbl"><span class="ftd-hide">Tap to choose the plan set PDF</span><span class="ftd-only">Click to choose the plan set PDF, or drag it here</span></label>
-      <input type="file" id="pdfInput" accept="application/pdf,.pdf" class="hidden" onchange="pdfPicked(this)">
+      <label class="drop" for="pdfInput" id="dropLbl"><span class="ftd-hide">Tap to choose the PDFs (one or more)</span><span class="ftd-only">Click to choose the PDFs (one or more), or drag them here</span></label>
+      <input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple class="hidden" onchange="pdfPicked(this)">
     </div>
     <div class="card" style="margin-top:12px">
       <h3>Scanned plan sets (OCR)</h3>
@@ -136,10 +158,12 @@
 
   <!-- Step 2: sheets found -->
   <div id="step2" class="hidden">
+    <div id="fileList"></div>
     <div class="muted" id="fileLine"></div>
     <div class="status-line hidden" id="lastStop" style="color:var(--warn-text, #b45309)"></div>
     <div class="status-line" id="scanStatus"></div>
-    <div class="two-col">
+    <button class="btn btn-secondary btn-small hidden" id="bgBtn" style="margin-bottom:8px" onclick="openBg()">Use other tools while it reads</button>
+    <div class="two-col" id="sheetCards">
       <div class="card">
         <h3>Location Control <span class="n" id="lcCount"></span></h3>
         <div class="sheet-list" id="lcList"></div>
@@ -153,7 +177,7 @@
         <input class="input" id="schPages" placeholder="e.g. 157-159, 178-186">
       </div>
       <div class="card">
-        <h3>Structure lists <span class="n" id="slCount"></span></h3>
+        <h3>Structure lists and quantity summaries <span class="n" id="slCount"></span></h3>
         <div class="sheet-list" id="slList"></div>
         <label class="label" for="slPages">Pages to read (PDF page numbers)</label>
         <input class="input" id="slPages" placeholder="e.g. 8-12">
@@ -161,6 +185,7 @@
     </div>
     <div class="row" style="margin-top:4px">
       <button class="btn btn-secondary" onclick="startOver()">‹ Back</button>
+      <label class="btn btn-secondary" for="pdfInput" id="addBtn" style="display:inline-flex;align-items:center">＋ Add PDFs</label>
       <button class="btn btn-secondary hidden" id="ocrSearchBtn" onclick="ocrSearch()">Search all pages with OCR (slow)</button>
       <button class="btn btn-secondary hidden" id="stopBtn" onclick="cancelled = true">Stop</button>
       <button class="btn btn-primary" id="readBtn" style="margin-left:auto" onclick="readAll()">Read all</button>
@@ -184,9 +209,11 @@
       <div id="doneSummary"></div>
     </div>
     <div class="done-list" id="doneLinks"></div>
-    <button class="btn btn-secondary btn-full" onclick="startOver(true)">Import another plan set</button>
+    <button class="btn btn-secondary btn-full" onclick="startOver(true)">Import more PDFs</button>
   </div>
 </div>
+<!-- The rest of the app, over this page, while a PDF is still being read (this page has to stay open for that) -->
+<div id="bgView" class="hidden"><div id="bgBar"><span id="bgText"></span><button type="button" onclick="closeBg()">Back to import</button></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -204,8 +231,14 @@ const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
 function show(step) { ['step1', 'step2', 'step3', 'step4'].forEach(s => $(s).classList.toggle('hidden', s !== step)); window.scrollTo(0, 0); }
 
 let projects = [], projId = '', pdfDoc = null, pdfName = '', pdfKey = '', cancelled = false, busy = false;
-let lcFound = [], schFound = [], slFound = [], slCache = {}, planNotes = [], res = null;   // res: what was read, see readAll()
+// Every PDF picked: { name, key, doc, at, kind: 'plans' | 'aeb', note } + for a plan set what was found on it (st, pages, status, scanned), for
+// an AEB what was read (aeb). The globals below are the plan set shown in step 2 (files[cur]); showFile() swaps them.
+// While reading and in the results, pdfDoc is all the plan sets put end to end (joinPlans) and cur is -1.
+let files = [], cur = -1, shown = -1, joined = [];
+let lcFound = [], schFound = [], slFound = [], slCache = {}, planNotes = [], structTitles = [], cover = null, res = null;   // res: what was read, see readAll()
+// cover: the manual editions listed on the title sheet (FTManuals.readCover)
 // planNotes: the note legend of each plan sheet [{ page, sheet, notes }], for the structure lists' offsets
+// structTitles: title blocks of the bridge / structure plan sheets [{ page, sheet, no, label, title }], to name the structures
 
 // \u2500\u2500 Project \u2500\u2500
 async function init() {
@@ -258,55 +291,214 @@ function parsePageRanges(str, max) {
 // While busy, the status line is copied to localStorage (written at once, so it survives the phone reloading the
 // page when it runs out of memory). A copy still there when the same PDF is picked again says where it stopped.
 const CRUMB = 'ft_planset_crumb';
-function crumb() { if (busy && pdfKey) try { localStorage.setItem(CRUMB, JSON.stringify({ key: pdfKey, t: $('scanStatus').textContent, at: Date.now() })); } catch (e) {} }
+function crumb() { if (busy) bgState(); if (busy && pdfKey) try { localStorage.setItem(CRUMB, JSON.stringify({ key: pdfKey, t: $('scanStatus').textContent, at: Date.now() })); } catch (e) {} }
 function showLastStop() {
   let c = null; try { c = JSON.parse(localStorage.getItem(CRUMB) || 'null'); } catch (e) {}
   const el = $('lastStop'), hit = c && c.key === pdfKey && c.t;
   el.classList.toggle('hidden', !hit);
   if (hit) el.textContent = `Last time, this plan set stopped (the phone probably ran out of memory) at: \u201c${c.t}\u201d`;
+  if (files[cur]) files[cur].lastStop = hit ? el.textContent : '';
   try { localStorage.removeItem(CRUMB); } catch (e) {}
 }
-function setBusy(on) { busy = on; if (!on) try { localStorage.removeItem(CRUMB); } catch (e) {} $('stopBtn').classList.toggle('hidden', !on); $('readBtn').disabled = on; $('ocrSearchBtn').disabled = on; }
+function setBusy(on) {
+  busy = on; if (!on) try { localStorage.removeItem(CRUMB); } catch (e) {}
+  for (const id of ['stopBtn', 'bgBtn']) $(id).classList.toggle('hidden', !on);
+  for (const id of ['readBtn', 'ocrSearchBtn']) $(id).disabled = on;
+  $('addBtn').style.display = on ? 'none' : 'inline-flex'; keepAwake(); bgState(); drawFiles();
+}
+// \u2500\u2500 Reading goes on while other tools are used \u2500\u2500
+// Leaving this page stops it, so the rest of the app opens in a frame over it, with a bar that shows the progress.
+let wake = null;
+async function keepAwake() {        // the screen stays on while reading: a locked phone pauses the app
+  try {
+    if (busy && !wake && navigator.wakeLock && document.visibilityState === 'visible') { const w = await navigator.wakeLock.request('screen'); if (!busy || wake) { w.release(); return; } wake = w; w.addEventListener('release', () => { if (wake === w) wake = null; }); }
+    else if (!busy && wake) { const w = wake; wake = null; await w.release(); }
+  } catch (e) { /* not supported, or low battery */ }
+}
+document.addEventListener('visibilitychange', keepAwake);
+function openBg() {
+  let shell = null; try { shell = window.parent !== window && window.parent.ftShell; } catch (e) {}
+  if (shell) { shell.home(); return; }     // Office version: its sidebar opens the other tools and keeps this page reading
+  if (!$('bgView').querySelector('iframe')) {
+    const fr = document.createElement('iframe'); fr.title = 'Field Tools'; fr.allow = 'geolocation; camera; accelerometer; gyroscope; magnetometer; fullscreen; clipboard-write; web-share'; fr.src = 'index.html';
+    fr.onload = () => { try { if (/\/planset(\.html)?$/.test(fr.contentWindow.location.pathname)) closeBg(true); } catch (e) {} };     // Plan Set Import from the menu: that is this page
+    $('bgView').appendChild(fr);
+  }
+  $('bgView').classList.remove('hidden'); document.body.style.overflow = 'hidden'; bgState();
+}
+function closeBg(drop) {
+  $('bgView').classList.add('hidden'); document.body.style.overflow = '';
+  if (!busy || drop === true) { const fr = $('bgView').querySelector('iframe'); if (fr) fr.remove(); }     // while reading it is only hidden, to go back to where you were
+}
+function bgState() { $('bgBar').classList.toggle('done', !busy); $('bgText').textContent = busy ? $('scanStatus').textContent || 'Reading\u2026' : 'Finished. Go back to see what was found.'; }
+$('navBack').addEventListener('click', e => { if (busy) { e.preventDefault(); openBg(); } });
+window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
 
-// Computer: drag a plan set PDF anywhere onto the page (step 1) instead of using the file browser.
+// Computer: drag PDFs anywhere onto the page (steps 1 and 2) instead of using the file browser.
 // Any other drop is swallowed so a stray file doesn't open in the browser tab and leave the app.
-function dropPdf(e) { return [...(e.dataTransfer?.files || [])].find(x => /\.pdf$/i.test(x.name) || x.type === 'application/pdf'); }
+function dropPdfs(e) { return [...(e.dataTransfer?.files || [])].filter(x => /\.pdf$/i.test(x.name) || x.type === 'application/pdf'); }
 function hasFiles(e) { return [...(e.dataTransfer?.types || [])].includes('Files'); }
 document.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); $('dropLbl').classList.toggle('drag-over', !$('step1').classList.contains('hidden')); });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('dropLbl').classList.remove('drag-over'); });
 document.addEventListener('drop', e => {
   if (!hasFiles(e)) return;
   e.preventDefault(); $('dropLbl').classList.remove('drag-over');
-  if ($('step1').classList.contains('hidden') || busy) return;
-  const f = dropPdf(e); if (!f) { showToast('Drop a PDF file'); return; }
-  pdfPicked({ files: [f], value: '' });
+  if (($('step1').classList.contains('hidden') && $('step2').classList.contains('hidden')) || busy) return;
+  const fs = dropPdfs(e); if (!fs.length) { showToast('Drop a PDF file'); return; }
+  pdfPicked({ files: fs, value: '' });
 });
 
 async function pdfPicked(inp) {
-  const f = inp.files && inp.files[0]; inp.value = ''; if (!f) return;
+  const fs = [...(inp.files || [])]; inp.value = ''; if (!fs.length || busy) return;
   if (!projId) { showToast('Pick the project first'); return; }
+  const added = [], bad = [];
+  let lib; try { lib = await FTPlans.loadPdfJs(); } catch (e) { showToast('Could not open the PDF: ' + e.message); return; }
+  for (const f of fs) {
+    if (files.some(x => x.name === f.name && x.size === f.size)) { bad.push(f.name + ' is already in the list'); continue; }
+    try {
+      const doc = await lib.getDocument({ data: await f.arrayBuffer() }).promise, aeb = await FTAeb.isAeb(doc);
+      const x = { name: f.name, size: f.size, at: f.lastModified || 0, doc, key: [f.name, f.size, doc.numPages].join('|'), kind: aeb ? 'aeb' : 'plans', note: '' };
+      files.push(x); added.push(x);
+    } catch (e) { bad.push(`Could not open ${f.name}: ${e.message}`); }
+  }
+  if (bad.length) showToast(bad.join('. '), 5000);
+  if (added.length) await readFiles(added);
+}
+// Look through PDFs just added (or whose type was changed): the AEB is read, plan sets are searched for sheets
+async function readFiles(list) {
+  show('step2'); cancelled = false;
+  for (const x of list.filter(x => x.kind === 'aeb').concat(list.filter(x => x.kind === 'plans'))) {
+    if (cancelled) { x.note = 'Not read: stopped.'; if (x.kind === 'plans') x.status = 'Not searched. Type the pages to read.'; continue; }
+    if (x.kind === 'aeb') await readAeb(x); else { showFile(files.indexOf(x)); await scanFile(x); }
+  }
+  markRepeats();
+  const i = files.findIndex(x => x.kind === 'plans');
+  showFile(shown >= 0 && files[shown] && files[shown].kind === 'plans' && !list.includes(files[shown]) ? shown : i);
+  if (i < 0 && !cancelled && files.some(x => x.aeb && x.aeb.breakouts.length)) await readAll();      // only the AEB: nothing to choose first
+}
+async function readAeb(x) {
+  stash(); cur = -1; x.aeb = null; x.note = '';
+  $('sheetCards').classList.add('hidden'); $('fileLine').textContent = `${projTitle()} \u00b7 ${x.name}`; $('scanStatus').textContent = 'Reading the AEB\u2026'; setBusy(true);
   try {
-    const lib = await FTPlans.loadPdfJs();
-    pdfDoc = await lib.getDocument({ data: await f.arrayBuffer() }).promise; pdfName = f.name; pdfKey = [f.name, f.size, pdfDoc.numPages].join('|');
-  } catch (e) { showToast('Could not open the PDF: ' + e.message); return; }
-  show('step2'); showLastStop();
-  $('fileLine').textContent = `${projTitle()} \u00b7 ${pdfName} \u00b7 ${plural(pdfDoc.numPages, 'page')}`;
-  lcFound = []; schFound = []; slFound = []; slCache = {}; planNotes = []; showFound();
-  $('ocrSearchBtn').classList.add('hidden'); $('ocrSearchBtn').textContent = 'Search all pages with OCR (slow)';
-  cancelled = false; setBusy(true);
+    x.aeb = await FTAeb.read(x.doc, { fileName: x.name, onStatus: t => { $('scanStatus').textContent = 'AEB: ' + t; }, cancel: () => cancelled });
+    if (cancelled) { x.aeb = null; x.note = 'Not read: stopped.'; } else if (!x.aeb.breakouts.length) x.note = 'No breakouts found. Is this an AEB?';
+  } catch (e) { x.note = 'Could not be read: ' + e.message; console.error(e); }
+  $('scanStatus').textContent = x.note ? `${x.name}: ${x.note}` : ''; setBusy(false);
+}
+async function scanFile(x) {
+  showLastStop(); setBusy(true);
   try {
     const r = await scanText(pdfDoc);
     lcFound = r.lc; schFound = r.sch; slFound = r.sl; showFound();
+    await findCover();
+    if (!cancelled && !cover.items.length) await scanCover();
+    x.scanned = r.scanned;
     if (r.scanned) {
       $('scanStatus').textContent = 'This plan set is scanned (no text to search). Type the Location Control and schedule sheet pages (the index on the title sheet lists them), or search every page with OCR (slow: a few seconds a page). Structure lists can only be read from plan sets with a text layer.';
       $('ocrSearchBtn').classList.remove('hidden');
       await restoreOcrSearch();
     } else if (cancelled) $('scanStatus').textContent = 'Search stopped. Type any pages it did not get to.';
     else $('scanStatus').textContent = lcFound.length || schFound.length || slFound.length
-      ? `Found ${plural(lcFound.length, 'Location Control sheet')}, ${plural(schFound.length, 'schedule sheet')} and ${plural(slFound.length, 'structure list sheet')}. Untick any you don\u2019t want or add pages, then tap Read all.`
+      ? `Found ${plural(lcFound.length, 'Location Control sheet')}, ${plural(schFound.length, 'schedule sheet')} and ${plural(slFound.length, 'structure list or summary sheet')}. Untick any you don\u2019t want or add pages, then tap Read all.`
       : 'No Location Control, schedule or structure list sheets found. Type the pages to read.';
   } catch (e) { $('scanStatus').textContent = 'Search failed: ' + e.message; console.error(e); }
-  setBusy(false);
+  stash(); setBusy(false);
+}
+// Keep what is on screen with its file / show another file's sheets
+function stash() {
+  const x = files[cur]; if (!x || x.kind !== 'plans') return;
+  x.st = { lcFound, schFound, slFound, slCache, planNotes, structTitles, cover };
+  x.pages = { lc: $('lcPages').value, sch: $('schPages').value, sl: $('slPages').value };
+  x.status = $('scanStatus').textContent; x.ocrBtn = $('ocrSearchBtn').classList.contains('hidden') ? '' : $('ocrSearchBtn').textContent;
+}
+function showFile(i) {
+  stash();
+  const x = files[i]; cur = x && x.kind === 'plans' ? i : -1; if (cur >= 0) shown = i;
+  $('sheetCards').classList.toggle('hidden', cur < 0); $('lastStop').classList.toggle('hidden', cur < 0 || !x.lastStop); if (cur >= 0) $('lastStop').textContent = x.lastStop || '';
+  if (cur < 0) { pdfDoc = null; pdfName = pdfKey = ''; $('ocrSearchBtn').classList.add('hidden'); $('fileLine').textContent = projTitle(); drawFiles(); return; }
+  pdfDoc = x.doc; pdfName = x.name; pdfKey = x.key;
+  ({ lcFound, schFound, slFound, slCache, planNotes, structTitles, cover } = x.st || { lcFound: [], schFound: [], slFound: [], slCache: {}, planNotes: [], structTitles: [], cover: null });
+  showFound();
+  if (x.pages) for (const k of ['lc', 'sch', 'sl']) $(k + 'Pages').value = x.pages[k];
+  $('scanStatus').textContent = x.status || '';
+  $('ocrSearchBtn').classList.toggle('hidden', !x.ocrBtn); $('ocrSearchBtn').textContent = x.ocrBtn || 'Search all pages with OCR (slow)';
+  $('fileLine').textContent = `${projTitle()} \u00b7 ${pdfName} \u00b7 ${plural(pdfDoc.numPages, 'page')}`;
+  drawFiles();
+}
+function drawFiles() {
+  const many = files.length > 1 || files.some(x => x.kind === 'aeb');
+  $('fileList').innerHTML = !many ? '' : `<div class="label">${plural(files.length, 'PDF')} for ${escHtml(projTitle())}${files.filter(x => x.kind === 'plans').length > 1 ? ' (tap a plan set to see its sheets)' : ''}</div>` + files.map((x, i) => {
+    const live = i === cur, st = live ? { lcFound, schFound, slFound } : x.st, n = st ? st.lcFound.length + st.schFound.length + st.slFound.length : 0;
+    const info = x.kind === 'aeb' ? (x.aeb && x.aeb.breakouts.length ? `${x.aeb.contractNo ? 'Contract ' + x.aeb.contractNo + ' \u00b7 ' : ''}${plural(x.aeb.breakouts.length, 'breakout')}, ${plural(x.aeb.breakouts.reduce((s, b) => s + b.items.length, 0), 'bid item')}` : '')
+      : plural(x.doc.numPages, 'page') + (n ? ` \u00b7 ${plural(n, 'sheet')} found` : x.scanned ? ' \u00b7 scanned: tap to pick its pages' : '');
+    return `<div class="file-row${live ? ' on' : ''}" data-i="${i}"><button type="button" class="f" ${busy || x.kind === 'aeb' ? 'disabled' : ''} onclick="showFile(${i})"><b>${escHtml(x.name)}</b><span>${escHtml(info)}</span>${x.note ? `<span class="warn">${escHtml(x.note)}</span>` : ''}</button>
+      <select class="input" aria-label="What this PDF is" ${busy ? 'disabled' : ''} onchange="setKind(${i}, this.value)"><option value="plans"${x.kind === 'plans' ? ' selected' : ''}>Plan set</option><option value="aeb"${x.kind === 'aeb' ? ' selected' : ''}>AEB</option></select>
+      <button type="button" class="x" aria-label="Take this PDF out" ${busy ? 'disabled' : ''} onclick="dropFile(${i})">\u00d7</button></div>`; }).join('');
+}
+async function setKind(i, kind) {
+  if (busy || files[i].kind === kind) return;
+  stash(); cur = -1; const x = files[i]; Object.assign(x, { kind, st: null, pages: null, status: '', ocrBtn: '', note: '', aeb: null, scanned: false });
+  await readFiles([x]);
+}
+function dropFile(i) {
+  if (busy) return;
+  stash(); cur = -1; const [x] = files.splice(i, 1); x.doc.destroy().catch(() => {}); shown = -1;
+  if (!files.length) { startOver(); return; }
+  showFile(files.findIndex(f => f.kind === 'plans'));
+}
+// The same sheet in two plan sets (say the bid set and an updated one) would be counted twice: it stays ticked only in the newer file
+function markRepeats() {
+  stash();
+  const ps = files.filter(x => x.kind === 'plans' && x.st), id = (k, p) => p.sheet ? `${k}|${p.sheet}|${k === 'sl' ? p.label || '' : p.schedule || ''}` : '';
+  for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+    const a = ps[i], b = ps[j]; if ((a.seen = a.seen || new Set()).has(b.key)) continue; a.seen.add(b.key);
+    const old = a.at > b.at ? b : a, now = old === a ? b : a; let n = 0;
+    for (const k of ['sch', 'sl']) {
+      const have = new Set(now.st[k + 'Found'].map(p => id(k, p)).filter(Boolean)), hit = old.st[k + 'Found'].filter(p => !p.off && have.has(id(k, p)));
+      hit.forEach(p => { p.off = true; }); n += hit.length;
+      if (hit.length) old.pages[k] = pageRangesText(old.st[k + 'Found'].filter(p => !p.off).map(p => p.page));
+    }
+    if (!n) continue;
+    if (now.st.lcFound.length) { n += old.st.lcFound.filter(p => !p.off).length; old.st.lcFound.forEach(p => { p.off = true; }); old.pages.lc = ''; }
+    old.repeat = true; old.note = `${plural(n, 'sheet')} left out: also in ${now.name}, which is newer. Tap to change.`;
+  }
+  cur = -1;       // shown again by the caller, with the new ticks
+}
+// All the plan sets as one document for the readers: page 3 of the second PDF is page (pages of the first) + 3
+function joinPlans(list) {
+  let n = 0; joined = list.map(x => { const e = { x, base: n }; n += x.doc.numPages; return e; });
+  if (list.length === 1) return list[0].doc;
+  return { numPages: n, ftLabel: pageLabel, getPage: p => { const a = pageAt(p); return a.x.doc.getPage(a.p); } };
+}
+function pageAt(n) { const e = [...joined].reverse().find(e => n > e.base) || joined[0]; return { x: e.x, p: n - e.base }; }
+// Page numbers for people: "4-6", or with several plan sets "4-6 of A.pdf, 2 of B.pdf"
+function pagesText(nums) {
+  if (joined.length < 2) return pageRangesText(nums);
+  return joined.map(e => { const l = nums.filter(n => pageAt(n).x === e.x).map(n => n - e.base); return l.length ? `${pageRangesText(l)} of ${e.x.name}` : ''; }).filter(Boolean).join(', ');
+}
+const pageLabel = n => joined.length < 2 ? String(n) : `${pageAt(n).p} of ${pageAt(n).x.name}`;
+// Page numbers inside the readers' own messages
+function fixPages(t) {
+  if (joined.length < 2 || !t) return t;
+  return String(t).replace(/\bpages (\d+) (\([^)]*\)) and (\d+)\b/g, (m, a, q, b) => `page ${pageLabel(+a)} ${q} and page ${pageLabel(+b)}`).replace(/\b([Pp]age) (\d+)\b(?! of)/g, (m, w, a) => `${w} ${pageLabel(+a)}`);
+}
+// Saved records keep the page number of their own PDF
+function ownPages(o) {
+  if (joined.length < 2 || !o || typeof o !== 'object') return o;
+  if (Array.isArray(o)) return o.map(ownPages);
+  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, k === 'page' && typeof v === 'number' && v > 0 ? pageAt(v).p : ownPages(v)]));
+}
+const ownPage = n => joined.length && n > 0 ? pageAt(n).p : n, fileOf = n => joined.length && n > 0 ? pageAt(n).x.name : pdfName;
+const filesOf = nums => [...new Set(nums.map(fileOf))].join(' + ');
+async function keepSnip(src) { const k = await FTSnip.keep(pdfDoc, src); if (k) k.page = ownPage(k.page); return k; }
+// No DESIGN CRITERIA list in the title sheet's text: take it as a picture and read it with OCR (owner, 2026-12-22). Without the OCR
+// engine (no connection yet) it is tried again in readAll, and then there is a button for it
+async function scanCover(st = t => { $('scanStatus').textContent = t; }) {
+  try { await findCover({ ocr: true, onStatus: st, cancel: () => cancelled }); ocrStateRefresh(); } catch (e) { /* tried again later */ }
+}
+// Manual editions on the title sheet (its DESIGN CRITERIA list)
+async function findCover(opts) {
+  try { cover = await FTManuals.readCover(pdfDoc, opts); } catch (e) { cover = cover || { items: [], page: 0, scanned: true }; console.warn('title sheet', e); if (opts) throw e; }
 }
 // One pass over the text of every page: Location Control sheets (FTPlans), schedule sheets (FTSched)
 // and structure lists (FTStruct; read here already, the result is kept for Read all)
@@ -327,9 +519,20 @@ async function scanText(pdf) {
     const c = FTPlans.classify(FTPlans.groupLines(tx.items));
     if (c.control || c.alignment) lc.push({ page: p, control: c.control, alignment: c.alignment });
     const s = FTSched.sheetOfPage(tx, p); if (s) sch.push(s);
-    if (FTStruct.isCandidate(tx.items)) {
-      try { const t = await FTStruct.readPage(pdfjs, page, p); if (t) { slCache[p] = t; sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length }); return; } }
+    if (FTStruct.isBridgeSheet(tx.items)) {
+      try { const t = await FTStruct.readTitleBlock(pdfjs, page, p); if (t) structTitles.push(t); }
+      catch (e) { console.warn('title block page ' + p, e); }
+    }
+    if (FTStruct.isCandidate(tx.items) || FTStruct.isBridgeCandidate(tx.items)) {
+      try { const t = await FTStruct.readPage(pdfjs, page, p); if (t) { slCache[p] = t;
+        // a bridge layout's curve data can look like an alignment table: it is not a Location Control sheet
+        if (t.structs && lc.length && lc[lc.length - 1].page === p && !lc[lc.length - 1].control) lc.pop();
+        sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length, structs: t.structs && t.structs.map(s => s.no) }); return; } }
       catch (e) { console.warn('structure list page ' + p, e); }
+    }
+    if (FTSums.isCandidate(tx.items)) {
+      try { const t = await FTSums.readPage(pdfjs, page, p); if (t) { slCache[p] = t; sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length, sum: true }); return; } }
+      catch (e) { console.warn('summary sheet page ' + p, e); }
     }
     // the note legend of a plan sheet (station and offset of each note, for the structure lists)
     try { const pn = await FTStruct.readPlanPage(pdfjs, page); if (pn.sheet && pn.notes.length) planNotes.push({ page: p, ...pn }); }
@@ -393,39 +596,54 @@ async function ocrSearch() {
 }
 const SCH_NAMES = { signalpole: 'signal pole', lightpole: 'luminaire', pole: 'pole', pullbox: 'pull box', conduit: 'conduit', cabinet: 'cabinet', pedestal: 'pedestal', dms: 'DMS', cctv: 'CCTV', rwis: 'RWIS', loop: 'loop detector' };
 function showFound() {
-  $('lcList').innerHTML = lcFound.length ? lcFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('lc')"> <b>Page ${p.page}</b> <span class="muted">${p.ocr ? 'Location Control' : [p.control && 'control points', p.alignment && 'project alignment'].filter(Boolean).join(', ')}</span></label>`).join('')
+  $('lcList').innerHTML = lcFound.length ? lcFound.map(p => `<label><input type="checkbox" ${p.off ? '' : 'checked'} data-p="${p.page}" onchange="syncPages('lc')"> <b>Page ${p.page}</b> <span class="muted">${p.ocr ? 'Location Control' : [p.control && 'control points', p.alignment && 'project alignment'].filter(Boolean).join(', ')}</span></label>`).join('')
     : '<div class="none">None found.</div>';
-  $('schList').innerHTML = schFound.length ? schFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('sch')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml([p.schedule, [...new Set(p.tables || [])].map(t => SCH_NAMES[t] || t).join(', ')].filter(Boolean).join(' ') || 'Schedule sheet')}</span></label>`).join('')
+  $('schList').innerHTML = schFound.length ? schFound.map(p => `<label><input type="checkbox" ${p.off ? '' : 'checked'} data-p="${p.page}" onchange="syncPages('sch')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml([p.schedule, [...new Set(p.tables || [])].map(t => SCH_NAMES[t] || t).join(', ')].filter(Boolean).join(' ') || 'Schedule sheet')}</span></label>`).join('')
     : '<div class="none">None found.</div>';
-  $('slList').innerHTML = slFound.length ? slFound.map(p => `<label><input type="checkbox" checked data-p="${p.page}" onchange="syncPages('sl')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml(p.label)} \u00b7 ${plural(p.rows, 'note')}</span></label>`).join('')
+  $('slList').innerHTML = slFound.length ? slFound.map(p => `<label><input type="checkbox" ${p.off ? '' : 'checked'} data-p="${p.page}" onchange="syncPages('sl')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${p.structs ? 'Bridge quantities \u00b7 ' + escHtml(p.structs.join(', ')) : escHtml(p.label) + ' \u00b7 ' + plural(p.rows, p.sum ? 'row' : 'note')}</span></label>`).join('')
     : '<div class="none">None found.</div>';
   $('slCount').textContent = slFound.length ? plural(slFound.length, 'sheet') : '';
   $('lcCount').textContent = lcFound.length ? plural(lcFound.length, 'sheet') : '';
   $('schCount').textContent = schFound.length ? plural(schFound.length, 'sheet') : '';
   syncPages('lc'); syncPages('sch'); syncPages('sl');
 }
-function syncPages(k) { $(k + 'Pages').value = pageRangesText([...$(k + 'List').querySelectorAll('input:checked')].map(i => +i.dataset.p)); }
+function syncPages(k) {
+  const found = { lc: lcFound, sch: schFound, sl: slFound }[k];
+  $(k + 'List').querySelectorAll('input').forEach(i => { const p = found.find(p => p.page === +i.dataset.p); if (p) p.off = !i.checked; });
+  $(k + 'Pages').value = pageRangesText([...$(k + 'List').querySelectorAll('input:checked')].map(i => +i.dataset.p)); }
 function startOver(keepProject) {
   if (busy && !confirm('Stop reading and start over?')) return;
-  cancelled = true; pdfDoc = null; res = null; show('step1');
+  cancelled = true; files.forEach(x => x.doc.destroy().catch(() => {})); files = []; joined = []; cur = shown = -1; pdfDoc = null; res = null; drawFiles(); show('step1');
   if (keepProject) $('projSel').value = projId;
 }
-function backToPages() { show('step2'); }
+function backToPages() { showFile(files[shown] ? shown : files.findIndex(x => x.kind === 'plans')); show('step2'); }
 
 // \u2500\u2500 Read \u2500\u2500
 async function readAll() {
-  const lcPages = parsePageRanges($('lcPages').value, pdfDoc.numPages), schPages = parsePageRanges($('schPages').value, pdfDoc.numPages);
-  const slPages = parsePageRanges($('slPages').value, pdfDoc.numPages);
-  if (!lcPages.length && !schPages.length && !slPages.length) { showToast('Type the pages to read'); return; }
-  cancelled = false; setBusy(true);
+  stash();
+  const plans = files.filter(x => x.kind === 'plans' && x.pages), aebs = files.filter(x => x.aeb && x.aeb.breakouts.length), back = cur;
+  const pagesOf = k => joined.flatMap(e => parsePageRanges(e.x.pages[k], e.x.doc.numPages).map(p => p + e.base));
+  const doc = plans.length ? joinPlans(plans) : null; if (!doc) joined = [];
+  const lcPages = pagesOf('lc'), schPages = pagesOf('sch'), slPages = pagesOf('sl');
+  const covers = joined.filter(e => e.x.st.cover && e.x.st.cover.items.length).sort((a, b) => !!a.x.repeat - !!b.x.repeat);
+  if (!lcPages.length && !schPages.length && !slPages.length && !covers.length && !aebs.length) { showToast('Type the pages to read'); return; }
   // remember the pages to read (scanned sets only), in case the phone runs out of memory and reloads the page
-  if ([...lcPages, ...schPages].length) {
-    const sv = await ftGetSetting(OCR_SAVE, null), mine = sv && sv.key === pdfKey;
-    if (mine || $('ocrSearchBtn').offsetParent) await ftSetSetting(OCR_SAVE, { ...(mine ? sv : { key: pdfKey, next: null, lc: lcFound, sch: schFound }), pages: { lc: $('lcPages').value, sch: $('schPages').value }, at: Date.now() });
+  for (const x of plans) if (x.pages.lc || x.pages.sch) {
+    const sv = await ftGetSetting(OCR_SAVE, null), mine = sv && sv.key === x.key;
+    if (mine || x.scanned) await ftSetSetting(OCR_SAVE, { ...(mine ? sv : { key: x.key, next: null, lc: x.st.lcFound, sch: x.st.schFound }), pages: { lc: x.pages.lc, sch: x.pages.sch }, at: Date.now() });
   }
-  const st = t => { $('scanStatus').textContent = t; };
+  // from here on the globals are all the plan sets together
+  cur = -1; cancelled = false; pdfDoc = doc; pdfName = plans.map(x => x.name).join(' + '); pdfKey = plans.length ? (plans.find(x => x.scanned) || plans[0]).key : '';
+  const shift = (list, base) => list.map(o => ({ ...o, page: o.page + base })), one = joined.length === 1;
+  slCache = one ? plans[0].st.slCache : {};
+  structTitles = joined.flatMap(e => shift(e.x.st.structTitles, e.base));
+  planNotes = []; for (const e of [...joined].sort((a, b) => b.x.at - a.x.at)) { const have = new Set(planNotes.map(n => n.sheet)); planNotes.push(...shift(e.x.st.planNotes, e.base).filter(n => !have.has(n.sheet))); }   // the newer set's notes for a sheet in both
+  const cv = covers[0] || joined.find(e => e.x.st.cover); cover = cv ? { ...cv.x.st.cover, page: cv.x.st.cover.page ? cv.x.st.cover.page + cv.base : 0 } : null;
+  setBusy(true);
+  const st = t => { $('scanStatus').textContent = fixPages(t); };
+  const stopped = t => { showFile(back >= 0 ? back : files.findIndex(x => x.kind === 'plans')); $('scanStatus').textContent = t; };
   const t0 = Date.now();
-  const r = { lc: null, sch: null, sl: null, lcPages, schPages, slPages, errors: [] };
+  const r = { plans: plans.length, aebs, covers: covers.map(e => ({ file: e.x.name, items: e.x.st.cover.items })), lc: null, sch: null, sl: null, lcPages, schPages, slPages, errors: [] };
   try {
     if (lcPages.length) {
       try { r.lc = await FTPlans.readPages(pdfDoc, lcPages, t => st('Location Control: ' + t)); }
@@ -443,14 +661,18 @@ async function readAll() {
           if (cancelled) break;
           st(`Structure lists: page ${p}`);
           let t = slCache[p];
-          if (!t) { const pg = await pdfDoc.getPage(p); try { t = await FTStruct.readPage(pdfjs, pg, p); } finally { FTPlans.freePage(pg); } }
+          if (!t) { const pg = await pdfDoc.getPage(p); try { t = await FTStruct.readPage(pdfjs, pg, p) || await FTSums.readPage(pdfjs, pg, p); } finally { FTPlans.freePage(pg); } }
           if (t) { slCache[p] = t; got.push(t); } else r.slMissed.push(p);
         }
-        r.sl = FTStruct.combine(got);
+        r.sl = FTStruct.combine(got.filter(t => !t.sum), structTitles);
+        r.sums = FTSums.combine(got.filter(t => t.sum), got.some(t => t.sum) ? await sheetMarks() : {});
         r.slPlan = FTStruct.linkPlanNotes(r.sl, planNotes);
+        for (const L of [...r.sl, ...r.sums]) for (const k of ['warnings', 'notes']) if (L[k]) L[k] = L[k].map(t => typeof t === 'string' ? fixPages(t) : t);
       } catch (e) { r.errors.push('Structure lists: ' + e.message); console.error(e); }
     }
-    if (cancelled) { st('Stopped.'); setBusy(false); return; }
+    if (plans.length && !cancelled && !(cover && (cover.items.length || cover.ocr))) await scanCover(st);
+    if (one && cover) plans[0].st.cover = cover;
+    if (cancelled) { stopped('Stopped.'); setBusy(false); return; }
     r.secs = Math.round((Date.now() - t0) / 1000);
     await loadProjectData(r);
     if (!cancelled) await planAlignments(r, st);
@@ -458,16 +680,24 @@ async function readAll() {
     renderResults();
     show('step3');
     st('');
-  } catch (e) { st('Reading failed: ' + e.message); console.error(e); }
+  } catch (e) { stopped('Reading failed: ' + e.message); console.error(e); }
   setBusy(false); ocrStateRefresh();
+}
+// Sheet numbers from the bookmarks of each plan set
+async function sheetMarks() {
+  const out = {};
+  for (const e of joined) for (const [p, s] of Object.entries(await FTSums.bookmarks(e.x.doc))) out[+p + e.base] = s;
+  return out;
 }
 // What the project already has, so the preview can say what is new
 async function loadProjectData(r) {
+  const proj = (await ftGetAllProjects()).find(p => p.id === projId);
   const [points, aligns, schItems, schProj, sta, slRec, bids] = await Promise.all([
     ftGetControlPointsByProject(projId), FTAlign.getForProject(projId).catch(() => []), ftGetScheduleItems(projId), ftGetScheduleProject(projId), ftGetSetting('ftStationing', null),
     ftGetStructureLists(projId), ftGetBidContractsForProject(projId).catch(() => [])]);
+  const contracts = await ftGetAllBidContracts(), allBids = bids.concat(r.aebs.map(x => x.aeb));
   const ps = sta && sta.p && sta.p[projId];
-  r.have = { slRec, bidKeys: new Set(bids.flatMap(c => (c.breakouts || []).flatMap(b => (b.items || []).map(i => FTStruct.bidKey(i.bidItem))))), pointNames: new Set(points.map(p => String(p.name).toLowerCase())), aligns, schItems, schProj: schProj || { projectId: projId, alignMap: {}, imports: [] }, cf: ps && +ps.cf, units: (ps && ps.units) || 'usft' };
+  r.have = { proj, contracts, manuals: proj && proj.manuals, slRec, bidKeys: new Set(allBids.flatMap(c => (c.breakouts || []).flatMap(b => (b.items || []).map(i => FTStruct.bidKey(i.bidItem))))), pointNames: new Set(points.map(p => String(p.name).toLowerCase())), aligns, schItems, schProj: schProj || { projectId: projId, alignMap: {}, imports: [] }, cf: ps && +ps.cf, units: (ps && ps.units) || 'usft' };
   // control points in the app's record format (same as the Control Points plan-sheet import)
   r.points = r.lc ? r.lc.points.map(planPointToRecord) : [];
   r.points.forEach(p => { p._exists = r.have.pointNames.has(String(p.name).toLowerCase()); });
@@ -505,7 +735,7 @@ async function planAlignments(r, st) {
     if (base) {
       const sts = [...f.stations, ...its.map(i => i.sta)];
       const a = FTPlans.alignmentFromTie(base, tie, l, Math.min(...sts), Math.max(...sts));
-      a.fromPlans.pages = f.pages;
+      a.fromPlans.pages = f.pages.map(ownPage); a.fromPlans.note = fixPages(a.fromPlans.note);
       lcAl.push(a); e.built = a.fromPlans.note;
     }
     r.planAl.push(e);
@@ -533,9 +763,10 @@ const fmtN = v => v == null || isNaN(v) ? '' : (+v).toFixed(3);
 function renderResults() {
   const r = res, h = [];
   const lcN = r.points.length, alN = r.lc ? r.lc.alignments.length : 0, itN = r.items.filter(i => i.kind !== 'head').length;
-  const slN = r.sl ? r.sl.reduce((s, L) => s + L.rows.length, 0) : 0;
-  $('readSummary').innerHTML = `Read ${plural(r.lcPages.length + r.schPages.length + r.slPages.length, 'page')} in ${r.secs ? r.secs + ' s' : 'under 1 s'}${(r.lc && r.lc.usedOCR) || (r.sch && r.sch.usedOCR) ? ', with OCR' : ''}: `
-    + `<b>${plural(lcN, 'control point')}</b>, <b>${plural(alN, 'alignment')}</b>, <b>${plural(itN, 'schedule item')}</b>${r.slPages.length ? `, <b>${plural(slN, 'structure list note')}</b>` : ''}. Untick anything you don\u2019t want, then Save.`
+  const smN = noteCount(r.sums || []);
+  const aebN = r.aebs.reduce((s, x) => s + x.aeb.breakouts.reduce((t, b) => t + b.items.length, 0), 0), aebTxt = r.aebs.length ? `<b>AEB: ${plural(aebN, 'bid item')}</b>` : '';
+  $('readSummary').innerHTML = !r.plans ? `Read ${aebTxt}. Check it, then Save.` : `Read ${plural(r.lcPages.length + r.schPages.length + r.slPages.length, 'page')} in ${r.secs ? r.secs + ' s' : 'under 1 s'}${(r.lc && r.lc.usedOCR) || (r.sch && r.sch.usedOCR) ? ', with OCR' : ''}: `
+    + `<b>${plural(lcN, 'control point')}</b>, <b>${plural(alN, 'alignment')}</b>, <b>${plural(itN, 'schedule item')}</b>${r.slPages.length ? `, <b>structure lists: ${countText(r.sl || [])}</b>` : ''}${smN ? `, <b>${plural(smN, 'paving and earthwork row')}</b>` : ''}${aebTxt ? ', ' + aebTxt : ''}. Untick anything you don\u2019t want, then Save.`
     + r.errors.map(e => `<br><span class="bad">${escHtml(e)}</span>`).join('');
 
   // Control points
@@ -543,7 +774,7 @@ function renderResults() {
     const n = s => r.points.filter(p => p._check && p._check.status === s).length;
     const ok = n('ok'), fixed = n('fixed'), bad = n('mismatch'), noc = lcN - ok - fixed - bad, dup = r.points.filter(p => p._exists).length;
     let b = '';
-    if (!lcN) b += chk('warn', '\u2013', `No control point table could be read on pages ${escHtml(pageRangesText(r.lcPages))}. If the table is turned sideways on the sheet, use Control Points \u2192 Import for those pages.`);
+    if (!lcN) b += chk('warn', '\u2013', `No control point table could be read on pages ${escHtml(pagesText(r.lcPages))}. If the table is turned sideways on the sheet, use Control Points \u2192 Import for those pages.`);
     else {
       if (r.lc.usedOCR) b += chk('warn', '\u26a0', 'Scanned sheets were read with OCR. Values were checked against the alignment and corrected where the check proves it; still look over anything flagged.');
       if (alN) {
@@ -566,7 +797,7 @@ function renderResults() {
   // Alignments + sheet info
   if ((r.lc && (alN || (r.lc.info && (r.lc.info.datum || r.lc.info.gridFactor)))) || (r.planAl || []).length) {
     let b = '';
-    for (const e of (r.planAl || []).filter(x => !x.built)) b += chk('warn', '\u26a0', `\u201c${escHtml(e.label)}\u201d is used by ${plural(e.items, 'schedule item')} but isn\u2019t on the Location Control sheets, and no other sheet ties it to a known alignment${e.pages.length ? ` (it is mentioned on PDF page${e.pages.length > 1 ? 's' : ''} ${escHtml(pageRangesText(e.pages))})` : ''}. Those items won\u2019t show on the map until it is added in Schedules \u2192 Alignments.`);
+    for (const e of (r.planAl || []).filter(x => !x.built)) b += chk('warn', '\u26a0', `\u201c${escHtml(e.label)}\u201d is used by ${plural(e.items, 'schedule item')} but isn\u2019t on the Location Control sheets, and no other sheet ties it to a known alignment${e.pages.length ? ` (it is mentioned on PDF page${e.pages.length > 1 ? 's' : ''} ${escHtml(pagesText(e.pages))})` : ''}. Those items won\u2019t show on the map until it is added in Schedules \u2192 Alignments.`);
     for (const [i, a] of (r.lc ? r.lc.alignments : []).entries()) {
       const iss = a.issues.filter(x => !x.fixed), fx = a.issues.filter(x => x.fixed);
       const dup = r.have.aligns.find(x => String(x.name).trim().toLowerCase() === String(a.name).trim().toLowerCase());
@@ -593,7 +824,7 @@ function renderResults() {
   if (r.schPages.length) {
     let b = '';
     const items = r.items.filter(i => i.kind !== 'head'), heads = r.items.length - items.length, flagged = r.items.filter(i => i.flags && i.flags.length);
-    if (!items.length) b += chk('warn', '\u2013', `No schedule tables could be read on pages ${escHtml(pageRangesText(r.schPages))}.`);
+    if (!items.length) b += chk('warn', '\u2013', `No schedule tables could be read on pages ${escHtml(pagesText(r.schPages))}.`);
     else {
       const groups = {};
       for (const it of items) { const k = `${it.schedule || 'Other'}: ${FTSched.KINDS[it.kind] ? FTSched.KINDS[it.kind].short || it.kind : it.kind}`; groups[k] = (groups[k] || 0) + 1; }
@@ -610,20 +841,27 @@ function renderResults() {
     h.push(`<div class="card"><h3><label><input type="checkbox" id="incSched" ${items.length ? 'checked' : 'disabled'}> Schedules</label><span class="n">${plural(items.length, 'item')}</span></h3>${b}</div>`);
   }
   // Structure lists
-  if (r.slPages.length) h.push(structCard(r));
+  if (r.slPages.length && ((r.sl && r.sl.length) || !(r.sums && r.sums.length))) h.push(structCard(r));
+  if (r.sums && r.sums.length) h.push(sumCard(r));
+  if (r.plans) h.push(manualsCard(r));
+  r.aebs.forEach((x, i) => h.push(aebCard(x, i)));
   if (!h.length) h.push('<div class="card muted">Nothing was read.</div>');
   const snips = h.some(x => x.includes('class="ftsnip'));
   $('results').innerHTML = (snips ? `<div class="card">${FTSnip.toggleHtml('Show the plan sheet under each row to check')}<div class="muted">A picture of that part of the sheet, the row highlighted and doubtful values outlined. Slide it sideways to see the whole row.</div></div>` : '') + h.join('');
   FTSnip.mount($('results'));
-  renderAlignMap();
+  renderAlignMap(); showCoverPic();
 }
 // Step through the rows the reader wasn't sure of (the sheet, the values, Correct / Skip), then redraw keeping what's ticked
 function rerender() {
-  const ids = ['incPoints', 'incSched', 'incStruct', 'useGf'], was = Object.fromEntries(ids.filter(id => $(id)).map(id => [id, $(id).checked]));
+  const ids = ['incPoints', 'incSched', 'incStruct', 'incSums', 'incMan', 'useGf'], was = Object.fromEntries(ids.filter(id => $(id)).map(id => [id, $(id).checked]));
   const al = Object.fromEntries([...document.querySelectorAll('.al-cb')].map(c => [c.dataset.i, c.checked]));
   const map = Object.fromEntries([...document.querySelectorAll('#alignMap select')].map(x => [x.dataset.l, x.value]));
+  const man = [...document.querySelectorAll('#manEd .man-row')].map(x => ({ year: x.querySelector('.man-y').value, title: x.querySelector('.man-t').value }));
+  const aeb = Object.fromEntries([...document.querySelectorAll('.aeb-cb')].map(c => [c.id, c.checked]));
   const y = window.scrollY;
   renderResults();
+  document.querySelectorAll('.aeb-cb').forEach(c => { if (c.id in aeb) c.checked = aeb[c.id]; });
+  if ($('manEd')) $('manEd').innerHTML = FTManuals.editorHtml(man);
   for (const [id, v] of Object.entries(was)) if ($(id) && !$(id).disabled) $(id).checked = v;
   document.querySelectorAll('.al-cb').forEach(c => { if (c.dataset.i in al) c.checked = al[c.dataset.i]; });
   renderAlignMap();
@@ -635,7 +873,7 @@ function reviewPoints() {
   if (!pts.length) return;
   FTSnip.review({
     title: 'Check points against the plan sheet',
-    list: pts.map(p => ({ label: p.name + (p._src ? ' \u00b7 PDF page ' + p._src.page : ''), why: p._check.fix || p.importFlag || '', pdf: pdfDoc, src: p._src, fields: FTPlans.pointReviewFields(p) })),
+    list: pts.map(p => ({ label: p.name + (p._src ? ' \u00b7 PDF page ' + pageLabel(p._src.page) : ''), why: p._check.fix || p.importFlag || '', pdf: pdfDoc, src: p._src, fields: FTPlans.pointReviewFields(p) })),
     save: (j, vals) => { const r = FTPlans.applyPointReview(pts[j], vals); if (typeof r === 'string') return r; },
     done: n => { if (n) { rerender(); showToast(`${plural(n, 'point')} checked`); } }
   });
@@ -646,25 +884,76 @@ function reviewItems() {
   const K = FTSched.KINDS;
   FTSnip.review({
     title: 'Check the rows the reader wasn\u2019t sure of',
-    list: rows.map(it => ({ label: `${it.itemNo} \u00b7 ${K[it.kind] ? K[it.kind].short || it.kind : it.kind} \u00b7 ${it.schedule}${it.sheet ? ' \u00b7 sheet ' + it.sheet : ''} \u00b7 PDF page ${it.page}`,
+    list: rows.map(it => ({ label: `${it.itemNo} \u00b7 ${K[it.kind] ? K[it.kind].short || it.kind : it.kind} \u00b7 ${it.schedule}${it.sheet ? ' \u00b7 sheet ' + it.sheet : ''} \u00b7 PDF page ${pageLabel(it.page)}`,
       why: it.flags.join('; '), pdf: pdfDoc, src: FTSched.snipOf(it), fields: FTSched.reviewFields(it) })),
     save: (j, vals) => { const r = FTSched.applyReview(rows[j], vals, res.items); if (typeof r === 'string') return r; },
     done: n => { if (n) { rerender(); showToast(`${plural(n, 'row')} checked`); } }
   });
+}
+// The AEB: what was read, whether it adds up, and the lines to check. The record saved is the same as from Import PDF in Bid Items
+const money = v => v == null ? '\u2014' : '$' + (+v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const aebNo = x => (x.aeb.contractNo || '').trim(), aebDoubt = x => x.aeb.breakouts.flatMap(b => b.items.map(it => ({ b, it }))).filter(o => FTAeb.needsCheck(o.it) || o.it.check === 'fixed');
+const aebHere = x => aebNo(x) && res.have.contracts.find(c => (c.contractNo || '').trim() === aebNo(x));
+function aebCard(x, i) {
+  const a = x.aeb, no = aebNo(x), bad = aebDoubt(x), proj = res.have.proj, old = aebHere(x), n = a.breakouts.reduce((s, b) => s + b.items.length, 0);
+  const wrong = proj && no && (proj.contractNumber || '').trim() && proj.contractNumber.trim() !== no, twice = res.aebs.some((o, j) => j > i && no && aebNo(o) === no);
+  let b = '';
+  if (wrong) b += chk('bad', '\u2717', `This AEB is for contract <b>${escHtml(no)}</b>, but the project is contract <b>${escHtml(proj.contractNumber)}</b>. Tick it only if it does belong to this project.`);
+  if (twice) b += chk('warn', '\u26a0', `Another PDF here is also the AEB of contract ${escHtml(no)}: only that one is ticked.`);
+  b += `<div class="muted">${escHtml([no && 'Contract ' + no, a.location, a.contractor, a.county].filter(Boolean).join(' \u00b7 '))}</div>`;
+  if (old) b += chk('', '\u2139', `Contract ${escHtml(no)} is already in Bid Items: its breakouts and items are replaced with this PDF. Your notes, and items you added by hand, are kept.${old.pmProjectId && proj && old.pmProjectId !== proj.id ? ' It is linked to another project now, and will be linked to this one.' : ''}`);
+  b += FTAeb.checks(a).map(c => chk(c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'warn', c.ok === true ? '\u2713' : c.ok === false ? '\u2717' : '\u26a0', escHtml(c.txt))).join('');
+  if (bad.length) b += `<button class="btn btn-primary btn-small rv-btn" onclick="reviewAeb(${i})">Check ${bad.length === 1 ? 'it' : 'them one by one'} against the AEB (${bad.length})</button>`
+    + `<div class="tbl-wrap"><table class="pv"><thead><tr><th>Breakout</th><th>Item</th><th>Description</th><th>Quantity</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>`
+    + bad.slice(0, 200).map(({ b: k, it }) => `<tr class="flag"><td>${escHtml(k.no)}</td><td><b>${escHtml(it.bidItem)}</b></td><td class="wrap">${escHtml(it.description || '')}<div class="${it.check === 'fixed' ? 'warn' : 'bad'}">${escHtml(it.importFlag || '')}</div></td><td>${it.quantity ?? '?'} ${escHtml(it.unitMeas || '')}</td><td>${money(it.unitPrice)}</td><td>${money(it.itemCost)}</td></tr>${FTSnip.row(x.doc, it.src, 6)}`).join('') + '</tbody></table></div>';
+  b += `<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:700;font-size:.88em">Breakouts read</summary><div class="tbl-wrap"><table class="pv"><thead><tr><th>No.</th><th>Description</th><th>Items</th><th>Total</th></tr></thead><tbody>`
+    + a.breakouts.map(k => `<tr><td><b>${escHtml(k.no)}</b></td><td class="wrap">${escHtml(k.description || '')}</td><td>${k.items.length}</td><td>${money(k.total ?? k.itemSum)}${k.total != null ? k.totalOk ? ' <span class="ok">\u2713</span>' : ' <span class="bad">\u2717</span>' : ''}</td></tr>`).join('') + '</tbody></table></div></details>';
+  return `<div class="card"><h3><label><input type="checkbox" class="aeb-cb" id="incAeb${i}" ${wrong || twice ? '' : 'checked'}> AEB (bid items)</label><span class="n">${plural(a.breakouts.length, 'breakout')} \u00b7 ${plural(n, 'item')}</span></h3>${b}</div>`;
+}
+function reviewAeb(i) {
+  const x = res.aebs[i], rows = aebDoubt(x), num = v => { const n = parseFloat(String(v).replace(/[$,\s]/g, '')); return isNaN(n) ? null : n; };
+  if (!rows.length) return;
+  FTSnip.review({
+    title: 'Check the items against the AEB',
+    list: rows.map(({ b, it }) => ({ label: `${it.bidItem} \u00b7 breakout ${b.no}`, why: it.importFlag, pdf: x.doc, src: it.src, fields: [
+      { k: 'description', label: 'Description', value: it.description, bad: !it.description }, { k: 'unitMeas', label: 'Unit', value: it.unitMeas, bad: !it.unitMeas || /unit/i.test(it.importFlag || '') && it.check === 'fixed' },
+      ...[['quantity', 'Quantity'], ['unitPrice', 'Unit price'], ['itemCost', 'Amount']].map(([k, label]) => ({ k, label, value: it[k], mode: 'decimal', bad: it[k] == null || it.check === 'mismatch' }))] })),
+    save: (j, v) => {
+      const { b, it } = rows[j];
+      Object.assign(it, { description: v.description, unitMeas: v.unitMeas.toUpperCase(), quantity: num(v.quantity), unitPrice: num(v.unitPrice), itemCost: num(v.itemCost) });
+      if (!FTAeb.recheck(b, it)) return 'Quantity \u00d7 unit price still doesn\u2019t match the amount, or a value is missing. Correct it, or tap Skip to save it marked \u201ccheck\u201d.';
+    },
+    done: n => { rerender(); if (n) showToast(`${plural(n, 'item')} checked`); }
+  });
+}
+async function saveAeb(x) {
+  const proj = (await ftGetAllProjects()).find(p => p.id === projId), a = x.aeb;
+  if (!aebNo(x) && proj && proj.contractNumber) a.contractNo = proj.contractNumber.trim();
+  const old = aebNo(x) && (await ftGetAllBidContracts()).find(c => (c.contractNo || '').trim() === aebNo(x));
+  const { contract, summary } = FTAeb.toContract(a, old || null);
+  contract.pmProjectId = projId; await ftSaveBidContract(contract);
+  // details the project doesn't have yet; nothing already typed in is changed
+  const filled = [];
+  for (const [k, from, name] of [['contractNumber', 'contractNo', 'contract no.'], ['projectNumber', 'projectNo', 'project number'], ['projectId', 'projectId', 'NDOT EA'], ['county', 'county', 'county'], ['contractor', 'contractor', 'contractor'], ['designer', 'designer', 'designer'], ['location', 'location', 'location']])
+    if (proj && a[from] && !String(proj[k] || '').trim()) { proj[k] = a[from]; filled.push(name); }
+  if (filled.length) await ftSaveProject(proj);
+  return `AEB ${old ? 'updated' : 'added'}: ${plural(contract.breakouts.length, 'breakout')}, ${plural(contract.breakouts.reduce((s, b) => s + b.items.length, 0), 'bid item')}${summary}` + (filled.length ? `. Added to the project details: ${filled.join(', ')}` : '');
 }
 // Structure lists: one block per list (roadway, drainage, lighting & ITS), each note with its bid items
 const fmtQ = v => v === 'LS' ? 'LS' : (+v).toLocaleString('en-US', { maximumFractionDigits: 3 });
 function structCard(r) {
   const lists = r.sl || [];
   let b = '';
-  if (!lists.length) b += chk('warn', '\u2013', `No structure list table could be read on pages ${escHtml(pageRangesText(r.slPages))}. Only plan sets with a text layer can be read (not scanned ones).`);
+  if (!lists.length) b += chk('warn', '\u2013', `No structure list table could be read on pages ${escHtml(pagesText(r.slPages))}. Only plan sets with a text layer can be read (not scanned ones).`);
   else {
-    b += `<div class="counts">${lists.map(L => `<span>${escHtml(L.label)} \u00d7 ${L.rows.length}</span>`).join('')}</div>`;
-    if (r.slMissed && r.slMissed.length) b += chk('warn', '\u2013', `No structure list table on ${r.slMissed.length === 1 ? 'page' : 'pages'} ${escHtml(pageRangesText(r.slMissed))}.`);
+    b += `<div class="counts">${lists.map(L => `<span>${escHtml(L.label)} \u00d7 ${rowCount(L)}</span>`).join('')}</div>`;
+    if (r.slMissed && r.slMissed.length) b += chk('warn', '\u2013', `No structure list table on ${r.slMissed.length === 1 ? 'page' : 'pages'} ${escHtml(pagesText(r.slMissed))}.`);
     const warn = lists.flatMap(L => L.warnings), okN = lists.reduce((s, L) => s + (L.ok || 0), 0);
-    if (okN && !warn.length) b += chk('ok', '\u2713', 'Every TOTAL on the sheets matches the notes read.');
+    if (okN && !warn.length) b += chk('ok', '\u2713', `Every TOTAL on the sheets matches the ${lists.every(isBridge) ? 'quantities' : 'notes'} read.`);
     if (warn.length) b += chk('warn', '\u26a0', `${plural(warn.length, 'total')} on the sheets ${warn.length === 1 ? 'doesn\u2019t' : 'don\u2019t'} match the notes read; compare with the sheet:<br>` + warn.slice(0, 8).map(escHtml).join('<br>') + (warn.length > 8 ? `<br>\u2026 ${warn.length - 8} more` : ''));
     else if (!okN) b += chk('warn', '\u2013', 'No TOTAL rows found to check the quantities against.');
+    const said = lists.flatMap(L => L.notes || []);
+    if (said.length) b += chk('', '\u2139', said.slice(0, 10).map(escHtml).join('<br>') + (said.length > 10 ? `<br>\u2026 ${said.length - 10} more` : ''));
     if (r.have.bidKeys.size) {
       const keys = [...new Set(lists.flatMap(L => L.items.map(i => i.key)))].filter(k => /^\d{7}$/.test(k)), miss = keys.filter(k => !r.have.bidKeys.has(k));
       b += miss.length ? chk('warn', '\u26a0', `${plural(miss.length, 'bid item')} not in this project\u2019s AEB: ${escHtml(miss.map(FTStruct.fmtItem).join(', '))}`) : chk('ok', '\u2713', `All ${plural(keys.length, 'bid item')} are in this project\u2019s AEB.`);
@@ -673,18 +962,74 @@ function structCard(r) {
     if (pl && pl.rows) b += chk(pl.found ? 'ok' : 'warn', pl.found ? '\u2713' : '\u2013', pl.found
       ? `${pl.found} of ${plural(pl.rows, 'note')} found on ${pl.found === 1 ? 'its' : 'their'} plan sheet. ${pl.withOff} ${pl.withOff === 1 ? 'has an offset' : 'have offsets'} (from the plan sheet or the note).`
       : 'No note legends found on the plan sheets, so offsets come only from the notes themselves.');
-    if (r.have.slRec) b += chk('', '\u2139', 'This project already has structure lists: the lists read here replace those of the same kind.');
+    if (r.have.slRec) b += chk('', '\u2139', 'This project already has structure lists: the lists read here replace those of the same kind. Bridges are replaced one by one: structures not in this PDF stay.');
     for (const L of lists) {
       const items = new Map(L.items.map(i => [i.key, i]));
-      b += `<div class="label" style="margin-top:12px">${escHtml(L.label)} \u00b7 ${plural(L.rows.length, 'note')} \u00b7 ${plural(L.items.length, 'bid item')} \u00b7 page${L.pages.length > 1 ? 's' : ''} ${escHtml(pageRangesText(L.pages.map(p => p.page)))}</div>`;
+      b += `<div class="label" style="margin-top:12px">${escHtml(L.label)} \u00b7 ${rowCount(L)} \u00b7 ${plural(L.items.length, 'bid item')} \u00b7 page${L.pages.length > 1 ? 's' : ''} ${escHtml(pagesText(L.pages.map(p => p.page)))}</div>`;
+      if (isBridge(L)) {
+        b += `<div class="tbl-wrap" style="max-height:34vh"><table class="pv"><thead><tr><th>Sheet</th><th>Bid item</th><th>Description</th><th>Quantity</th></tr></thead><tbody>`
+          + L.rows.map(x => `<tr><td colspan="4" class="wrap"><b>${escHtml(x.note)}</b> ${escHtml(x.desc)}</td></tr>` + Object.entries(x.q).map(([k, v]) => { const it = items.get(k) || {}; return `<tr><td>${escHtml((x.src && x.src[k]) || x.sheet)}</td><td>${escHtml(it.no || '?')}</td><td class="wrap">${escHtml(it.desc)}</td><td><b>${fmtQ(v)}</b> ${escHtml(v === 'LS' ? '' : it.unit || '')}</td></tr>`; }).join('')).join('')
+          + '</tbody></table></div>';
+        continue;
+      }
       b += `<div class="tbl-wrap" style="max-height:34vh"><table class="pv"><thead><tr><th>Sheet</th><th>Note</th><th>Description</th><th>Station</th><th>Offset</th><th>Bid items</th></tr></thead><tbody>`
         + L.rows.map(x => `<tr><td>${escHtml(x.sheet)}</td><td><b>${escHtml(x.note)}</b></td><td class="wrap">${escHtml(x.desc || x.group)}</td><td class="wrap">${escHtml(x.sta || (x.plan ? x.plan.sta : ''))}</td><td class="wrap">${escHtml(FTStruct.offText(FTStruct.locate(x)))}${x.plan ? `<div style="color:var(--text-muted);font-size:.85em">Sheet ${escHtml(x.sheet)} note ${escHtml(x.plan.note)}</div>` : ''}</td><td class="wrap">${Object.entries(x.q).map(([k, v]) => { const it = items.get(k) || {}; return `${escHtml(it.no || '?')} <b>${fmtQ(v)}</b> ${escHtml(v === 'LS' ? '' : it.unit || '')}`; }).join('<br>')}</td></tr>`).join('')
         + '</tbody></table></div>';
     }
   }
-  return `<div class="card"><h3><label><input type="checkbox" id="incStruct" ${noteCount(lists) ? 'checked' : 'disabled'}> Structure lists</label><span class="n">${plural(noteCount(lists), 'note')}</span></h3>${b}</div>`;
+  return `<div class="card"><h3><label><input type="checkbox" id="incStruct" ${noteCount(lists) ? 'checked' : 'disabled'}> Structure lists</label><span class="n">${countText(lists)}</span></h3>${b}</div>`;
+}
+// Manual editions from the title sheet, in boxes to correct before saving
+function manualsCard(r) {
+  const c = cover || { items: [], page: 0 }, n = c.items.length, noYear = c.items.filter(i => !i.year).length, have = r.have.manuals && r.have.manuals.items.length;
+  let b = '';
+  if (n) {
+    if (c.ocr) b += chk('warn', '\u26a0', `The title sheet is a picture, so this was read with OCR. Compare it with the picture.`);
+    if (noYear) b += chk('warn', '\u26a0', `${plural(noYear, 'year')} couldn\u2019t be read: type ${noYear === 1 ? 'it' : 'them'} in.`);
+    const other = (r.covers || []).slice(1).filter(o => JSON.stringify(o.items.map(i => [i.year, i.title])) !== JSON.stringify(r.covers[0].items.map(i => [i.year, i.title])));
+    for (const o of other) b += chk('warn', '\u26a0', `The plan sets list different manuals. This is the list in ${escHtml(r.covers[0].file)}. <b>${escHtml(o.file)}</b> lists: ${o.items.map(i => escHtml([i.year, i.title].filter(Boolean).join(' '))).join('; ')}.`);
+    if (have) b += chk('', '\u2139', 'This project already has a list of manuals: this one replaces it.');
+  } else b += chk('warn', '\u2013', c.ocr ? 'No DESIGN CRITERIA list could be read on the title sheet. Add the manuals here if you want them in the project.' : 'No DESIGN CRITERIA list in the text of the title sheet, and it couldn\u2019t be read as a picture. The OCR engine needs a connection the first time. Try again, or add the manuals here.')
+    + (c.ocr ? '' : '<button class="btn btn-secondary btn-small" id="coverOcrBtn" style="margin:2px 0 8px" onclick="ocrCover()">Read the title sheet with OCR</button>');
+  if (n && c.page) b += '<div id="coverPic" style="margin:6px 0 10px"></div>';
+  return `<div class="card" id="manCard"><h3><label><input type="checkbox" id="incMan" ${n ? 'checked' : ''}> Manuals for this project</label><span class="n">${n ? `title sheet, page ${escHtml(pageLabel(c.page))}` : ''}</span></h3>${b}<div id="manEd" oninput="$('incMan').checked = true">${FTManuals.editorHtml(c.items)}</div></div>`;
+}
+async function ocrCover() {
+  const b = $('coverOcrBtn'); b.disabled = true; b.textContent = 'Reading\u2026';
+  try { await findCover({ ocr: true, onStatus: t => { b.textContent = t; } }); $('manCard').outerHTML = manualsCard(res); showCoverPic(); }
+  catch (e) { b.disabled = false; b.textContent = 'Read the title sheet with OCR'; showToast('Could not read it: ' + e.message, 4000); }
+}
+// The list as it is on the sheet, to compare with
+async function showCoverPic() {
+  const box = $('coverPic'); if (!box || !cover || !cover.rect) return;
+  try {
+    const pg = await pdfDoc.getPage(cover.page), c = await FTPlans.renderRegion(pg, 2.5, cover.rect); FTPlans.freePage(pg);
+    c.style.cssText = 'width:100%;max-width:560px;border:1px solid var(--border-primary);border-radius:8px;display:block'; box.replaceChildren(c);
+  } catch (e) { console.warn('title sheet picture', e); }
+}
+// Paving, earthwork and guide post summaries: totals per county against the sheets' own totals
+function sumCard(r) {
+  const warn = r.sums.flatMap(L => L.warnings), okN = r.sums.reduce((s, L) => s + L.ok, 0), name = c => c ? c.toLowerCase().replace(/\b[a-z]/g, x => x.toUpperCase()) + ' County' : 'No county';
+  let b = `<div class="counts">${r.sums.map(L => `<span>${escHtml(L.label)} \u00d7 ${L.rows.length}</span>`).join('')}</div>`;
+  if (okN) b += chk('ok', '\u2713', `${plural(okN, 'total')} on the sheets ${okN === 1 ? 'matches' : 'match'} the rows read.`);
+  if (warn.length) b += chk('warn', '\u26a0', `${plural(warn.length, 'total')} on the sheets ${warn.length === 1 ? 'doesn\u2019t' : 'don\u2019t'} match; compare with the sheet:<br>` + warn.slice(0, 8).map(escHtml).join('<br>'));
+  b += chk('', '\u2139', 'These are assigned to breakouts and checked against the AEB on the AEB Breakouts page. Borrow is embankment less roadway excavation and composite surface removal. A row below 0 has material left over, which makes up for borrow elsewhere in the same breakout.');
+  for (const L of r.sums) {
+    const cs = [...new Set(L.rows.map(x => x.county))];
+    b += `<div class="label" style="margin-top:12px">${escHtml(L.label)} \u00b7 ${plural(L.rows.length, 'row')} \u00b7 page${L.pages.length > 1 ? 's' : ''} ${escHtml(pagesText(L.pages.map(p => p.page)))}</div>`
+      + `<div class="tbl-wrap"><table class="pv"><thead><tr><th>Quantity</th><th>Unit</th>${cs.map(c => `<th>${escHtml(name(c))}</th>`).join('')}</tr></thead><tbody>`
+      + L.items.map(i => `<tr><td class="wrap">${escHtml(i.desc)}</td><td>${escHtml(i.unit)}</td>${cs.map(c => `<td>${fmtQ(Math.round(L.rows.reduce((s, x) => s + (x.county === c && x.q[i.key] || 0), 0) * 100) / 100)}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>';
+  }
+  return `<div class="card"><h3><label><input type="checkbox" id="incSums" checked> Paving and earthwork</label><span class="n">${plural(noteCount(r.sums), 'row')}</span></h3>${b}</div>`;
 }
 const noteCount = lists => lists.reduce((s, L) => s + L.rows.length, 0);
+// The bridge list has a row per structure, the others a row per note
+const isBridge = L => L.rows.length > 0 && L.rows.every(r => r.struct);
+const rowCount = L => plural(L.rows.length, isBridge(L) ? 'structure' : 'note');
+function countText(lists) {
+  const n = noteCount(lists.filter(L => !isBridge(L))), s = noteCount(lists.filter(isBridge));
+  return [n || !s ? plural(n, 'note') : '', s ? plural(s, 'structure') : ''].filter(Boolean).join(' \u00b7 ');
+}
 // Station labels on the schedules ("S1", "L1", \u2026) \u2192 a project alignment: ones already in the project, or the ones being imported
 const normName = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 function alignChoices() {
@@ -717,14 +1062,18 @@ function renderAlignMap() {
 async function saveAll() {
   const r = res; if (!r) return;
   const wantPts = $('incPoints') && $('incPoints').checked, wantSch = $('incSched') && $('incSched').checked, wantGf = $('useGf') && $('useGf').checked;
-  const wantSl = $('incStruct') && $('incStruct').checked;
+  const wantSl = $('incStruct') && $('incStruct').checked, wantAeb = r.aebs.filter((x, i) => $('incAeb' + i) && $('incAeb' + i).checked);
   const alIdx = [...document.querySelectorAll('.al-cb:checked')].map(c => +c.dataset.i);
   const mapSel = Object.fromEntries([...document.querySelectorAll('#alignMap select')].map(s => [s.dataset.l, s.value]));
-  if (!wantPts && !wantSch && !wantGf && !wantSl && !alIdx.length) { showToast('Nothing ticked to save'); return; }
+  const wantMan = $('incMan') && $('incMan').checked, man = wantMan ? FTManuals.readEditor($('manEd')) : null;
+  if (man && man.error) { showToast(man.error, 4000); $('manCard').scrollIntoView({ block: 'center' }); return; }
+  const wantSum = $('incSums') && $('incSums').checked;
+  if (!wantPts && !wantSch && !wantGf && !wantSl && !wantSum && !(man && man.items.length) && !alIdx.length && !wantAeb.length) { showToast('Nothing ticked to save'); return; }
   if (projId === NEW && !(await newProjectFromPlans(r))) return;
   $('saveBtn').disabled = true;
-  const done = [], errs = [];
+  const done = [], errs = []; let aebSaved = false;
   try {
+    for (const x of wantAeb) try { done.push(await saveAeb(x)); aebSaved = true; } catch (e) { errs.push('AEB not saved: ' + e.message); console.error(e); }
     // 1. alignments first, so the schedule items can be mapped to them
     if (alIdx.length) {
       try { const n = await saveAlignments(alIdx.map(i => r.lc.alignments[i])); done.push(`${plural(n, 'alignment')} added`); }
@@ -738,7 +1087,7 @@ async function saveAll() {
           if (p._exists) continue;
           const { _check, _exists, _src, ...clean } = p; clean.projectId = projId;
           // still marked "check": keep a picture of its row on the sheet, to check it later in Control Points
-          if (clean.importFlag && _src) { const k = await FTSnip.keep(pdfDoc, _src); if (k) clean.importSnip = k; }
+          if (clean.importFlag && _src) { const k = await keepSnip(_src); if (k) clean.importSnip = k; }
           await ftSaveControlPoint(clean); n++;
         }
         done.push(`${plural(n, 'control point')} added`);
@@ -762,11 +1111,11 @@ async function saveAll() {
           if (v.startsWith('new:')) { const a = aligns.find(x => normName(x.name) === normName(v.slice(4))); map[l] = a ? a.id : ''; }
           else map[l] = v;
         }
-        for (const it of r.items) if (it.kind !== 'head' && it.flags && it.flags.length && it.src) it._keepSnip = await FTSnip.keep(pdfDoc, FTSched.snipOf(it));
+        for (const it of r.items) if (it.kind !== 'head' && it.flags && it.flags.length && it.src) it._keepSnip = await keepSnip(FTSched.snipOf(it));
         const n = await saveScheduleItems(r.items, r.have.schItems);
         const sp = r.have.schProj;
         sp.alignMap = map;
-        sp.imports = (sp.imports || []).concat([{ file: pdfName, at: new Date().toISOString(), pages: pageRangesText(r.schPages), items: r.items.length }]).slice(-20);
+        sp.imports = (sp.imports || []).concat([{ file: filesOf(r.schPages), at: new Date().toISOString(), pages: pagesText(r.schPages), items: r.items.length }]).slice(-20);
         await ftSaveScheduleProject(sp);
         done.push(`schedules: ${n.added} new, ${n.updated} updated${n.missing ? `, ${n.missing} no longer in the plans (flagged)` : ''}`);
       } catch (e) { errs.push('Schedules not saved: ' + e.message); console.error(e); }
@@ -775,16 +1124,34 @@ async function saveAll() {
     if (wantSl) {
       try {
         const keyOf = L => L.kind === 'other' ? 'other:' + L.title : L.kind, now = new Date().toISOString();
-        const lists = r.sl.map(L => ({ ...L, source: { file: pdfName, at: now, pages: pageRangesText(L.pages.map(p => p.page)) } }));
-        const keep = ((r.have.slRec && r.have.slRec.lists) || []).filter(L => !lists.some(x => keyOf(x) === keyOf(L)));
+        const saved = (r.have.slRec && r.have.slRec.lists) || [];
+        const lists = r.sl.map(L => ({ ...FTStruct.mergeBridge(L.kind === 'bridge' ? saved.find(x => x.kind === 'bridge') : null, ownPages(L)), source: { file: filesOf(L.pages.map(p => p.page)), at: now, pages: pagesText(L.pages.map(p => p.page)) } }));
+        const keep = saved.filter(L => !lists.some(x => keyOf(x) === keyOf(L)));
         const all = [...keep, ...lists].sort((a, b) => FTStruct.ORDER.indexOf(a.kind) - FTStruct.ORDER.indexOf(b.kind));
-        await ftSaveStructureLists({ projectId: projId, lists: all });
-        done.push(`structure lists: ${lists.map(L => `${L.label} (${plural(L.rows.length, 'note')})`).join(', ')}`);
+        await ftSaveStructureLists({ ...(r.have.slRec || {}), projectId: projId, lists: all });
+        done.push(`structure lists: ${lists.map(L => `${L.label} (${rowCount(L)})`).join(', ')}`);
       } catch (e) { errs.push('Structure lists not saved: ' + e.message); console.error(e); }
     }
+    // 6. paving, earthwork and guide post summaries: in the same record, apart from the lists (breakouts only)
+    if (wantSum) {
+      try {
+        const rec = (await ftGetStructureLists(projId)) || { projectId: projId, lists: [] }, now = new Date().toISOString();
+        const sums = r.sums.map(L => ({ ...ownPages(L), source: { file: filesOf(L.pages.map(p => p.page)), at: now, pages: pagesText(L.pages.map(p => p.page)) } }));
+        await ftSaveStructureLists({ ...rec, projectId: projId, sums: [...(rec.sums || []).filter(L => !sums.some(x => x.kind === L.kind)), ...sums] });
+        done.push(`summary sheets: ${sums.map(L => `${L.label} (${plural(L.rows.length, 'row')})`).join(', ')}`);
+      } catch (e) { errs.push('Summary sheets not saved: ' + e.message); console.error(e); }
+    }
+    // manual editions from the title sheet
+    if (man && man.items.length) {
+      try {
+        const proj = (await ftGetAllProjects()).find(p => p.id === projId);
+        proj.manuals = { items: man.items, file: cover && cover.page ? fileOf(cover.page) : pdfName, page: cover ? ownPage(cover.page) : 0, read: isoDate() };
+        await ftSaveProject(proj); done.push(`${plural(man.items.length, 'manual edition')} added to the project information`);
+      } catch (e) { errs.push('Manuals not saved: ' + e.message); console.error(e); }
+    }
   } finally { $('saveBtn').disabled = false; }
-  if (THEN === 'sli' && wantSch && !errs.length) { location.href = `sli_export.html?project=${encodeURIComponent(projId)}&imported=1`; return; }
-  showDone(done, errs, { pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl });
+  if (THEN === 'sli' && wantSch && !errs.length) { location.href = `export.html?project=${encodeURIComponent(projId)}&imported=1`; return; }
+  showDone(done, errs, { aeb: aebSaved, man: man && man.items.length, pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl, sum: wantSum });
 }
 // Coordinate zone named on the Location Control sheets (only used when the project has none set)
 function zoneOf(inf) {
@@ -794,12 +1161,13 @@ function zoneOf(inf) {
 }
 // "New project from this plan set": a filled-in box (contract no., NDOT EA, name from the title sheet) to OK first
 async function newProjectFromPlans(r) {
+  const a = r.aebs.length ? r.aebs[0].aeb : {};
   let txt = '';
-  try { for (const p of [1, 2]) { if (p > pdfDoc.numPages) break; const pg = await pdfDoc.getPage(p); txt += ' ' + (await pg.getTextContent()).items.map(i => i.str).join(' '); } } catch (e) {}
+  if (pdfDoc) try { for (const p of [1, 2]) { if (p > pdfDoc.numPages) break; const pg = await pdfDoc.getPage(p); txt += ' ' + (await pg.getTextContent()).items.map(i => i.str).join(' '); } } catch (e) {}
   const T = txt.replace(/\s+/g, ' ').toUpperCase();
-  const contract = (T.match(/CONTRACT\s*(?:NO\.?|NUMBER|#)?\s*:?\s*(\d{3,6})\b/) || [])[1] || '';
-  const ea = (T.match(/\b(?:E\.?\s?A\.?|PROJECT\s*ID)\s*(?:NO\.?|#)?\s*:?\s*(\d{5,6})\b/) || [])[1] || '';
-  const name = pdfName.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
+  const contract = (T.match(/CONTRACT\s*(?:NO\.?|NUMBER|#)?\s*:?\s*(\d{3,6})\b/) || [])[1] || a.contractNo || '';
+  const ea = (T.match(/\b(?:E\.?\s?A\.?|PROJECT\s*ID)\s*(?:NO\.?|#)?\s*:?\s*(\d{5,6})\b/) || [])[1] || a.projectId || '';
+  const from = joined.length ? joined[0].x.name : r.aebs[0].name, name = a.location || from.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
   return new Promise(res => {
     const ov = document.createElement('div');
     ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:300;padding:12px';
@@ -816,7 +1184,7 @@ async function newProjectFromPlans(r) {
       const c = ov.querySelector('#npContract').value.trim(), e = ov.querySelector('#npEa').value.trim(), n = ov.querySelector('#npName').value.trim();
       if (!c && !e && !n) { showToast('Type a contract number, EA or name'); return; }
       const proj = { id: 'proj_' + uid(), projectNumber: '', name: n, contractNumber: c, projectId: e, fundingSource: '', contractor: '', route: '', location: '', county: '', designer: '',
-        description: 'Made from plan set ' + pdfName, archived: false, created: new Date().toISOString() };
+        description: 'Made from ' + (joined.length ? 'plan set ' + pdfName : 'the AEB ' + from), archived: false, created: new Date().toISOString() };
       await ftSaveProject(proj);
       projects.push(proj); projId = proj.id;
       $('projSel').insertAdjacentHTML('afterbegin', `<option value="${escHtml(proj.id)}">${escHtml(ftProjectTitle(proj))}</option>`); $('projSel').value = projId;
@@ -846,7 +1214,7 @@ async function saveScheduleItems(list, items) {
     const id = FTSched.idOf(projId, it); if (seen.has(id)) continue; seen.add(id);
     const old = existing.get(id), rec = old ? { ...old } : { id, projectId: projId, status: 'not_started', history: [], note: '', photos: 0 };
     for (const k of PLAN) rec[k] = it[k] ?? (k === 'flags' ? [] : null);
-    rec.source = { file: pdfName, page: it.page, sheet: it.sheet };
+    rec.source = { file: fileOf(it.page), page: ownPage(it.page), sheet: it.sheet };
     rec.missing = false;
     if (old && old.checked) rec.flags = rec.flags.filter(f => !/OCR not sure/.test(f));
     if (it.checked) rec.checked = true;
@@ -871,7 +1239,12 @@ function showDone(done, errs, what) {
   if (what.pts) links.push(`<a href="controlpoints.html"><b>Control Points</b><span>status of each monument</span></a>`);
   if (what.al) links.push(`<a href="stationing.html"><b>Station / Offset</b><span>check the alignment on the map, Setup</span></a>`);
   if (what.sch) links.push(`<a href="schedules.html${q}"><b>Schedules</b><span>fix rows marked \u201ccheck\u201d</span></a>`, `<a href="stationing.html${q}&tab=nav&fit=sched"><b>Map</b><span>the schedule items on the map, to check against the plans</span></a>`);
-  if (what.sl) links.push(`<a href="structures.html${q}"><b>Structure Lists</b><span>notes and their bid items</span></a>`);
+  if (what.aeb) links.push(`<a href="bidestimate.html${q}"><b>Bid Items (AEB)</b><span>the breakouts and their bid items</span></a>`);
+  if (what.sl || what.sum || what.sch || what.aeb) links.push(`<a href="quantities.html${q}"><b>Quantities</b><span>everything read, by Roadway, SLI and Structures</span></a>`);
+  if (what.sl) links.push(...[...new Set(res.sl.map(FTQty.areaOf))].map(a => `<a href="structures.html${q}&area=${a}"><b>${{ roadway: 'Roadway', sli: 'SLI structure list', structures: 'Structures' }[a]}</b><span>${a === 'structures' ? 'each bridge' : 'notes'} and their bid items</span></a>`));
+  if (what.sum) links.push(`<a href="structures.html${q}&area=roadway&tab=sums"><b>3-Sheets</b><span>paving, earthwork and guide post quantities</span></a>`);
+  if (what.sl || what.sum || what.aeb) links.push(`<a href="breakouts.html${q}"><b>Breakouts</b><span>which AEB breakout each quantity is in, checked against the AEB</span></a>`);
+  if (what.man) links.push(`<a href="manuals.html${q}"><b>NDOT Manuals</b><span>open the editions this project uses</span></a>`);
   $('doneLinks').innerHTML = links.join('');
   show('step4');
   showToast(errs.length ? 'Saved, with problems' : 'Saved', 3000);

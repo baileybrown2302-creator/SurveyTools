@@ -51,11 +51,16 @@ what they do. What the names don't tell you:
 
 - `index.html` is the home page and holds the changelog. `bidestimate.html` is the AEB import, `soilcompaction.html` is
   T103G, `thinlift.html` is T335, `csvconverter.html` is LOIS, `alignment_photo.html` is Station Photos.
-- `planset.html` (Plan Set Import) reads one plan PDF and fills Control Points, alignments, Schedules and Structure Lists.
+- `planset.html` (Plan Set Import) reads plan PDFs and fills Control Points, alignments, Schedules and Structure Lists.
+  It takes several PDFs at once, the AEB included (`lib/aebread.js`, FTAeb, shared with `bidestimate.html`). It joins the plan sets into
+  one page numbering while reading (`joinPlans`); use `pagesText` / `ownPages` for anything shown or saved. Leaving the page stops the
+  reading, so while busy the other tools open in a frame over it (`openBg`); the Office shell keeps its frame loaded behind the others (`parkReading`).
   Parsers: `lib/plansheets.js` (FTPlans, with OCR), `lib/schedules.js` (FTSched), `lib/structlists.js` (FTStruct).
   `lib/ocrsnip.js` (FTSnip) shows the sheet picture for values the reader wasn't sure of.
-- `sli_export.html` + `lib/sliexport.js` are **Office only**: the page isn't in beta, the demo or the phone home page.
-  `tests/test_sli_export.py` checks that.
+- **Quantities area:** `quantities.html` leads to Roadway and Structures (`structures.html?area=…`), SLI (`schedules.html` +
+  `structures.html?area=sli`), Bid Items (`bidestimate.html` + `breakouts.html`, `?view=check`) and `export.html` (every Excel file;
+  `sli_export.html` only redirects there: the tracker's macro opens `desktop/index.html#sli_export.html`, so keep it). `lib/qtynav.js` (FTQty) draws the tab strips that join them, `lib/structexport.js`
+  (FTStructX) builds the list files. The tracker's file formats (`FT-BREAKOUTS 1`, `FT-SLI 2`) are read by macros: don't change them.
 - `db.js` does all IndexedDB access and every page that stores data loads it. Look there before writing storage code.
 - `lib/ft-ui.css` + `ft-ui.js` are the shared look (themes, tokens, `FTUI.icon()`). Emoji in pages are swapped for icons.
 - `sw.js` / `beta/sw.js` are network-first (3 s, then cache). The manual PDFs (`ft-manual`) and OCR files (`ft-ocr`) have
@@ -82,7 +87,7 @@ While working:
    - Beta pages that load `db.js` also load `<script src="lib/betaseed.js"></script>` right after it.
      To copy a page: `sed 's#<script src="db.js"></script>#&<script src="lib/betaseed.js"></script>#' x.html > beta/x.html`.
    - `index.html`, `project_manager.html`, `sw.js`, `manifest.json`, `README.md` have Beta-only lines. Patch them, don't copy.
-   - `beta/lib/betaseed.js`, `beta/lib/sample_alignment.xml` exist only in beta. `sli_export.html` exists only in main.
+   - `beta/lib/betaseed.js`, `beta/lib/sample_alignment.xml` exist only in beta.
      `check_release.py` doesn't notice a main page that is missing from beta, so add new pages to beta yourself.
 3. **Don't bump cache versions.** GitHub does it after the merge (`tools/bump_cache.py`). New files the app needs
    offline still go in the `ASSETS` list of `sw.js` / `beta/sw.js`.

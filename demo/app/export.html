@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en" data-ftd-width="1280">
+<head>
+<script src="../demo_sim.js"></script>
+<script src="lib/ft-ui.js"></script>
+<script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1a1a2e">
+  <link rel="icon" type="image/png" href="icon.png">
+  <script src="db.js"></script>
+  <script src="lib/alignments.js"></script>
+  <script src="lib/schedules.js"></script>
+  <script src="lib/ocrsnip.js"></script>
+  <script src="lib/xlsxwrite.js"></script>
+  <script src="lib/structlists.js"></script>
+  <script src="lib/sliexport.js"></script>
+  <script src="lib/breakouts.js"></script>
+  <script src="lib/sumsheets.js"></script>
+  <script src="lib/structexport.js"></script>
+  <script src="lib/qtynav.js"></script>
+  <title>Export — Field Tools</title>
+  <!-- Every Excel file in one place: the two for the quantity tracker (breakouts, SLI schedules) and the single lists. -->
+  <style>
+    :root {
+      --bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;
+      --text-primary:#111827;--text-secondary:#374151;--text-tertiary:#6b7280;--text-muted:#9ca3af;
+      --border-primary:#e5e7eb;--border-secondary:#d1d5db;
+      --accent-blue:#3b82f6;--accent-green:#16a34a;--accent-red:#ef4444;--accent-amber:#f59e0b;
+      --input-bg:#ffffff;--input-border:#d1d5db;
+      --warn-bg:#fffbeb;--warn-border:#fcd34d;--warn-text:#92400e;--ok-bg:#f0fdf4;--ok-border:#86efac;--ok-text:#166534;
+    }
+    [data-theme="high-contrast"] {
+      --bg-primary:#000;--bg-secondary:#0a0a0a;--bg-tertiary:#111;--text-primary:#fff;--text-secondary:#f0f0f0;--text-tertiary:#ccc;--text-muted:#999;
+      --border-primary:#333;--border-secondary:#444;--input-bg:#111;--input-border:#555;--warn-bg:#2a2000;--warn-border:#a16207;--warn-text:#fcd34d;
+      --ok-bg:#052e16;--ok-border:#166534;--ok-text:#86efac;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;padding-bottom:60px;}
+    .hidden{display:none!important;}
+    .top-nav{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg-secondary);border-bottom:1px solid var(--border-primary);position:sticky;top:0;z-index:20;}
+    .nav-back{color:var(--accent-blue);text-decoration:none;font-weight:600;}
+    .nav-title{flex:1;font-weight:800;font-size:1.05em;}
+    .content{padding:12px 14px;max-width:1200px;margin:0 auto;}
+    .btn{border:0;border-radius:9px;padding:9px 14px;font-weight:700;font-size:0.9em;cursor:pointer;font-family:inherit;}
+    .btn-primary{background:var(--accent-blue);color:#fff;}
+    .btn-secondary{background:var(--bg-tertiary);color:var(--text-primary);border:1px solid var(--border-secondary);}
+    .btn:disabled{opacity:.45;cursor:default;}
+    .input{width:100%;padding:8px 10px;border:1.5px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--text-primary);font-size:15px;font-family:inherit;}
+    .proj-row{display:flex;gap:8px;align-items:center;margin-bottom:12px;}
+    .proj-row select{flex:1;max-width:520px;}
+    .panel{background:var(--bg-secondary);border:1px solid var(--border-primary);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
+    .panel h2{font-size:1em;font-weight:800;margin-bottom:6px;display:flex;align-items:center;gap:8px;}
+    .panel h2 .n{background:var(--accent-blue);color:#fff;border-radius:999px;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:.8em;}
+    .muted{color:var(--text-tertiary);font-size:0.85em;line-height:1.45;}
+    .box{border-radius:9px;padding:9px 11px;margin:8px 0;font-size:.9em;}
+    .box.warn{background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);}
+    .box.ok{background:var(--ok-bg);border:1px solid var(--ok-border);color:var(--ok-text);}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+    table.t{width:100%;border-collapse:collapse;font-size:.86em;margin-top:6px;}
+    table.t th{background:var(--bg-tertiary);text-align:left;padding:6px 7px;color:var(--text-secondary);font-size:.92em;white-space:nowrap;position:sticky;top:0;}
+    table.t td{padding:5px 7px;border-top:1px solid var(--border-primary);vertical-align:top;font-variant-numeric:tabular-nums;}
+    table.t td.num{text-align:right;}
+    table.t input{padding:4px 6px;font-size:14px;width:120px;}
+    .scroll{max-height:420px;overflow:auto;border:1px solid var(--border-primary);border-radius:9px;}
+    .green{color:#15803d;font-weight:700;}
+    .tag{display:inline-block;border-radius:6px;padding:1px 6px;font-size:.78em;font-weight:700;background:var(--bg-tertiary);border:1px solid var(--border-secondary);}
+    .tag.sugg{border-color:#93c5fd;color:#1d4ed8;}
+    .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:0.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;}
+    .toast.show{opacity:1;}
+    .exp-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+    .cands{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px;}
+    .cand{background:var(--bg-tertiary);border:1px solid var(--border-secondary);border-radius:7px;padding:3px 7px;font-size:12px;cursor:pointer;color:var(--text-primary);text-align:left;}
+    .cand:hover{border-color:var(--accent-blue);}
+    .cand-none{display:block;font-size:12px;margin-top:3px;}
+    .xr{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--border-primary);flex-wrap:wrap;}
+    .xr:first-of-type{border-top:0;padding-top:4px;}
+    .xr .m{flex:1 1 190px;min-width:0;}
+    .xr .m b{display:block;font-size:.98em;}
+    .xr .b{display:flex;gap:6px;flex-wrap:wrap;}
+    .xr.hit{padding-top:12px;background:var(--ui-accent-soft,rgba(242,106,27,.12));margin:0 -14px;padding-left:14px;padding-right:14px;}
+    .fold{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;}
+    .fold h2{flex:1;margin:0!important;} .fold .chev{color:var(--text-muted);transition:transform .2s;}
+    .shut .chev{transform:rotate(-90deg);} .shut .fbody{display:none;}
+    .fbody h3{font-size:.92em;margin:16px 0 6px;}
+    a.btn{text-decoration:none;display:inline-flex;align-items:center;}
+    .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0;} @media(max-width:560px){.opts{grid-template-columns:1fr;}}
+  </style>
+<link rel="stylesheet" href="lib/desktop.css">
+<script src="lib/desktop.js"></script>
+<link rel="stylesheet" href="lib/ft-ui.css">
+</head>
+<body>
+<div class="top-nav">
+  <a href="quantities.html" class="nav-back" id="navBack">‹ Quantities</a>
+  <span class="nav-title">Export</span>
+</div>
+
+<div class="content">
+  <div class="proj-row"><select class="input" id="projSel" onchange="selectProject(this.value)" aria-label="Project"></select><button class="btn btn-secondary" id="newProjBtn" onclick="newProject()">+ New project</button></div>
+  <div id="importedBox" class="box ok hidden"></div>
+  <div id="planAlBox" class="box warn hidden"></div>
+  <div id="noProject" class="box warn hidden">No projects yet. <a href="planset.html" id="planLink">Import a plan set</a> to make one from it, or <button class="btn btn-primary btn-small" onclick="newProject()">+ Make a project</button></div>
+
+  <div id="mainArea" class="hidden">
+    <div class="panel" id="trackPanel">
+      <h2>For the quantity tracker</h2>
+      <div class="xr"><div class="m"><b>Breakouts</b><span class="muted" id="bkLine"></span></div><div class="b"><button class="btn btn-primary" id="bkExp" onclick="exportBreakouts()">Excel</button></div></div>
+      <div id="bkWarn"></div>
+      <div class="xr"><div class="m"><b>SLI schedules</b><span class="muted" id="sliLine"></span></div><div class="b" id="expBtns"></div></div>
+      <div id="sliWarn"></div>
+    </div>
+
+    <div class="panel" id="listPanel">
+      <h2>Single lists</h2>
+      <p class="muted">One list from the plans by itself, laid out as on the sheets or totaled by bid item.</p>
+      <div class="opts">
+        <select class="input" id="lView" aria-label="Layout" onchange="renderSingles()"><option value="list">As on the plans</option><option value="item">Totals by bid item</option></select>
+        <input class="input" id="lq" type="search" aria-label="Only rows with" placeholder="Only rows with… (optional)">
+      </div>
+      <div id="singles"></div>
+    </div>
+
+    <div class="panel shut" id="sliPanel">
+      <button class="fold" id="sliFold" onclick="foldSli()"><h2>SLI schedule details</h2><span class="muted" id="sliSum"></span><span class="chev">&#9662;</span></button>
+      <div class="fbody">
+        <h3>Check before exporting</h3>
+        <div id="checkArea"></div>
+        <h3>Bid items</h3>
+        <div id="bidArea"></div>
+        <h3>What is in the files</h3>
+        <p class="muted">One Excel file each for Lighting, Signal and ITS, for the QT workbook&rsquo;s SLI importer. Every file follows the SLI Standard Schedule: the same tab names and header rows on every project, plus a Field Tools block to the right of each schedule, a QUANTITIES tab and an INFO tab.</p>
+        <div id="summary"></div>
+        <div class="row" style="margin-top:10px"><a class="btn btn-secondary" id="mapLink" href="stationing.html">Schedule items on the map</a><a class="btn btn-secondary" id="schedLink" href="schedules.html">Open Schedules</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+<datalist id="bidList"></datalist>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const S = FTSched, X = FTSli;
+const KINDS = S.KINDS;
+let bk = null, rec = null;                              // the project's breakouts (lib/breakouts.js) and structure lists
+let projects = [], projId = null, items = [], contracts = [], bidItems = [], conf = {};
+const $ = id => document.getElementById(id);
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let _tt; function showToast(m, ms = 2600) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), ms); }
+const natCmp = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
+const kindLabel = k => (KINDS[k] || { label: k }).label;
+const DISC = X.DISCIPLINES;
+
+// ── Project ──
+async function init() {
+  projects = (await ftGetAllProjects()).filter(p => !p.archived).sort((a, b) => ftProjectTitle(a).localeCompare(ftProjectTitle(b)));
+  conf = (await ftGetSetting('ftSliExport', null)) || {};
+  const qp = new URLSearchParams(location.search).get('project');
+  const want = [qp, conf.projId].find(id => id && projects.some(p => p.id === id)) || (projects[0] && projects[0].id);
+  $('projSel').innerHTML = projects.map(p => `<option value="${escHtml(p.id)}">${escHtml(ftProjectTitle(p))}</option>`).join('');
+  $('noProject').classList.toggle('hidden', !!projects.length);
+  $('projSel').classList.toggle('hidden', !projects.length);
+  if (want) await selectProject(want);
+  const q = new URLSearchParams(location.search);
+  if (q.get('imported')) {
+    $('importedBox').classList.remove('hidden');
+    $('importedBox').innerHTML = `&#10003; Plan set imported: ${items.length} schedule item${items.length !== 1 ? 's' : ''}. Check them on the <a href="${$('mapLink').href}"><b>map</b></a>, then export below.`;
+  }
+  if (q.get('aeb') && contracts.length) { foldSli(true); showToast('AEB imported: bid items suggested from it below'); }
+  // from a list on screen (Roadway, SLI, Structures): the same tab, view and search
+  if (q.get('list')) {
+    $('lView').value = q.get('view') === 'item' ? 'item' : 'list'; $('lq').value = q.get('q') || ''; hit = q.get('list');
+    const ks = singles().map(s => s.k); if (hit === 'all' && !ks.includes('all')) hit = ks[0] || '';   // one list only: it has no separate All
+    renderSingles();
+    const h = document.querySelector('.xr.hit'); if (h) h.scrollIntoView({ block: 'center' });
+  }
+}
+// New project here (the first one, or another one next to those already made); same record as Project Manager's
+function newProject() {
+  const ov = document.createElement('div');
+  ov.id = 'npOv';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:300;padding:12px';
+  ov.innerHTML = `<div style="background:var(--bg-secondary);color:var(--text-primary);border-radius:14px;padding:16px;width:100%;max-width:440px">
+    <div style="font-weight:800;font-size:1.1em;margin-bottom:4px">New project</div>
+    <div class="muted" style="margin-bottom:8px">Then import its plan set. More details can be added in Project Manager.</div>
+    <label class="muted" style="display:block;margin:8px 0 3px" for="npContract">Contract No.</label><input class="input" id="npContract">
+    <label class="muted" style="display:block;margin:8px 0 3px" for="npEa">NDOT EA (Project ID)</label><input class="input" id="npEa">
+    <label class="muted" style="display:block;margin:8px 0 3px" for="npName">Project name</label><input class="input" id="npName">
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn btn-secondary" id="npCancel">Cancel</button><button class="btn btn-primary" id="npOk">Create</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('#npContract').focus();
+  ov.querySelector('#npCancel').onclick = () => ov.remove();
+  ov.querySelector('#npOk').onclick = async () => {
+    const c = ov.querySelector('#npContract').value.trim(), e = ov.querySelector('#npEa').value.trim(), n = ov.querySelector('#npName').value.trim();
+    if (!c && !e && !n) { showToast('Type a contract number, EA or name'); return; }
+    if (projects.some(p => (c && p.contractNumber === c) || (e && p.projectId === e)) && !confirm('A project with this contract number or EA already exists. Make another one?')) return;
+    const proj = { id: 'proj_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), projectNumber: '', name: n, contractNumber: c, projectId: e,
+      fundingSource: '', contractor: '', route: '', location: '', county: '', designer: '', description: '', archived: false, created: new Date().toISOString() };
+    await ftSaveProject(proj);
+    ov.remove();
+    const u = new URL(location.href); u.search = '?project=' + encodeURIComponent(proj.id); history.replaceState(null, '', u);
+    await init();
+    showToast('Project made: now import its plan set');
+  };
+}
+let hit = '';
+function foldSli(open) { $('sliPanel').classList.toggle('shut', open === true ? false : undefined); }
+async function selectProject(id) {
+  projId = id; $('projSel').value = id;
+  FTQty.back($('navBack'), id);
+  $('schedLink').href = FTQty.url('schedules.html', id); $('mapLink').href = FTQty.url('stationing.html', id, '&tab=nav&fit=sched&back=sli');
+  conf.projId = id; await ftSetSetting('ftSliExport', conf);
+  await reload();
+}
+async function reload() {
+  [items, contracts, rec] = await Promise.all([ftGetScheduleItems(projId), ftGetBidContractsForProject(projId).catch(() => []), ftGetStructureLists(projId)]);
+  FTStructX.useAeb(contracts);
+  bidItems = X.bidItemsOf(contracts);
+  $('bidList').innerHTML = bidItems.map(b => `<option value="${escHtml(b.bidItem)}">${escHtml(b.description)}</option>`).join('');
+  $('mainArea').classList.remove('hidden');
+  await renderPlanAlignments();
+  render();
+}
+
+// Alignments the plan set import built from the roadway sheets (not on the Location Control sheets)
+async function renderPlanAlignments() {
+  const list = (await FTAlign.getForProject(projId).catch(() => [])).filter(a => a && a.fromPlans);
+  $('planAlBox').classList.toggle('hidden', !list.length);
+  $('planAlBox').innerHTML = list.length ? `<b>Built from the plans, not the Location Control sheets:</b> ` + list.map(a => `alignment &ldquo;${escHtml(a.name)}&rdquo;${a.fromPlans.note ? ' (' + escHtml(a.fromPlans.note) + ')' : ''}`).join('; ') +
+    '. Check it against the roadway sheets before staking from it.' : '';
+}
+
+// ── Bid item map: saved per project; the last choice for a component is also the default on other projects ──
+const bidFor = (component, unit) => X.bidFor(component, unit, bidItems, conf, projId);
+async function setBid(component, v) {
+  X.setBid(conf, projId, component, v);
+  await ftSetSetting('ftSliExport', conf);
+  renderBids(); renderTrack();
+}
+function bidMap() {
+  const out = {};
+  for (const l of allLines()) if (!(l.component in out)) { const b = bidFor(l.component, l.unit); if (b) out[l.component] = b; }
+  return out;
+}
+// Directional drilling: its own bid item on this project? (asked; No leaves it out of QUANTITIES)
+const DD = 'DIRECTIONAL DRILL';
+const ddOwn = () => (conf.dd || {})[projId];            // true, false or undefined (not asked yet)
+const skip = () => ddOwn() === false ? [DD] : [];
+async function setDd(v) { (conf.dd = conf.dd || {})[projId] = v; await ftSetSetting('ftSliExport', conf); renderSummary(); renderBids(); renderTrack(); }
+const allLines = () => DISC.flatMap(d => X.quantityLines(items, d, null, skip()));
+
+// ── Render ──
+function render() { $('sliPanel').classList.toggle('hidden', !items.length); renderSummary(); renderCheck(); renderBids(); renderExport(); renderSingles(); renderTrack(); }
+const plural = FTStructX.plural;
+const goBk = (extra, text) => `<a href="${FTQty.url('breakouts.html', projId, extra)}"><b>${text}</b></a>`;
+// The two tracker files: what goes in, and what is still open. Worked out again after a bid item changes.
+let trackRun = 0;
+async function renderTrack() {
+  const run = ++trackRun, b = await FTBreak.load(projId).catch(e => { console.error(e); return null; });
+  if (run !== trackRun) return;
+  bk = b;
+  const c = bk && bk.breakouts.length && bk.lines.length ? FTBreak.count(bk) : null;
+  $('bkExp').disabled = !c;
+  $('bkLine').textContent = c ? `Every quantity with its AEB breakout, and totals: ${plural(bk.lines.length, 'line')}` : 'Every quantity with its AEB breakout, and totals';
+  $('bkWarn').innerHTML = !bk ? '' : !bk.breakouts.length ? `<div class="box warn">No AEB for this project yet. <a href="${FTQty.url('bidestimate.html', projId)}"><b>Import it</b></a></div>`
+    : !bk.lines.length ? `<div class="box warn">Nothing read from the plans yet. <a href="${FTQty.url('planset.html', projId)}"><b>Import the plan set</b></a></div>`
+    : c.none || c.check ? `<div class="box warn">${[c.none ? plural(c.none, 'line') + ' without a breakout' : '', c.check ? plural(c.check, 'line') + ' to check' : ''].filter(Boolean).join(' and ')}. ${goBk('', 'Go to Breakouts')}</div>` : '<div class="box ok">&#10003; Every line has a breakout.</div>';
+  const need = needCheck().length, no = new Set(allLines().filter(l => !bidFor(l.component, l.unit)).map(l => l.component)).size;
+  $('sliLine').textContent = items.length ? `Standard schedule tabs with quantities and breakouts, a file per discipline: ${plural(items.length, 'item')}` : 'No schedule items in this project yet';
+  const open = [need ? plural(need, 'item') + ' to check' : '', no ? plural(no, 'component') + ' without a bid item' : ''].filter(Boolean).join(' and ');
+  $('sliSum').textContent = open || (items.length ? 'All set' : '');
+  $('sliWarn').innerHTML = open ? `<div class="box warn">${open}. <a href="#sliPanel" onclick="foldSli(true)"><b>See details</b></a></div>` : '';
+}
+
+// ── Single lists ──
+function singles() {
+  const ls = (rec && rec.lists) || [], sm = (rec && rec.sums) || [], X1 = FTStructX, rows = a => a.reduce((s, L) => s + L.rows.length, 0);
+  const out = ls.map(L => ({ k: X1.listKey(L), name: L.kind === 'lighting' ? 'SLI structure list' : L.kind === 'bridge' ? 'Structures' : L.label, sub: plural(L.rows.length, X1.isBridge(L) ? 'structure' : 'note'), lists: [L] }));
+  if (sm.length) out.push({ k: 'sums', name: '3-Sheets', sub: `Paving, earthwork and guide posts, ${plural(rows(sm), 'row')}`, sums: sm });
+  if (ls.length > 1) out.push({ k: 'all', name: 'All structure lists', sub: 'In one workbook, a tab per list', lists: ls });
+  return out;
+}
+function renderSingles() {
+  const list = singles(), item = $('lView').value === 'item';
+  $('singles').innerHTML = list.map(x => `<div class="xr${x.k === hit ? ' hit' : ''}" data-list="${escHtml(x.k)}"><div class="m"><b>${escHtml(x.name)}</b><span class="muted">${escHtml(x.sub)}${x.sums && item ? ' (always as on the sheets)' : ''}</span></div>
+    <div class="b"><button class="btn btn-secondary" data-fmt="xlsx" onclick="exportList(this)">Excel</button><button class="btn btn-secondary" data-fmt="csv" onclick="exportList(this)">CSV</button></div></div>`).join('')
+    || `<div class="box warn">No structure lists in this project yet. <a href="${FTQty.url('planset.html', projId)}"><b>Import the plan set</b></a></div>`;
+}
+const baseName = () => (ftProjectTitle(projects.find(p => p.id === projId) || {}) || 'project').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+const today = () => new Date().toLocaleDateString('en-CA');
+async function exportList(btn) {
+  const x = singles().find(s => s.k === btn.closest('.xr').dataset.list), fmt = btn.dataset.fmt, view = $('lView').value, q = $('lq').value;
+  const f = FTStructX.file({ lists: x.lists, sums: x.sums, view, q, fmt });
+  if (!f.n) { showToast(q.trim() ? `Nothing in it matches \u201c${q.trim()}\u201d` : 'Nothing to export'); return; }
+  const tail = x.k === 'all' ? '' : x.sums ? '_3-sheets' : '_' + FTStructX.shortLabel(x.lists[0]).replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+  try { if (await ftSaveTextFile(f.data, `${baseName()}_structures${tail}${view === 'item' && !x.sums ? '_by_item' : ''}_${today()}.${fmt}`, f.type)) showToast('Exported'); }
+  catch (e) { console.error('[export]', e); showToast('Export failed: ' + e.message, 5000); }
+}
+// ── Breakouts workbook ──
+async function exportBreakouts() {
+  const c = FTBreak.count(bk);
+  if ((c.none || c.check) && !confirm(`${[c.none ? plural(c.none, 'line') + ' without a breakout' : '', c.check ? plural(c.check, 'line') + ' to check' : ''].filter(Boolean).join(' and ')}. Export anyway? They are marked in yellow with the reason.`)) return;
+  const proj = projects.find(p => p.id === projId) || {};
+  const meta = { project: ftProjectTitle(proj), contractNo: proj.contractNumber || (bk.contracts[0] || {}).contractNo || '', ea: proj.projectId || '', at: new Date().toLocaleString() };
+  try { if (await ftSaveTextFile(FTXlsx.build(FTBreak.sheets(bk, meta)), `${baseName()}_breakouts_${today()}.xlsx`, FTXlsx.MIME)) showToast('Exported'); }
+  catch (e) { showToast('Export failed: ' + e.message, 5000); }
+}
+
+
+function renderSummary() {
+  const tabs = new Map();
+  for (const d of DISC) for (const [tab, list] of X.rowsFor(items, d)) { if (!tabs.has(tab)) tabs.set(tab, {}); tabs.get(tab)[d] = list.length; }
+  const order = [...tabs.keys()].sort((a, b) => (X.TAB_ORDER.indexOf(a) + 1 || 99) - (X.TAB_ORDER.indexOf(b) + 1 || 99));
+  const green = items.filter(X.isGreen).length;
+  $('summary').innerHTML = `<table class="t" style="max-width:720px"><thead><tr><th>Tab (same name on every project)</th>${DISC.map(d => `<th class="num">${d}</th>`).join('')}</tr></thead><tbody>` +
+    order.map(t => `<tr><td>${escHtml(t)}</td>${DISC.map(d => `<td class="num">${tabs.get(t)[d] || ''}</td>`).join('')}</tr>`).join('') +
+    `<tr><td><b>QUANTITIES</b>, <b>INFO</b></td>${DISC.map(d => `<td class="num">${X.quantityLines(items, d, null, skip()).length ? X.quantityLines(items, d, null, skip()).length + ' lines' : ''}</td>`).join('')}</tr></tbody></table>` +
+    (green ? `<p class="muted" style="margin-top:6px"><span class="green">${green} item${green !== 1 ? 's' : ''}</span> drawn green (existing) on the plans: green text in Excel, no quantities.</p>` : '');
+}
+
+function needCheck() { return items.filter(it => X.problems(it).length).sort((a, b) => natCmp(a.schedule + a.kind + a.itemNo, b.schedule + b.kind + b.itemNo)); }
+function renderCheck() {
+  const rows = needCheck();
+  if (!rows.length) { $('checkArea').innerHTML = '<div class="box ok">&#10003; Nothing to check: every number, station and quantity was read cleanly or has been checked.</div>'; return; }
+  $('checkArea').innerHTML = `<div class="box warn"><b>${rows.length} item${rows.length !== 1 ? 's' : ''}</b> the plan reader wasn&rsquo;t sure of (OCR) or that would give a wrong quantity.
+      Check them against the plan sheet before exporting. Anything left is listed in the <b>OCR Check</b> column of the Excel file.</div>
+    <div class="row" style="margin-bottom:6px"><button class="btn btn-primary" id="reviewBtn" onclick="review()">Check one by one</button>
+      <span class="muted">Shows the picture of the plan sheet kept at import, with the values to correct.</span></div>
+    <div class="scroll"><table class="t"><thead><tr><th>Discipline</th><th>Schedule</th><th>Number</th><th>What to check</th><th>Read as</th></tr></thead><tbody>` +
+    rows.map(it => `<tr><td>${escHtml(it.schedule)}</td><td>${escHtml(X.tabOf(it.kind, it.schedule))}</td><td><b class="${X.isGreen(it) ? 'green' : ''}">${escHtml(it.itemNo)}</b></td>
+      <td>${escHtml(X.problems(it).join('; '))}</td><td class="muted">${escHtml(readAs(it))}</td></tr>`).join('') + '</tbody></table></div>';
+}
+function readAs(it) {
+  if (it.kind === 'conduit') { const c = X.components(it); return [X.lengthOf(it) != null ? X.lengthOf(it) + ' LF' : '', c.map(x => `${x.count} x ${x.component}`).join(', ')].filter(Boolean).join(': '); }
+  return [X.staOff(it), it.type].filter(Boolean).join(' \u00b7 ');
+}
+
+function renderBids() {
+  const lines = allLines(), comp = new Map();
+  for (const l of lines) {
+    const k = l.component + '|' + l.unit;
+    if (!comp.has(k)) comp.set(k, { component: l.component, unit: l.unit, q: {} });
+    const c = comp.get(k); c.q[l.discipline] = (c.q[l.discipline] || 0) + (l.qty || 0);
+  }
+  const list = [...comp.values()].sort((a, b) => natCmp(a.component, b.component));
+  const fmtQ = v => v ? (Math.round(v * 100) / 100).toLocaleString() : '';
+  const aeb = contracts.length ? `Suggested from the AEB${contracts.length > 1 ? 's' : ''} linked to this project (${escHtml(contracts.map(c => c.contractNo || c.projectNo || 'contract').join(', '))}). Change any that are wrong; where none was found, pick from the possible items under it.`
+    : `No AEB is linked to this project, so nothing could be suggested. <button class="btn btn-primary btn-small" id="aebBtn" onclick="importAeb()">&#11014; Import the AEB PDF&hellip;</button>
+      Or type the item numbers you know (they are remembered), or leave them blank and enter them in Excel when the importer asks.`;
+  const old = $('bidArea').querySelector('.scroll'), top = old ? old.scrollTop : 0;  // keep the list where it was after a pick
+  const nDd = items.filter(it => it.kind === 'conduit' && it.dirDrill && !it.existing && !it.remove).length;
+  const dd = !nDd ? '' : ddOwn() === false
+    ? `<div class="box" id="ddBox">Directional drilling (${nDd} run${nDd !== 1 ? 's' : ''}) is left out of QUANTITIES: not its own bid item on this project. <button class="btn btn-small" onclick="setDd(true)">It is a bid item</button></div>`
+    : ddOwn() === undefined
+    ? `<div class="box warn" id="ddBox"><b>${nDd} conduit run${nDd !== 1 ? 's are' : ' is'} directionally drilled.</b> Is directional drilling its own bid item on this project?
+        <div class="row" style="margin-top:6px"><button class="btn btn-primary btn-small" id="ddYes" onclick="setDd(true)">Yes, it has a bid item</button>
+        <button class="btn btn-small" id="ddNo" onclick="setDd(false)">No, leave it out</button></div></div>` : '';
+  $('bidArea').innerHTML = `<p class="muted">Each pay component gets a bid item number in the QUANTITIES tab, so the importer can fill the bid item row for you. ${aeb}</p>` + dd +
+    (list.length ? `<div class="scroll" style="margin-top:6px"><table class="t"><thead><tr><th>Component (as read from the plans)</th><th>Unit</th>${DISC.map(d => `<th class="num">${d}</th>`).join('')}<th>Bid item</th><th>Description</th></tr></thead><tbody>` +
+    list.map(c => { const b = bidFor(c.component, c.unit);
+      return `<tr><td>${escHtml(c.component)}</td><td>${c.unit}</td>${DISC.map(d => `<td class="num">${fmtQ(c.q[d])}</td>`).join('')}
+        <td><input class="input" list="bidList" value="${escHtml(b ? b.bidItem : '')}" data-c="${escHtml(c.component)}" onchange="setBid(this.dataset.c, this.value)" placeholder="item no."></td>
+        <td>${b ? escHtml(b.description) : ''} ${b && b.how === 'auto' ? '<span class="tag sugg">suggested</span>' : b && b.how === 'last' ? '<span class="tag">from another project</span>' : ''}${b || !bidItems.length ? '' : candHtml(c)}</td></tr>`; }).join('') +
+    '</tbody></table></div>' : '<p class="muted">No quantities: every item is existing, or nothing was read.</p>');
+  const sc = $('bidArea').querySelector('.scroll'); if (sc) sc.scrollTop = top;
+}
+
+// No bid item yet: the AEB items that could be it, to pick with one click
+function candHtml(c) {
+  const list = X.candidates(c.component, c.unit, bidItems, 4);
+  if (!list.length) return '<span class="muted cand-none">Nothing close in the AEB: type the item number, or leave it for Excel.</span>';
+  return '<div class="cands"><span class="muted">Possible:</span> ' + list.map(x => `<button class="cand" data-c="${escHtml(c.component)}" data-b="${escHtml(x.bidItem)}" onclick="setBid(this.dataset.c, this.dataset.b)" title="${escHtml(x.unitMeas)}"><b>${escHtml(x.bidItem)}</b> ${escHtml(x.description)}</button>`).join('') + '</div>';
+}
+// AEB import (Bid Items page), linked to this project, then back here
+function importAeb() { location.href = 'bidestimate.html?then=sli&project=' + encodeURIComponent(projId); }
+
+function renderExport() {
+  const has = DISC.filter(d => items.some(i => i.schedule === d));
+  $('expBtns').innerHTML = has.map(d => `<button class="btn btn-primary" data-d="${d}" onclick="exportFiles(['${d}'])">${d}</button>`).join('') +
+    (has.length > 1 ? `<button class="btn btn-secondary" id="expAll" onclick="exportFiles(DISC)">All ${has.length}</button>` : '');
+}
+
+// ── Check one by one (the same check as Schedules, plus the values that drive quantities) ──
+function review() {
+  const rows = needCheck();
+  if (!rows.length) { showToast('Nothing left to check'); return; }
+  FTSnip.review({
+    title: 'Check against the plan sheet',
+    list: rows.map(it => {
+      const p = X.problems(it), has = rx => p.some(f => rx.test(f));
+      let fields;
+      if (it.kind === 'head') fields = [{ k: 'type', label: 'Head type', value: it.type || '', bad: true }];
+      else {
+        fields = S.reviewFields(it);
+        if (it.kind === 'conduit') fields.push({ k: 'lengthFt', label: 'Length (ft)', value: X.lengthOf(it) ?? '', bad: has(/length/), mode: 'decimal' });
+        else if (it.kind !== 'loop') fields.push({ k: 'type', label: 'Type', value: it.type || '', bad: has(/type/) });
+      }
+      return { label: `${it.schedule} \u00b7 ${X.tabOf(it.kind, it.schedule)} \u00b7 ${it.itemNo}`, why: p.join('; ') + (it.kind === 'conduit' ? ' \u2014 read as ' + (readAs(it) || 'nothing') : ''), saved: it.snip, fields };
+    }),
+    save: async (j, vals) => {
+      const it = rows[j], extra = {};
+      for (const k of ['lengthFt', 'type']) if (k in vals) { extra[k] = vals[k]; delete vals[k]; }
+      if ('lengthFt' in extra && extra.lengthFt !== '' && !/^\d+(\.\d+)?$/.test(extra.lengthFt.replace(/['\s]|LF/gi, ''))) return 'Length: type a number of feet';
+      if (it.kind === 'head') { it.flags = []; it.checked = true; }
+      else { const r = S.applyReview(it, vals, items); if (typeof r === 'string') return r; }
+      if ('lengthFt' in extra) {
+        const n = extra.lengthFt === '' ? null : parseFloat(extra.lengthFt.replace(/[^\d.]/g, ''));
+        it.lengthFt = n;
+        const h = Object.keys(it.fields || {}).find(k => /^LEN|LENGTH|LIN\.?\s*FT/i.test(k)); if (h && n != null) it.fields[h] = String(n);
+      }
+      if ('type' in extra) {
+        it.type = extra.type.trim();
+        const h = Object.keys(it.fields || {}).find(k => /TYPE$/i.test(k) && !/LUMINAIRE/i.test(k)); if (h) it.fields[h] = it.type;
+      }
+      delete it.snip; it.missing = false;
+      await ftSaveScheduleItem(it);
+      for (const h of items.filter(x => x.kind === 'head' && x.parentId === it.id)) await ftSaveScheduleItem(h);
+    },
+    done: async n => { await reload(); if (n) showToast(`${n} item${n !== 1 ? 's' : ''} checked`); }
+  });
+}
+
+// ── Export ──
+function fileName(d) {
+  const proj = projects.find(p => p.id === projId) || {};
+  const base = (ftProjectTitle(proj) || 'project').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+  return `${base}_SLI_${d}_${new Date().toLocaleDateString('en-CA')}.xlsx`;
+}
+async function exportFiles(list) {
+  list = list.filter(d => items.some(i => i.schedule === d));
+  if (!list.length) { showToast('Nothing to export'); return; }
+  const left = needCheck().filter(i => list.includes(i.schedule)).length;
+  if (left && !confirm(`${left} item${left !== 1 ? 's' : ''} still need${left === 1 ? 's' : ''} a check. Export anyway? They are listed in the OCR Check column (highlighted).`)) return;
+  const proj = projects.find(p => p.id === projId) || {}, bid = bidMap();
+  const meta = { project: ftProjectTitle(proj), contractNo: proj.contractNumber || (contracts[0] || {}).contractNo || '', ea: proj.projectId || '', at: new Date().toLocaleString(), skip: skip() };
+  // AEB breakouts (Breakouts page): FT BREAKOUT and the Breakout columns of QUANTITIES
+  if (contracts.length) { const bk = await FTBreak.load(projId).catch(() => null); if (bk) meta.parts = (it, c) => FTBreak.partsOf(bk, it, c); }
+  let n = 0;
+  for (const d of list) {
+    const data = FTXlsx.build(X.sheets(items, d, meta, bid));
+    try { if (await ftSaveTextFile(data, fileName(d), FTXlsx.MIME)) n++; } catch (e) { showToast('Export failed: ' + e.message); return; }
+    await new Promise(r => setTimeout(r, 400));   // browsers drop downloads started at the same moment
+  }
+  if (n) showToast(`Exported ${n} file${n !== 1 ? 's' : ''}`);
+}
+
+init().catch(e => { console.error(e); showToast('Could not load: ' + e.message, 5000); });
+</script>
+</body>
+</html>

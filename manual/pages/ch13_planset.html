@@ -6,15 +6,15 @@
 <div class="page">
 <div class="chap">CHAPTER 13</div>
 <h1>Plan Set Import</h1>
-<div class="lead">One plan set PDF, read once, for everything the app takes from the plans: control points, project alignments and the datum / grid factor from the Location Control sheets (chapter 6), and the lighting, signal and ITS schedules (chapter 12), and the structure lists with their bid items (page 36).</div>
+<div class="lead">Your plan set PDFs and the AEB, read once, for everything the app takes from them: control points, alignments and the grid factor (chapter 6), the lighting, signal and ITS schedules (chapter 12), the structure lists, 3-Sheets and bridges (page 36), and the bid items (chapter 7).</div>
 <h2>Read the whole plan set</h2>
 <div class="row"><div class="txt">
 <ol>
-<li>Home → <span class="b">Plan Set Import</span> (under Projects &amp; data). Pick the <b>project</b> (or <i>New project from this plan set</i>), then tap <span class="b">Tap to choose the plan set PDF</span>. On a computer you can drag the PDF onto the page instead.</li>
-<li>The app goes through every page once and lists what it found in three boxes: <b>Location Control</b> (control point tables and Project Alignment sheets), <b>Schedules</b> (with sheet numbers) and <b>Structure lists</b> (roadway, drainage, lighting &amp; ITS). Untick a sheet to skip it, or type more page numbers. Panel (breaker) schedules are skipped.</li>
-<li>Tap <span class="b">Read all</span>. The readers run one after the other.</li>
+<li>Home → <span class="b">Plan Set Import</span> (under Project). Pick the <b>project</b> (or <i>New project from this plan set</i>), then tap <span class="b">Tap to choose the PDFs</span>. Pick several at once if you have them: plan sets and the <b>AEB</b> are told apart (change it next to the file name). On a computer you can drag them onto the page.</li>
+<li>The app goes through every page once and lists what it found in three boxes: <b>Location Control</b>, <b>Schedules</b>, and <b>Structure lists and quantity summaries</b> (with the 3-Sheets and bridge quantities). Untick a sheet to skip it, or type more page numbers. A sheet that is in two plan sets is ticked only in the newer file.</li>
+<li>Tap <span class="b">Read all</span>. <span class="b">Use other tools while it reads</span> opens the rest of the app over the import. Keep the app on the screen: a phone stops reading when it is locked or in another app.</li>
 </ol>
-</div><div class="fig"><img src="img/planset_structfound.jpg">Sheets found in the plan set</div></div>
+</div><div class="fig"><img src="img/planset_structfound.jpg">A plan set and the AEB</div></div>
 <div class="note"><b class="k">SCANNED PLAN SETS</b>A scanned set has no text to search, so nothing is found by itself. Type the Location Control and schedule sheet pages from the index on the title sheet, or tap <span class="b">Search all pages with OCR (slow)</span>: it reads each page's title block once and finds Location Control and schedule sheets. Structure lists can only be read from a plan set with a text layer. Reading scanned pages takes a while (longer on a phone). OCR needs about 11 MB the first time; <span class="b">Download for offline use</span> on the first screen saves it so it works with no signal. If the page reloads part-way (the phone ran out of memory), pick the same PDF again and tap <span class="b">Continue OCR search</span>; a page that does it twice is skipped and named.</div>
 <p><b>Only some of it?</b> The Control Points and Schedules imports still work on their own for one kind of sheet.</p>
 <div class="foot"><span>Field Tools — How-To Manual</span><span>34</span></div>
@@ -27,8 +27,9 @@
 <ul>
 <li><b>Control points:</b> how many match their station &amp; offset on the alignment (within 0.15'), misreads that were corrected, and any to check against the sheet. Points already in the project (same name) are greyed out and left as they are.</li>
 <li><b>Alignments &amp; datum:</b> each alignment with its length / bearing / curve checks; one with the same name as an alignment already in the project replaces it. What the sheets say about the datum, zone and grid factor. If the project has <b>no factor yet</b>, <i>Use grid factor … for this project</i> is ticked (untick it to leave the factor unset); a factor already set is never changed.</li>
-<li><b>Schedules:</b> item counts by schedule, rows to check, and the <b>alignment for each station label</b>. A label like <code>"S1"</code> is matched to the alignment being imported when the names agree. A label that isn&rsquo;t on the Location Control sheets (for example <code>"CA"</code>) is looked for on the other sheets: when they tie it to a known alignment (<code>"CA" 100+00.00 = "LE" 100+00.00</code>, or one range ending where the other begins) it is built from that alignment and marked <b>Built from the plans, not the Location Control sheets</b>. Check it on the map before staking from it.</li>
-<li><b>Structure lists:</b> notes per list, the TOTAL check and the AEB check (page 36).</li>
+<li><b>Schedules:</b> item counts by schedule, rows to check, and the <b>alignment for each station label</b>. A label that isn&rsquo;t on the Location Control sheets (for example <code>"CA"</code>) is looked for on the other sheets: when they tie it to a known alignment (<code>"CA" 100+00.00 = "LE" 100+00.00</code>, or one range ending where the other begins) it is built from that alignment and marked <b>Built from the plans, not the Location Control sheets</b>. Check it on the map before staking from it.</li>
+<li><b>Structure lists:</b> notes per list, the TOTAL check and the AEB check (page 36). <b>AEB:</b> its breakouts and items, with the checks in chapter 7.</li>
+<li><b>Manual editions:</b> the Standard Plans and Specifications the title sheet calls for (chapter 14).</li>
 </ul>
 <p>Untick a whole box to leave it out, then <span class="b">Save to project</span> (for a new project, check the filled-in contract number and name, then <span class="b">Create and save</span>). The last screen lists what was saved, with links to Control Points, Station / Offset, Schedules (and the schedule items on the map) and Structure Lists.</p>
 </div><div class="fig"><img src="img/planset_results.jpg">Results: all points check</div></div>

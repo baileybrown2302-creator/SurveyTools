@@ -51,6 +51,12 @@
         .trow-tag { font: 700 0.6em/1 var(--ui-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ui-muted);
             border: 1px solid var(--ui-line-strong); border-radius: 4px; padding: 3px 5px; margin-left: 6px; vertical-align: 2px; }
 
+        .quick { display: flex; gap: 8px; padding: 0 14px 14px; }
+        .quick a { flex: 1 1 0; min-width: 0; min-height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+            border: 1px solid var(--ui-line); border-radius: 11px; background: var(--ui-surface-2); color: var(--ui-ink) !important; font-size: 0.88em; font-weight: 700; text-decoration: none; }
+        .quick a:active { background: var(--ui-surface-3); }
+        .quick .ft-ic { width: 22px; height: 22px; color: var(--ui-ink-2); }
+
         /* ── Backup status ── */
         .backup-row { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px 14px; border-radius: 14px;
             border: 1px solid var(--ui-line); background: var(--ui-surface); }
@@ -68,6 +74,8 @@
         /* ── How-To Manual card ── */
         .manual-card { display: flex; align-items: center; gap: 12px; margin-top: 22px; padding: 12px 14px; border: 1px solid var(--ui-line);
             border-radius: 12px; background: var(--ui-surface); }
+        .tlist .manual-card { margin: 0; border: 0; border-top: 1px solid var(--ui-line); border-radius: 0; gap: 14px; }
+        html.ftd .tlist .manual-card { flex-wrap: wrap; } html.ftd .tlist .manual-txt { flex: 1 1 130px; }
         .manual-card .trow-ic { flex: none; }
         .manual-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 0.8em; line-height: 1.35; color: var(--ui-muted); }
         .manual-txt b { color: var(--ui-ink); font-size: 1.12em; }
@@ -117,12 +125,10 @@
         html.ftd #homeView { max-width: 1120px; padding-top: 18px; }
         html.ftd .home-bar { padding-left: max(24px, calc((100% - 1088px) / 2)); padding-right: max(24px, calc((100% - 1088px) / 2)); }
         html.ftd .home-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 18px; align-items: start; }
-        html.ftd .tgroup.wide { grid-column: span 3; }
         html.ftd .home-groups { grid-template-columns: repeat(6, minmax(0, 1fr)); }
         html.ftd .tgroup:not(.wide) { grid-column: span 2; }
-        html.ftd .tgroup.wide .tlist { display: grid; grid-template-columns: 1fr 1fr; }
-        html.ftd .tgroup.wide .trow:nth-child(2)::before { display: none; }
-        html.ftd .tgroup.wide .trow:nth-child(2n) { border-left: 1px solid var(--ui-line); }
+        html.ftd .tgroup.wide { grid-column: span 3; display: flex; flex-direction: column; }
+        html.ftd .tgroup.wide .tlist { flex: 1; }
         html.ftd .home-footer { display: grid; grid-template-columns: 340px 1fr; gap: 24px; align-items: start; }
         html.ftd .changelog-toggle { display: none; }
         html.ftd .changelog { display: block; margin-top: 0; max-height: 520px; overflow-y: auto; }
@@ -167,7 +173,7 @@
         <!-- Footer + changelog -->
         <div class="home-footer">
             <div>
-            <div class="footer-meta"><span>Last updated Dec 21, 2026</span></div>
+            <div class="footer-meta"><span>Last updated Dec 22, 2026</span></div>
             <div class="update-row">
                 <button class="update-btn" id="updBtn" onclick="checkForUpdates()">⟳ Check for updates</button>
                 <span class="update-ver" id="updVer"></span>
@@ -182,6 +188,22 @@
                 <span id="clToggleLabel">What’s new</span><span id="clChevron"></span>
             </button>
             <div class="changelog" id="changelog">
+
+                <div class="cl-entry">
+                    <div class="cl-date">Dec 22, 2026</div>
+                    <div class="cl-title">Quantities, AEB breakouts, NDOT Manuals</div>
+                    <ul class="cl-items">
+                        <li>The home screen is regrouped: <b>Project</b>, <b>Quantities</b>, <b>In the field</b>, <b>Testing &amp; calculators</b> and <b>Reference &amp; files</b>. The Office version&rsquo;s sidebar has the same groups.</li>
+                        <li>New <b>Quantities</b> area: Roadway (structure list, drainage, 3-Sheets), SLI (the schedules and their structure list), Structures, Bid Items and Export in one place, with a search across all of it. Schedules, Structure Lists and Bid Items are now in here.</li>
+                        <li><b>Breakouts</b> and <b>Check</b> are new tabs in Bid Items: every structure list note, 3-Sheet quantity and schedule item gets its AEB breakout, automatically or by hand, and the totals are compared with the AEB. If the AEB was imported before today, import it again and choose Update existing, so counties and full breakout descriptions are kept.</li>
+                        <li>One <b>Export</b> page for every Excel and CSV file: breakouts and SLI schedules for the quantity tracker, and single lists. It replaces the Office version&rsquo;s SLI Schedule Export page and works on phones too; the schedule items on the map are linked under <b>SLI schedule details</b>.</li>
+                        <li><b>Plan Set Import</b> takes several PDFs at once, the AEB included, and tells them apart. You can use the other tools while a PDF is being read. Keep the app on the screen: a phone stops reading when it is locked or in another app.</li>
+                        <li>Plan Set Import also reads the 3-Sheets (paving, earthwork and guide post summaries), bridge quantities, and the manual editions on the title sheet. Read a plan set again to add these to a project.</li>
+                        <li>New <b>NDOT Manuals</b> page: Standard Specifications, Standard Plans, design guides, and testing and construction manuals, with older editions. The editions a project&rsquo;s plans call for are shown there and in Project Manager.</li>
+                        <li>Schedules: delete items you don&rsquo;t need, one at a time or several with <b>Select</b>. Importing the plan set again brings them back.</li>
+                        <li>The How-To Manual has a new chapter 14 for all of this.</li>
+                    </ul>
+                </div>
 
                 <div class="cl-entry">
                     <div class="cl-date">Dec 21, 2026</div>
@@ -613,30 +635,33 @@
         // ── Tools on the home screen ──
         const I = n => FTUI.icon(n);
         const groups = [
-            { title: 'Projects & data', wide: true, tools: [
+            { title: 'Project', wide: true, tools: [
                 { icon: 'folder', name: 'Project Manager', desc: 'View, export & import all project data', href: 'project_manager.html', featured: true },
-                { icon: 'file', name: 'Plan Set Import', desc: 'One plan PDF \u2192 control points, alignments, schedules & structure lists', href: 'planset.html', tag: 'New' },
-                { icon: 'layers', name: 'Material Reference', desc: 'HMA, concrete, granular & Proctor data by contract', href: 'materials.html' },
+                { icon: 'file', name: 'Plan Set Import', desc: 'Plan sets and the AEB, all at once: control points, alignments & quantities', href: 'planset.html' },
             ]},
-            { title: 'In the field', wide: true, tools: [
+            { title: 'Quantities', wide: true, tools: [
+                { icon: 'clipboard', name: 'Quantities', desc: 'Plan quantities, bid items (AEB) & exports', href: 'quantities.html', featured: true },
+            ], quick: [
+                { icon: 'road', name: 'Roadway', href: 'structures.html?area=roadway' },
+                { icon: 'bolt', name: 'SLI', href: 'schedules.html' },
+                { icon: 'layers', name: 'Structures', href: 'structures.html?area=structures' },
+            ]},
+            { key: 'survey', title: 'In the field', tools: [
                 { icon: 'compass', name: 'Station / Offset', desc: 'Live station & offset from GPS \u00b7 navigate to a station', href: 'stationing.html' },
                 { icon: 'camera', name: 'Station Photos', desc: 'Photos stamped with station, offset & description', href: 'alignment_photo.html' },
-                { icon: 'bolt', name: 'Schedules', desc: 'Lighting \u00b7 Signal \u00b7 ITS checklist from the plan schedules', href: 'schedules.html' },
-            ]},
-            { key: 'survey', title: 'Survey', tools: [
                 { icon: 'level', name: 'Differential Leveling', desc: 'Level loops, stadia, misclosure & accuracy', href: 'leveling_home.html' },
                 { icon: 'target', name: 'Control Points', desc: 'Location control sheet \u2014 monument status tracking', href: 'controlpoints.html' },
-                { icon: 'refresh', name: 'CSV Converter', desc: 'LOIS LPN CSV \u2192 GRID & GNSS output files', href: 'csvconverter.html' },
             ]},
-            { key: 'inspection', title: 'Inspection', tools: [
-                { icon: 'ruler', name: 'Area & Volume', desc: 'Rectangle, triangle, trapezoid, circle & spandrel', href: 'area.html' },
-                { icon: 'road', name: 'HMA Tool', desc: 'Tonnage, yield check & RICE density', href: 'hma.html' },
-                { icon: 'clipboard', name: 'Bid Items', desc: 'Agreement Estimate \u2014 bid items by breakout', href: 'bidestimate.html' },
-                { icon: 'clipboard', name: 'Structure Lists', desc: 'Roadway \u00b7 drainage \u00b7 lighting & ITS notes with their bid items', href: 'structures.html', tag: 'New' },
-            ]},
-            { key: 'testing', title: 'Testing', tools: [
+            { key: 'testing', title: 'Testing & calculators', tools: [
                 { icon: 'microscope', name: 'Thinlift Compaction', desc: 'Nuclear density \u2014 T335 random-location test', href: 'thinlift.html' },
                 { icon: 'rock', name: 'Soil Compaction', desc: 'T103G nuclear gauge report \u2014 NDOT 040-007', href: 'soilcompaction.html' },
+                { icon: 'road', name: 'HMA Tool', desc: 'Tonnage, yield check & RICE density', href: 'hma.html' },
+                { icon: 'ruler', name: 'Area & Volume', desc: 'Rectangle, triangle, trapezoid, circle & spandrel', href: 'area.html' },
+            ]},
+            { key: 'reference', title: 'Reference & files', guides: true, tools: [
+                { icon: 'layers', name: 'Material Reference', desc: 'HMA, concrete, granular & Proctor data by contract', href: 'materials.html' },
+                { icon: 'file', name: 'NDOT Manuals', desc: 'Standard Plans, Specifications, testing & construction manuals', href: 'manuals.html' },
+                { icon: 'refresh', name: 'CSV Converter', desc: 'LOIS LPN CSV \u2192 GRID & GNSS output files', href: 'csvconverter.html' },
             ]},
         ];
         const toolRow = (t, cls) => `<a href="${t.href}" class="${cls || 'trow'}${t.featured ? ' featured' : ''}">
@@ -644,7 +669,9 @@
                 <span class="trow-txt"><span class="trow-name">${t.name}${t.tag ? `<span class="trow-tag">${t.tag}</span>` : ''}</span><span class="trow-desc">${t.desc}</span></span>
                 <span class="trow-go">${I('chevron')}</span></a>`;
         document.getElementById('homeGroups').innerHTML = groups.map(g => `<section class="tgroup${g.wide ? ' wide' : ''}">
-                <h2 class="ui-eyebrow">${g.title}</h2><div class="tlist">${g.tools.map(t => toolRow(t)).join('')}</div></section>`).join('');
+                <h2 class="ui-eyebrow">${g.title}</h2><div class="tlist${g.quick ? ' has-quick' : ''}"${g.guides ? ' id="guideList"' : ''}>${g.tools.map(t => toolRow(t)).join('')}${g.quick ? `<div class="quick">${g.quick.map(t => `<a href="${t.href}">${I(t.icon)}<span>${t.name}</span></a>`).join('')}</div>` : ''}</div></section>`).join('');
+        // The two PDF guides sit at the end of Reference & files
+        document.getElementById('guideList').append(document.getElementById('quickCard'), document.getElementById('manualCard'));
         document.getElementById('clChevron').innerHTML = I('down');
         document.getElementById('manualIc').innerHTML = I('file');
         document.getElementById('manualSaveBtn').innerHTML = I('download') + 'Save';

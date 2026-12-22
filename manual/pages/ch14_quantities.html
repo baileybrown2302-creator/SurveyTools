@@ -1,0 +1,51 @@
+<!DOCTYPE html><html><head>
+<!-- Chapter 14, PDF pages 39-40 (footer numbers 38-39). Added at the end with --insert.
+     Rebuild with:  python3 tools/manual_pages.py manual/pages/ch14_quantities.html 39 --><meta charset="utf-8"><link rel="stylesheet" href="manual.css"></head><body>
+
+<div class="page">
+<div class="chap">CHAPTER 14</div>
+<h1>Quantities &amp; NDOT Manuals</h1>
+<div class="lead">Every quantity read from the plans, the contract's bid items and all the Excel files for the quantity tracker, in one area.</div>
+<h2>Find a quantity</h2>
+<div class="row"><div class="txt">
+<ol>
+<li>Home → <span class="b">Quantities</span> and pick the project. Nothing there yet? Tap <span class="b">Import plan set or AEB</span> (chapter 13).</li>
+<li>Pick an area. <b>Roadway</b> has the roadway structure list, drainage and the 3-Sheets. <b>SLI</b> has the lighting, signal and ITS schedules (chapter 12) and their structure list. <b>Structures</b> has the bridges. Tabs at the top switch between the lists.</li>
+<li>Or type in <span class="b">Search all</span>: a bid item, station, note or item number is looked for in every list at once.</li>
+</ol>
+<p><b>3-Sheets</b> are the paving, earthwork and guide post summaries between the typical sections and the first roadway sheet. The tab shows the totals per county, then each heading with its lengths, widths, depths and quantities.</p>
+</div><div class="fig"><img src="img/qty_home.jpg">The Quantities page</div></div>
+<h2>Export</h2>
+<div class="row"><div class="txt">
+<p><span class="b">Export</span> has every file on one page:</p>
+<ul>
+<li><b>Breakouts</b>: one Excel workbook with every quantity and its AEB breakout, for the quantity tracker. Lines without a breakout are still in it, marked yellow with the reason.</li>
+<li><b>SLI schedules</b>: one Excel file each for Lighting, Signal and ITS on the SLI Standard Schedule. Open <b>SLI schedule details</b> to check doubtful reads, set bid item numbers, say whether directional drilling is its own bid item, and see the items on the map.</li>
+<li><b>Single lists</b>: one list as on the plans or totaled by bid item, in Excel or CSV. Type in <i>Only rows with</i> to export part of it.</li>
+</ul>
+</div><div class="fig"><img src="img/qty_export.jpg">Export</div></div>
+<div class="foot"><span>Field Tools — How-To Manual</span><span>38</span></div>
+</div>
+
+<div class="page" style="padding-top:0.62in">
+<h2 style="margin-top:0">Put quantities into the AEB breakouts</h2>
+<div class="row"><div class="txt">
+<p>Quantities → <span class="b">Bid Items (AEB)</span> → <span class="b">Breakouts</span>. Every structure list note, 3-Sheet quantity and schedule item gets the AEB breakout it is paid under.</p>
+<ul>
+<li><span class="b">Automatic</span> picks the breakout that has the bid item and matches the county, stations and type of work. <span class="b">Suggest</span> shows its pick and waits for you. <span class="b">Manual</span> leaves it all to you.</li>
+<li>Lines that fit more than one breakout, or none, stay under <b>Needs a breakout</b> with the reason. Tap a line to pick its breakout, split it, or mark it not paid. Your picks always win over the automatic ones.</li>
+<li><b>Breakouts, counties and stations</b>: tap a breakout to correct its limits when the AEB's are wrong or cover the whole project. The AEB itself isn't changed.</li>
+<li><b>Bid items for schedules and summary sheets</b>: those sheets have no bid item numbers, so they are matched by name. Pick or type any that are missing.</li>
+<li>A lump sum counts as 1 in every breakout it is in.</li>
+</ul>
+</div><div class="fig" style="width:1.65in"><img src="img/qty_breakouts.jpg">Breakouts</div></div>
+<div class="row"><div class="txt">
+<h3 style="margin-top:0">Check against the AEB</h3>
+<p>The <span class="b">Check</span> tab puts what is assigned to each breakout next to the AEB's quantity, says which items add up, and how far off the others are. <span class="b">See its lines</span> goes to the notes and items behind a number.</p>
+<div class="note"><b class="k">IMPORTED BEFORE?</b>Import an AEB again and choose <b>Update existing</b> if it was imported before December 22, 2026: counties and long breakout descriptions weren't kept then. Read the plan set again to get the 3-Sheets and bridges.</div>
+</div><div class="fig" style="width:1.65in"><img src="img/qty_check.jpg">Check</div></div>
+<h2>NDOT Manuals</h2>
+<p>Home → <span class="b">NDOT Manuals</span> has links to NDOT's Standard Specifications, Standard Plans, design guides, and testing and construction manuals, with the older editions (needs a signal). Pick a project to see the <b>editions its plans call for</b>: Plan Set Import reads them from the title sheet, and they can be typed in or corrected under <b>Manuals for this project</b> in Project Manager.</p>
+<div class="foot"><span>Field Tools — How-To Manual</span><span>39</span></div>
+</div>
+</body></html>
