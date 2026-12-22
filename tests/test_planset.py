@@ -68,7 +68,7 @@ def test_reimport_keeps_existing_work(new_page):
       const it = (await ftGetScheduleItems('{P}')).find(i => i.itemNo === '01e'); it.status = 'installed'; it.note = 'done'; await ftSaveScheduleItem(it);
       const cp = (await ftGetControlPointsByProject('{P}')).find(p => p.name === 'CP-101'); cp.status = 'found'; await ftSaveControlPoint(cp); }})()""")
     n_items = len(pg.evaluate(f"ftGetScheduleItems('{P}')"))
-    pg.click('text=Import another plan set')
+    pg.click('text=Import more PDFs')
     pick_and_read(pg)
     txt = pg.inner_text('#results')
     assert '4 points with the same name are already in the project' in txt
@@ -88,7 +88,7 @@ def test_desktop_layout(new_page):
     pg = new_page(width=1440); open_planset(pg)
     assert pg.evaluate("document.documentElement.classList.contains('ftd')")
     pick_and_read(pg)
-    assert pg.locator('#results .card').count() == 3
+    assert pg.locator('#results .card').count() == 4      # points, alignments, schedules, manuals
 
 
 def test_main_home_and_office_open_it(new_page):

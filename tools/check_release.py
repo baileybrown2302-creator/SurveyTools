@@ -32,6 +32,8 @@ BETA_FIRST = set((
     'export.html',
     'sli_export.html',
     'lib/structexport.js',
+    'lib/aebread.js',
+    'lib/ocrsnip.js',
     'lib/qtynav.js',
     'stationing.html',
 ))

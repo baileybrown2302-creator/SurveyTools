@@ -125,7 +125,7 @@ function render() {
     '<h2 class="ui-eyebrow">Whole project</h2><div class="tlist">' +
     row('clipboard', 'Bid Items (AEB)', !projId || aeb.length ? `Import the AEB, assign breakouts, check quantities${nIt ? ` \u00b7 ${plural(nIt, 'bid item')}` : ''}` : '<span class="warn" style="font-size:1em">No AEB for this project yet: import it here</span>', FTQty.url('bidestimate.html', projId)) +
     row('download', 'Export', 'Quantity tracker files and single lists, all on one page', FTQty.url('export.html', projId)) + '</div>' +
-    `<div class="foot"><p class="muted">Quantities come from the plan set. New or revised plans?</p><a class="btn btn-secondary" href="${esc(FTQty.url('planset.html', projId))}">Import plan set</a>${rec && (rec.lists || []).length > 1 ? `<p class="muted" style="margin-top:14px"><a href="${esc(FTQty.url('structures.html', projId))}">See every structure list together</a>, or totaled by bid item</p>` : ''}</div>`;
+    `<div class="foot"><p class="muted">Quantities come from the plan set and the AEB. New or revised ones?</p><a class="btn btn-secondary" href="${esc(FTQty.url('planset.html', projId))}">Import plan set or AEB</a>${rec && (rec.lists || []).length > 1 ? `<p class="muted" style="margin-top:14px"><a href="${esc(FTQty.url('structures.html', projId))}">See every structure list together</a>, or totaled by bid item</p>` : ''}</div>`;
 }
 
 // ── Search across the structure lists, 3-sheets and schedules (the same lines the breakouts use) ──

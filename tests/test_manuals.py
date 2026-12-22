@@ -52,7 +52,7 @@ def test_title_sheet_to_project(new_page):
 def test_scanned_title_sheet(new_page):
     pg = new_page(); opened(pg, 'sample_titlesheet_scan.pdf')
     assert pg.evaluate('cover.items.length') == 0
-    pg.locator('#lcPages').fill('1'); pg.evaluate("res = { lcPages: [], schPages: [], slPages: [], errors: [], points: [], items: [], have: { aligns: [], schProj: {} } }; renderResults(); show('step3')")
+    pg.locator('#lcPages').fill('1'); pg.evaluate("res = { plans: 1, aebs: [], lcPages: [], schPages: [], slPages: [], errors: [], points: [], items: [], have: { aligns: [], schProj: {} } }; renderResults(); show('step3')")
     assert not pg.locator('#incMan').is_checked()
     pg.locator('#coverOcrBtn').click()
     pg.wait_for_function('cover.ocr && cover.items.length', timeout=60000)

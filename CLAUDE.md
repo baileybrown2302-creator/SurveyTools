@@ -52,6 +52,9 @@ what they do. What the names don't tell you:
 - `index.html` is the home page and holds the changelog. `bidestimate.html` is the AEB import, `soilcompaction.html` is
   T103G, `thinlift.html` is T335, `csvconverter.html` is LOIS, `alignment_photo.html` is Station Photos.
 - `planset.html` (Plan Set Import) reads one plan PDF and fills Control Points, alignments, Schedules and Structure Lists.
+  Beta takes several PDFs at once, the AEB included (`lib/aebread.js`, FTAeb, shared with `bidestimate.html`). It joins the plan sets into
+  one page numbering while reading (`joinPlans`); use `pagesText` / `ownPages` for anything shown or saved. Leaving the page stops the
+  reading, so while busy the other tools open in a frame over it (`openBg`).
   Parsers: `lib/plansheets.js` (FTPlans, with OCR), `lib/schedules.js` (FTSched), `lib/structlists.js` (FTStruct).
   `lib/ocrsnip.js` (FTSnip) shows the sheet picture for values the reader wasn't sure of.
 - `sli_export.html` + `lib/sliexport.js` are **Office only** in main: the page isn't in the demo or on the phone home page.
