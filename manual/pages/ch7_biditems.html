@@ -1,0 +1,30 @@
+<!DOCTYPE html><html><head>
+<!-- Chapter 7, Bid Items: PDF page 26 (footer number 25).
+     Rebuild with:  python3 tools/manual_pages.py manual/pages/ch7_biditems.html 26 --><meta charset="utf-8"><link rel="stylesheet" href="manual.css"></head><body>
+
+<div class="page" style="padding-top:0.62in">
+<h2 style="margin-top:0">Bid Items (the AEB)</h2>
+<div class="row"><div class="txt">
+<h3 style="margin-top:0">Import an Agreement Estimate</h3>
+<ol>
+<li>Home → <span class="b">Quantities</span> → <span class="b">Bid Items (AEB)</span>. (Plan Set Import can read the AEB together with the plan sets: chapter 13.)</li>
+<li>Tap <span class="b">Import PDF</span> and pick the contract's NDOT <b>Agreement Estimate</b> PDF. Both the current layout and the older layout (CONTRACT NO / UNIT OF WORK / TOTAL COST) are read. (<span class="b">+ Manual</span> to type one in.)</li>
+<li>Check the <b>Review Import</b> sheet (below), fix anything flagged, then tap <span class="b">Confirm Import</span>.</li>
+</ol>
+<h3>The Review Import sheet</h3>
+<p>Shows the contract details, breakout and item counts, and these checks:</p>
+<ul>
+<li><b>Every line:</b> quantity × unit price = amount. Items where the math doesn't add up or a value is missing are marked in <b>red</b>.</li>
+<li><b>Totals:</b> items add up to each breakout total (with contingency), and breakouts add up to the contract totals.</li>
+<li><b>Corrected misreads</b> are marked in <b>orange</b> — the app fixed a number or unit that was clearly misread (e.g., an O read for a 0). Worth a quick look.</li>
+</ul>
+<p>Tap any item in the list to correct it. After import, flagged items keep a ⚠ in the contract until you edit them.</p>
+</div><div class="fig"><img src="img/bid_tabs.jpg">A contract by breakout</div></div>
+<div class="note"><b class="k">SCANNED PDFS</b>Normal PDFs import with no signal — the PDF reader is built in. A scanned PDF has no text, so it's read with OCR, which needs a signal the first time (about a 10 MB download). Check flagged items closely on scanned PDFs.</div>
+<h3>Re-importing a contract</h3>
+<p>If the contract is already in Bid Items, you're asked to <span class="b">Update existing (keep notes)</span> — quantities and prices are updated while your notes and hand-added items stay — or <span class="b">Import as a separate copy</span>.</p>
+<h3>Using a contract</h3>
+<p>Breakouts collapse/expand and show From/To stations and item counts. The search box finds any bid item by number or description across all breakouts. Tap an item for unit price, item cost and <b>notes</b>; breakouts can carry their own notes. Contract details, breakouts and items can be edited or added by hand. On a computer you can also drag an AEB PDF onto the page to import it. The <b>Breakouts</b> and <b>Check</b> tabs at the top put the plan quantities into the breakouts: chapter 14.</p>
+<div class="foot"><span>Field Tools — How-To Manual</span><span>25</span></div>
+</div>
+</body></html>

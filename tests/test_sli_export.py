@@ -1,4 +1,4 @@
-"""SLI Schedule Export (sli_export.html + lib/sliexport.js, Office version only): one Excel file per discipline with
+"""SLI Schedule Export (the SLI part of export.html + lib/sliexport.js): one Excel file per discipline with
 fixed tab names and headers for the QT workbook's SLI importer, the OCR check before export, and bid item matching.
 Uses the made-up tests/data/sample_schedules_text.pdf (see test_schedules.py)."""
 import openpyxl
@@ -26,8 +26,9 @@ def setup(pg):
 
 
 def open_export(pg):
-    pg.goto(pg.base + f'sli_export.html?project={P}')
+    pg.goto(pg.base + f'export.html?project={P}')
     pg.wait_for_selector('#mainArea:not(.hidden)')
+    if not pg.is_visible('#bidArea'): pg.click('#sliFold')          # bid items and checks are folded up
 
 
 def sheets(path):
@@ -88,7 +89,7 @@ def test_lighting_file_layout_quantities_and_bid_items(new_page):
     assert cr['0105']['FT GREEN'] == 'X' and row[1].font.color is not None and row[1].font.color.rgb.endswith('008000')
     # quantities: count x length for conduit, existing items none, bid items filled
     qc = sh['QUANTITIES'][0]
-    assert qc == ['Discipline', 'Schedule', 'Number', 'Component', 'Count', 'Length (LF)', 'Quantity', 'Unit', 'Bid Item', 'Bid Description']
+    assert qc == ['Discipline', 'Schedule', 'Number', 'Component', 'Count', 'Length (LF)', 'Quantity', 'Unit', 'Bid Item', 'Bid Description', 'Breakout', 'Breakout Description']
     q = [dict(zip(qc, r)) for r in sh['QUANTITIES'][1:]]
     run3 = {r['Component']: r for r in q if r['Number'] == '0103'}
     assert run3['2" CONDUIT']['Count'] == 2 and run3['2" CONDUIT']['Quantity'] == 500 and run3['2" CONDUIT']['Bid Item'] == 6231790
@@ -140,21 +141,21 @@ def test_export_warns_when_items_left_to_check(new_page):
     assert r['FT OCR CHECK'] == 'station read uncertain'
 
 
-def test_office_only(new_page):
-    import os
-    from conftest import ROOT
-    assert os.path.exists(os.path.join(ROOT, 'desktop', 'app', 'sli_export.html'))
-    assert not os.path.exists(os.path.join(ROOT, 'demo', 'app', 'sli_export.html'))
-    assert 'sli_export.html' not in open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
-    assert "'sli_export.html'" in open(os.path.join(ROOT, 'desktop', 'index.html'), encoding='utf-8').read()
+def test_old_address_opens_the_export_page(new_page):
+    """The tracker's macro opens desktop/index.html#sli_export.html, so that address has to keep working."""
+    pg = new_page(1280); setup(pg)
+    pg.goto(pg.base + f'desktop/index.html#sli_export.html?project={P}')
+    pg.wait_for_function("location.hash.startsWith('#export.html?project=')")
+    pg.frame_locator('#frame').locator('#sliPanel').wait_for()
+    assert pg.locator('#nav a.on').get_attribute('data-page') == 'export.html'
 
 
 def test_plan_set_import_makes_project_and_opens_map(new_page):
     from test_planset import PDF, pick_and_read
     pg = new_page(1280)
-    pg.goto(pg.base + 'sli_export.html')
+    pg.goto(pg.base + 'export.html')
     pg.wait_for_selector('#noProject:not(.hidden)')
-    pg.click('#planBtn'); pg.wait_for_url('**/planset.html?then=sli')
+    pg.click('#planLink'); pg.wait_for_url('**/planset.html')
     pg.wait_for_function("document.getElementById('projSel').value === '__new'")
     pick_and_read(pg)
     assert pg.is_checked('#useGf')                      # the project has no factor yet: ticked by default
@@ -164,25 +165,19 @@ def test_plan_set_import_makes_project_and_opens_map(new_page):
     assert vals[0] == '3999' and vals[2] == 'sample planset'     # contract no. read from the title sheet
     pg.fill('#npContract', '3999'); pg.fill('#npName', 'Plan Set Sample')
     pg.click('#npOk')
-    # back on the export page (the export first), the map in its own tab on the same page
-    pg.wait_for_url('**/sli_export.html?*imported=1*', timeout=30000)
-    pg.wait_for_selector('#mainArea:not(.hidden)')
-    assert 'Plan set imported' in pg.inner_text('#importedBox') and pg.is_visible('#exportView') and not pg.is_visible('#mapView')
-    pg.click('#mapTabBtn')
-    assert pg.is_visible('#mapView') and not pg.is_visible('#exportView')
-    fr = pg.frame_locator('#mapFrame')
-    fr.locator('#schedFitBar').wait_for(timeout=20000)
-    assert not fr.locator('.top-nav').is_visible()            # no second top bar inside the tab
-    bar = fr.locator('#schedFitBar').inner_text()
-    placed, total = [int(x) for x in bar.split(' schedule')[0].split(' of ')]
+    # saved: the last screen; opened for the export (?then=sli) it would go back to the Export page
+    pg.wait_for_selector('#doneSummary:not(:empty)', timeout=30000)
+    pid = pg.evaluate("projId"); n = pg.evaluate("ftGetScheduleItems(projId).then(i => i.length)")
+    pg.goto(pg.base + f'export.html?project={pid}&imported=1'); pg.wait_for_selector('#mainArea:not(.hidden)')
+    assert f'Plan set imported: {n} schedule' in pg.inner_text('#importedBox')
+    pg.click('#importedBox a'); pg.wait_for_selector('#schedFitBar', timeout=20000)
+    placed, total = [int(x) for x in pg.inner_text('#schedFitBar').split(' schedule')[0].split(' of ')]
     assert total >= 12 and placed == total
     projs = pg.evaluate("ftGetAllProjects()")
     assert len(projs) == 1 and projs[0]['contractNumber'] == '3999'
     pid = projs[0]['id']
     ps = pg.evaluate(f"ftGetSetting('ftStationing', null).then(s => s.p['{pid}'])")
     assert ps['cf'] == 0.9997
-    pg.click('#vtabs button[data-v="export"]')
-    assert pg.is_visible('#exportView')
 
 
 def test_alignment_missing_from_lc_sheets_is_built_from_the_plans():
@@ -230,7 +225,7 @@ def test_possible_bid_items_and_aeb_import_from_the_export(new_page):
         { id: 'i1', bidItem: '6231795', unitMeas: 'LINFT', description: '3-INCH CONDUIT', quantity: 1 },
         { id: 'i2', bidItem: '6235010', unitMeas: 'LINFT', description: 'FIBER OPTIC BRANCH CABLE', quantity: 1 },
         { id: 'i3', bidItem: '6236000', unitMeas: 'LINFT', description: 'NO. 8 CONDUCTOR, STRANDED', quantity: 1 }] }] }; return finishImport('new'); }""")
-    pg.wait_for_url('**/sli_export.html?*aeb=1*', timeout=10000)
+    pg.wait_for_url('**/export.html?*aeb=1*', timeout=10000)
     pg.wait_for_selector('#mainArea:not(.hidden)')
     assert not pg.is_visible('#aebBtn')
     assert pg.evaluate("bidMap()['3\" CONDUIT'].bidItem") == '6231795'          # suggested from the new AEB
@@ -239,5 +234,74 @@ def test_possible_bid_items_and_aeb_import_from_the_export(new_page):
     assert cands.count() >= 1
     first = cands.first
     comp, bid = first.get_attribute('data-c'), first.get_attribute('data-b')
-    first.click()
+    # the list stays where it was scrolled to after a pick (it used to jump back to the top)
+    pg.add_style_tag(content='#bidArea .scroll{max-height:60px}')
+    top = pg.evaluate("(() => { const s = document.querySelector('#bidArea .scroll'); s.scrollTop = 40; return s.scrollTop; })()")
+    assert top > 0
+    first.evaluate('b => b.click()')
     pg.wait_for_function(f"bidMap()[{comp!r}] && bidMap()[{comp!r}].bidItem === {bid!r}")
+    assert pg.evaluate("document.querySelector('#bidArea .scroll').scrollTop") == top
+
+
+def test_ground_and_power_conductor_columns_with_no_group_label():
+    """Two "POWER #8" columns (the GROUND / POWER labels not in the text): ground first, then power, as on the standard"""
+    import json, subprocess
+    from conftest import ROOT
+    js = """global.window = global; require('./lib/schedules.js'); require('./lib/sliexport.js');
+      const c = [{ path: 'CON. RUN' }, { path: 'CON. RUN' }, { path: 'POWER #8' }, { path: 'POWER #8' }];
+      FTSched.dedupePaths(c);
+      const L = FTSli.layout('COND SCHED WORKSHEET'), col = h => FTSli.matchCol(L, h).path.join(' > ');
+      const it = { kind: 'conduit', schedule: 'Lighting', itemNo: '0301', lengthFt: 16, fields: { 'CONDUIT 3"': '1', 'POWER GRD #8': '1', 'POWER PWR #8': '2' }, sub: [] };
+      console.log(JSON.stringify({ paths: c.map(x => x.path), g: col('POWER GRD #8'), p: col('POWER PWR #8'), q: FTSli.components(it) }));"""
+    out = json.loads(subprocess.run(['node', '-e', js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+    assert out['paths'] == ['CON. RUN', 'CON. RUN', 'POWER GRD #8', 'POWER PWR #8']
+    assert out['g'] == 'POWER > GROUND > #8' and out['p'] == 'POWER > POWER > #8'
+    assert {q['component']: q['qty'] for q in out['q']} == {'3" CONDUIT': 16, '#8 CONDUCTOR': 48}
+
+
+def test_aeb_names_for_rwis_service_pedestal_removal_and_dms():
+    """RWIS -> "Road and Weather ...", removing a service pedestal -> "Remove electrical ...", DMS -> "Dynamic Message Sign" (Bailey)"""
+    import json, subprocess
+    from conftest import ROOT
+    js = """global.window = global; require('./lib/sliexport.js');
+      const it = (bidItem, description, unitMeas) => ({ bidItem, description, unitMeas });
+      const aeb = [it('6260100', 'ROAD AND WEATHER INFORMATION SYSTEM', 'EACH'), it('2020500', 'REMOVE ELECTRICAL EQUIPMENT', 'LS'),
+        it('6260300', 'DYNAMIC MESSAGE SIGN (FULL MATRIX)', 'EACH'), it('6260310', 'DYNAMIC MESSAGE SIGN (PORTABLE)', 'EACH'), it('6230232', 'NO. 5 PULL BOX', 'EACH')];
+      const s = c => (FTSli.suggest(c, 'EACH', aeb) || {}).bidItem || null, k = c => FTSli.candidates(c, 'EACH', aeb, 4).map(x => x.bidItem);
+      console.log(JSON.stringify({ rwis: s('RWIS STATION'), ped: s('REMOVAL OF SERVICE PEDESTAL'), dms: s('DMS'), dmsK: k('DMS FULL MATRIX'), pedK: k('REMOVAL OF SERVICE PEDESTAL'), pb: s('NO. 5 PULL BOX') }));"""
+    out = json.loads(subprocess.run(['node', '-e', js], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
+    assert out['rwis'] == '6260100' and out['ped'] == '2020500' and out['pb'] == '6230232'
+    assert out['dms'] is None and out['dmsK'][:2] == ['6260300', '6260310']   # two DMS items: offered, not guessed
+    assert out['pedK'][0] == '2020500'
+
+
+def test_directional_drilling_is_asked_and_left_out_when_not_a_bid_item(new_page):
+    pg = new_page(1280, downloads=True); setup(pg)    # the sample plan has directionally drilled runs
+    open_export(pg)
+    assert 'directionally drilled' in pg.inner_text('#ddBox')
+    has = "allLines().some(l => l.component === 'DIRECTIONAL DRILL')"
+    assert pg.evaluate(has)
+    pg.click('#ddNo'); pg.wait_for_selector('#ddBox:has-text("left out of QUANTITIES")')
+    assert not pg.evaluate(has)
+    with pg.expect_download() as dl: pg.click('#expBtns button[data-d="Lighting"]')
+    _, sh = sheets(dl.value.path())
+    assert sh['QUANTITIES'] and not any('DIRECTIONAL DRILL' in r for r in sh['QUANTITIES'])
+    open_export(pg)
+    pg.locator('#ddBox button', has_text='It is a bid item').click(); pg.wait_for_selector('#ddBox', state='detached')
+    assert pg.evaluate(has)
+
+
+def test_new_project_from_the_export_page(new_page):
+    pg = new_page(1280)
+    pg.goto(pg.base + 'export.html'); pg.wait_for_selector('#noProject:not(.hidden)')   # no projects yet
+    pg.locator('#noProject button', has_text='Make a project').click()
+    pg.fill('#npContract', '4001'); pg.fill('#npName', 'First'); pg.click('#npOk')
+    pg.wait_for_selector('#npOv', state='detached'); pg.wait_for_selector('#noProject.hidden', state='attached')
+    assert pg.input_value('#projSel').startswith('proj_') and '4001' in pg.inner_text('#projSel')
+    # another one, next to the existing project
+    pg.click('#newProjBtn'); pg.fill('#npContract', '4002'); pg.fill('#npName', 'Second'); pg.click('#npOk')
+    pg.wait_for_selector('#npOv', state='detached')
+    pg.wait_for_function("document.querySelectorAll('#projSel option').length === 2")
+    assert '4002' in pg.evaluate("document.querySelector('#projSel').selectedOptions[0].textContent")
+    ps = pg.evaluate("ftGetAllProjects()")
+    assert sorted(p['contractNumber'] for p in ps) == ['4001', '4002']

@@ -97,7 +97,7 @@ def test_tool_opens_in_shell(new_page, page):
     pg.wait_for_function(IN_SHELL)
     pg.wait_for_timeout(800)
     f = pg.frame_locator('#frame')
-    assert pg.evaluate("location.hash").startswith('#' + page)
+    assert pg.evaluate("location.hash").startswith('#' + ('export.html' if page == 'sli_export.html' else page))     # the old export page only redirects
     # the phone "Menu" link is hidden (the sidebar replaces it) and the desktop layout is on even though the frame is < 1280px
     assert f.locator('a[href="index.html"]:visible').count() == 0
     if pg.evaluate("!!document.getElementById('frame').contentDocument.querySelector('link[href$=\"lib/desktop.css\"]')"):
@@ -142,3 +142,98 @@ def test_dashboard_buttons_open_the_right_screen(new_page):
     pg.click('#nav a[data-page=""]'); wait_rows(pg, 1)
     pg.get_by_role('button', name='New project').click()
     f.locator('#projectModal:not(.hidden)').wait_for(timeout=10000)
+
+
+# ── The Office version never asks for the computer's location: maps open on the project instead ──
+GEO_SPY = """(() => { window.__geo = 0; const g = { watchPosition() { window.__geo++; return 1; }, getCurrentPosition() { window.__geo++; }, clearWatch() {} };
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, get: () => g }); })()"""
+
+SEED2 = """async () => {
+  await ftSaveProject({id:'proj_t2', name:'Other job', created:'2026-11-02'});
+  for (const [i, n, e] of [[1, 4000000*3.2808333333, 800000*3.2808333333], [2, 4000300*3.2808333333, 800200*3.2808333333]])
+    await ftSaveControlPoint({id:'cp_o'+i, projectId:'proj_t2', name:'CP '+i, status:'uncategorized', northing:n, easting:e});
+}"""
+
+IN_VIEW = """([el, pts]) => { const m = FTMap.mapOf(document.getElementById(el)); if (!m) return false; const b = m.getBounds();
+  return m.getZoom() >= 13 && pts.every(([N, E]) => { const r = gridToLL(N, E); return b.contains([r.lat, r.lon]); }); }"""
+
+
+@pytest.mark.parametrize('page,el', [('stationing.html', 'planCur'), ('alignment_photo.html', 'planCanvas')])
+def test_office_map_opens_on_project_without_location(new_page, page, el):
+    pg = new_page(1440)
+    pg.add_init_script(GEO_SPY)
+    pg.goto(pg.base + 'project_manager.html')
+    pg.evaluate(SEED); pg.evaluate(SEED2)
+    pg.goto(pg.base + f'desktop/app/{page}?project=proj_t1')
+    pg.wait_for_function(IN_VIEW, arg=[el, [[1000, 2000], [3000, 2000]]], timeout=10000)
+    assert pg.locator('#gpsChip').is_hidden() and pg.locator('#compassChip').is_hidden()
+    assert pg.locator('a[title="Follow my position"]').count() == 0
+    assert pg.locator('#roAlign').inner_text() == 'CL US-50'
+    assert pg.locator('.ftmap-sta').count() > 0          # station labels still show without a position
+    # another project (control points only, no alignment): the map moves there
+    pg.evaluate("async () => { G.projId = 'proj_t2'; saveSettings(); await switchProject(); }")
+    pg.wait_for_function(IN_VIEW, arg=[el, [[4000000*3.2808333333, 800000*3.2808333333], [4000300*3.2808333333, 800200*3.2808333333]]], timeout=10000)
+    assert pg.evaluate('window.__geo') == 0
+
+
+def test_main_still_uses_location(new_page):
+    pg = new_page(430)
+    pg.add_init_script(GEO_SPY)
+    pg.goto(pg.base + 'stationing.html')
+    pg.wait_for_function('window.__geo > 0')
+    assert pg.locator('#gpsChip').is_visible()
+
+
+@pytest.mark.parametrize('page,field', [('soilcompaction.html', 'f_station'), ('thinlift.html', 'f_beginStation')])
+def test_office_has_no_fill_from_gps_button(new_page, page, field):
+    pg = new_page(1280)
+    for path, n in (('', 1), ('desktop/app/', 0)):
+        pg.goto(pg.base + path + page)
+        pg.wait_for_function("window.FTSta")
+        pg.wait_for_timeout(300)
+        assert pg.evaluate("f => +!!document.getElementById(f).dataset.ftstaGps", field) == n
+
+
+@pytest.mark.parametrize('path,n', [('', 1), ('desktop/app/', 0)])
+def test_level_loop_map_position_button(new_page, path, n):
+    pg = new_page(1280)
+    pg.goto(pg.base + path + 'leveling.html')
+    pg.wait_for_function('window.FTLevelMap')
+    pg.evaluate("FTLevelMap.open({rows: []})")
+    pg.wait_for_selector('a[title="Zoom to the loop"]')
+    assert pg.locator('a[title="Show my position"]').count() == n
+
+
+def test_import_keeps_reading_behind_other_tools(new_page):
+    pg = new_page(1440); pg.goto(pg.base + 'project_manager.html'); pg.evaluate(SEED)
+    pg.goto(pg.base + 'desktop/index.html#planset.html?project=proj_t1')
+    f = pg.frame_locator('#frame'); f.locator('#pdfInput').wait_for(state='attached')
+    fr = next(x for x in pg.frames if 'app/planset.html' in x.url); fr.wait_for_function("document.getElementById('projSel') && document.getElementById('projSel').value === 'proj_t1'")
+    fr.evaluate("() => { setBusy(true); document.getElementById('scanStatus').textContent = 'Searching page 3 of 9'; document.getElementById('step2').classList.remove('hidden'); }")
+    pg.click('#nav a[data-page="controlpoints.html"]')
+    pg.wait_for_selector('#readBox:not(.hidden)'); assert '3 of 9' in pg.inner_text('#readText')
+    assert not fr.is_detached() and pg.locator('#readFrame').count() == 1
+    # hidden, but still drawing: PDF pages are drawn in animation frames
+    assert fr.evaluate("new Promise(r => { requestAnimationFrame(() => r(true)); setTimeout(() => r(false), 3000); })")
+    pg.click('#nav a[data-page=""]'); pg.wait_for_selector('#dash:not(.hidden)'); assert not fr.is_detached()
+    # the sidebar entry goes back to the import that is reading, not to a new one
+    pg.click('#nav a[data-page="planset.html"]')
+    assert pg.is_hidden('#readBox') and pg.locator('iframe').count() == 1 and pg.evaluate("document.getElementById('frame').contentWindow.eval('busy')")
+    f.locator('#bgBtn').click(); pg.wait_for_selector('#readBox:not(.hidden)'); assert pg.is_visible('#dash')
+    # a link in another tool goes back to it too
+    pg.click('#nav a[data-page="quantities.html"]'); pg.wait_for_function(IN_SHELL)
+    next(x for x in pg.frames if 'app/quantities.html' in x.url).evaluate("() => { setTimeout(() => { location.href = 'planset.html'; }); }")
+    pg.wait_for_function("document.getElementById('readBox').classList.contains('hidden')")
+    # finished while another tool was open
+    pg.click('#nav a[data-page="area.html"]'); fr.evaluate('setBusy(false)')
+    pg.wait_for_selector('#readBox.done'); assert 'Finished' in pg.inner_text('#readText')
+    pg.click('#readBox button'); assert pg.evaluate('location.hash').startswith('#planset.html')
+    pg.click('#nav a[data-page="area.html"]'); pg.wait_for_function(IN_SHELL); assert pg.is_hidden('#readBox') and pg.locator('iframe').count() == 1
+
+
+def test_sidebar_marks_the_quantities_areas(new_page):
+    pg = new_page(1440); pg.goto(pg.base + 'project_manager.html'); pg.evaluate(SEED)
+    pg.goto(pg.base + 'desktop/index.html'); wait_rows(pg, 1)
+    for page, on in (('structures.html?area=sli', 'schedules.html'), ('structures.html?area=structures', 'structures.html?area=structures'), ('breakouts.html', 'bidestimate.html'), ('manuals.html', 'manuals.html')):
+        pg.evaluate('p => go(p)', page); pg.wait_for_function(IN_SHELL)
+        assert pg.locator('#nav a.on').get_attribute('data-page') == on, page

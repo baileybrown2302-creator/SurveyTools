@@ -2,7 +2,7 @@
 Structure Lists page shows each note with its bid items. tests/data/sample_structlists.pdf is MADE UP
 (tools/make_structlist_sample.py): 3 structure list sheets, then a general notes sheet that only mentions them."""
 import os
-from conftest import DATA, open_beta_with_sample
+from conftest import export_list, DATA, open_beta_with_sample
 
 PDF = os.path.join(DATA, 'sample_structlists.pdf')
 P = 'struct_test'
@@ -29,7 +29,7 @@ def test_finds_reads_and_saves_structure_lists(new_page):
     assert 'Every TOTAL on the sheets matches the notes read' in txt
     pg.click('#saveBtn')
     pg.wait_for_selector('#step4:not(.hidden)')
-    assert 'Structure Lists' in pg.inner_text('#doneLinks')
+    assert all(t in pg.inner_text('#doneLinks') for t in ('Quantities', 'Roadway', 'SLI structure list'))
     rec = pg.evaluate(f"ftGetStructureLists('{P}')")
     lists = {L['kind']: L for L in rec['lists']}
     assert list(lists) == ['roadway', 'drainage', 'lighting']
@@ -58,7 +58,9 @@ def test_structure_lists_page_and_transfer(new_page):
     pg = new_page(); import_sample(pg)
     pg.click('#readBtn'); pg.wait_for_selector('#step3:not(.hidden)', timeout=60000)
     pg.click('#saveBtn'); pg.wait_for_selector('#step4:not(.hidden)')
-    pg.click('#doneLinks a[href^="structures.html"]')
+    pg.click('#doneLinks a[href*="area=roadway"]'); pg.wait_for_selector('.note-card')
+    assert pg.locator('.list-head h2').all_inner_texts() == ['Roadway Structure List']
+    pg.goto(pg.base + f'beta/structures.html?project={P}')           # every list together
     pg.wait_for_selector('.note-card')
     out = pg.inner_text('#out')
     for t in ['Roadway Structure List', 'Drainage Structure List', 'Lighting & ITS Structure List', 'SHEET 6', 'LYON COUNTY']:
@@ -114,9 +116,8 @@ def test_list_tabs_hide_and_csv_export(new_page):
     # one list's tab shows only that list
     pg.click('#tabs .tab[data-tab="drainage"]')
     assert pg.locator('.list-head h2').all_inner_texts() == ['Drainage Structure List']
-    with pg.expect_download() as dl:
-        pg.click('#csvBtn')
-    d = dl.value
+    dl = export_list(pg, 'csv')
+    d = dl
     assert '_structures_Drainage_' in d.suggested_filename and d.suggested_filename.endswith('.csv')
     rows = open(d.path(), encoding='utf-8-sig').read().splitlines()
     # like the plan sheet: item number / description / unit header rows, a row per note, a TOTAL row
@@ -128,9 +129,8 @@ def test_list_tabs_hide_and_csv_export(new_page):
     # by bid item: one row per item, with the AEB quantity
     pg.click('#viewSeg button[data-v="item"]')
     pg.click('#tabs .tab[data-tab="all"]')
-    with pg.expect_download() as dl:
-        pg.click('#csvBtn')
-    rows = open(dl.value.path(), encoding='utf-8-sig').read().splitlines()
+    dl = export_list(pg, 'csv')
+    rows = open(dl.path(), encoding='utf-8-sig').read().splitlines()
     assert rows[0].startswith('Bid Item,Description,Unit,Structure List Qty')
     r = next(r for r in rows if r.startswith('603 0170') or '6030170' in r.replace(' ', '')[:8])
     assert ',240,' in r
@@ -143,9 +143,8 @@ def test_excel_export_tab_per_list(new_page):
     pg.goto(pg.base + 'beta/structures.html?project=beta_test')
     pg.wait_for_selector('.note-card')
     # By list, All tab: one sheet per list, then the bid item totals
-    with pg.expect_download() as dl:
-        pg.click('#xlsxBtn')
-    d = dl.value
+    dl = export_list(pg, 'xlsx')
+    d = dl
     assert '_structures_' in d.suggested_filename and d.suggested_filename.endswith('.xlsx') and '_by_item' not in d.suggested_filename
     wb = openpyxl.load_workbook(open(d.path(), 'rb'))
     names = wb.sheetnames
@@ -165,10 +164,9 @@ def test_excel_export_tab_per_list(new_page):
     # By bid item, one list's tab: a single sheet
     pg.click('#viewSeg button[data-v="item"]')
     pg.click('#tabs .tab[data-tab="drainage"]')
-    with pg.expect_download() as dl:
-        pg.click('#xlsxBtn')
-    assert '_structures_Drainage_by_item_' in dl.value.suggested_filename
-    wb = openpyxl.load_workbook(open(dl.value.path(), 'rb'))
+    dl = export_list(pg, 'xlsx')
+    assert '_structures_Drainage_by_item_' in dl.suggested_filename
+    wb = openpyxl.load_workbook(open(dl.path(), 'rb'))
     assert wb.sheetnames == ['By bid item']
 
 

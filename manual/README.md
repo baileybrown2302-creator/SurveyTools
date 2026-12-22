@@ -1,6 +1,6 @@
 # How-To Manual and Quick Start: how to edit them
 
-`Field_Tools_Manual.pdf` has 38 Letter pages: 13 chapters, one per tool area, with phone screenshots of a made-up
+`Field_Tools_Manual.pdf` has 40 Letter pages: 14 chapters, one per tool area, with phone screenshots of a made-up
 demo project (contract 3999, "US-50 Demo Overlay", alignment "CL DEMO"). Most pages exist **only in the PDF**.
 
 ## Where things are (PDF page numbers, cover = 1)
@@ -8,19 +8,20 @@ demo project (contract 3999, "US-50 Demo Overlay", alignment "CL DEMO"). Most pa
 | Ch | Topic | PDF pages | HTML source in `pages/` |
 |---|---|---|---|
 | — | Cover, Contents | 1, 2 | `contents.html` (page 2) |
-| 1 | Getting started | 3–4 | |
-| 2 | Projects (Project Manager) | 5–7 | |
+| 1 | Getting started | 3–4 | `ch1_start.html` (3) |
+| 2 | Projects (Project Manager) | 5–7 | `ch2_office.html` (7) |
 | 3 | Station / Offset | 8–12 | `ch3_map.html` (10: map, filter, overlapping icons) |
 | 4 | Station Photos | 13–15 | |
 | 5 | Differential Leveling | 16–20 | `ch5_leveling_start.html`, `ch5_leveling_screen.html` (18), `ch5_leveling_tools.html` (20) |
 | 6 | Control Points & CSV Converter | 21–23 | `ch6_controlpoints.html` (21) |
-| 7 | Inspection Tools | 24–26 | |
+| 7 | Inspection Tools | 24–26 | `ch7_biditems.html` (26) |
 | 8 | Material Reference | 27 | |
 | 9 | Testing Tools | 28–29 | `ch9_testing.html` (28) |
 | 10 | Backup & moving data | 30 | `ch10_backup.html` (30) |
 | 11 | Troubleshooting | 31–32 | |
 | 12 | Schedules | 33–34 | `ch12_schedules.html` (33) |
 | 13 | Plan Set Import, Structure Lists, plan sheets on the map | 35–38 | `ch13_planset.html` (35), `ch13_structures.html` (37), `ch13_sheets.html` (38) |
+| 14 | Quantities, Export, AEB breakouts, NDOT Manuals | 39–40 | `ch14_quantities.html` |
 
 Each HTML file's first comment has the exact command that rebuilds it. Update this table when pages move.
 

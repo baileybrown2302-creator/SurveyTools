@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en" data-ftd-width="1280">
+<head>
+<script src="../demo_sim.js"></script>
+<script src="lib/ft-ui.js"></script>
+<script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Field Tools">
+  <meta name="theme-color" content="#1a1a2e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <script src="db.js"></script>
+  <script src="lib/alignments.js"></script>
+  <script src="lib/structlists.js"></script>
+  <script src="lib/sumsheets.js"></script>
+  <script src="lib/schedules.js"></script>
+  <script src="lib/xlsxwrite.js"></script>
+  <script src="lib/sliexport.js"></script>
+  <script src="lib/breakouts.js"></script>
+  <script src="lib/qtynav.js"></script>
+  <title>Bid Items (AEB) — Field Tools</title>
+  <style>
+    :root {
+      --bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;
+      --text-primary:#111827;--text-secondary:#374151;--text-tertiary:#6b7280;--text-muted:#9ca3af;
+      --border-primary:#e5e7eb;--border-secondary:#d1d5db;--accent-blue:#3b82f6;--input-bg:#ffffff;--input-border:#d1d5db;
+      --warn-bg:#fffbeb;--warn-border:#fcd34d;--warn-text:#92400e;--ok-text:#15803d;
+    }
+    [data-theme="high-contrast"] {
+      --bg-primary:#000;--bg-secondary:#0a0a0a;--bg-tertiary:#111;--text-primary:#fff;--text-secondary:#f0f0f0;--text-tertiary:#ccc;--text-muted:#999;
+      --border-primary:#333;--border-secondary:#444;--input-bg:#111;--input-border:#555;--warn-bg:#2a2000;--warn-border:#a16207;--warn-text:#fcd34d;--ok-text:#4ade80;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;padding-bottom:110px;}
+    .hidden{display:none!important;}
+    .top-nav{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;background:var(--bg-secondary);border-bottom:1px solid var(--border-primary);position:sticky;top:0;z-index:20;}
+    .nav-back{color:var(--accent-blue);text-decoration:none;font-weight:600;}
+    .nav-title{flex:1;font-weight:800;font-size:1.05em;}
+    .content{padding:12px 14px;max-width:1280px;margin:0 auto;}
+    .btn{border:0;border-radius:9px;padding:9px 13px;font-weight:700;font-size:0.86em;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-block;}
+    .btn-primary{background:var(--accent-blue);color:#fff;}
+    .btn-secondary{background:var(--bg-tertiary);color:var(--text-primary);border:1px solid var(--border-secondary);}
+    .btn:disabled{opacity:.45;cursor:default;}
+    .input{width:100%;padding:9px 10px;border:1.5px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--text-primary);font-size:16px;font-family:inherit;}
+    .muted{color:var(--text-tertiary);font-size:0.85em;line-height:1.45;}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+    .panel{background:var(--bg-secondary);border:1px solid var(--border-primary);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
+    .panel h2{font-size:1em;font-weight:800;}
+    .box{border-radius:9px;padding:9px 11px;margin:8px 0;font-size:.88em;line-height:1.45;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);}
+    .seg{display:flex;background:var(--bg-tertiary);border:1px solid var(--border-secondary);border-radius:10px;padding:3px;gap:3px;}
+    .seg button{flex:1;border:0;background:none;border-radius:8px;padding:8px 10px;font-weight:700;font-size:0.86em;color:var(--text-secondary);cursor:pointer;font-family:inherit;}
+    .seg button.on{background:var(--bg-secondary);color:var(--accent-blue);box-shadow:0 1px 3px rgba(0,0,0,.12);}
+    .fold{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;text-align:left;font:inherit;color:inherit;cursor:pointer;}
+    .fold h2{flex:1;}
+    .chev{color:var(--text-muted);transition:transform .2s;}
+    .shut .chev{transform:rotate(-90deg);}
+    .shut .body{display:none;}
+    .bk{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--border-primary);cursor:pointer;width:100%;background:none;border-width:1px 0 0;font:inherit;color:inherit;text-align:left;}
+    .no{background:var(--accent-blue);color:#fff;border-radius:7px;padding:3px 8px;font-size:.8em;font-weight:800;flex-shrink:0;}
+    .bk .m{flex:1;min-width:0;}
+    .bk .d{font-weight:700;font-size:.9em;}
+    .warn{color:var(--warn-text);} .ok{color:var(--ok-text);}
+    .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none;}
+    .chips::-webkit-scrollbar{display:none;}
+    .chip{flex-shrink:0;border:1.5px solid var(--border-secondary);background:var(--bg-secondary);color:var(--text-secondary);border-radius:20px;padding:7px 12px;font-weight:700;font-size:.82em;cursor:pointer;font-family:inherit;white-space:nowrap;}
+    .chip.on{background:var(--accent-blue);border-color:var(--accent-blue);color:#fff;}
+    .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0;}
+    .filters #q{grid-column:1/-1;}
+    .grp{background:var(--bg-secondary);border:1.5px solid var(--border-primary);border-radius:12px;margin-bottom:8px;overflow:hidden;}
+    .gh{display:flex;align-items:center;gap:10px;padding:11px 12px;width:100%;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;}
+    .gh .m{flex:1;min-width:0;}
+    .gh .t{font-weight:700;font-size:.9em;}
+    .gh .c{font-size:.76em;font-weight:700;white-space:nowrap;}
+    .grp:not(.open) .chev{transform:rotate(-90deg);}
+    .gb{border-top:1px solid var(--border-primary);}
+    .cmp{background:var(--bg-tertiary);padding:8px 12px;font-size:.8em;overflow-x:auto;border-bottom:1px solid var(--border-primary);}
+    .cmp table{border-collapse:collapse;}
+    .cmp th,.cmp td{text-align:right;padding:2px 14px 2px 0;font-variant-numeric:tabular-nums;white-space:nowrap;}
+    .cmp th:first-child,.cmp td:first-child{text-align:left;}
+    .cmp th{color:var(--text-tertiary);font-weight:600;}
+    .ln{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;padding:10px 12px;border-bottom:1px solid var(--border-primary);align-items:start;}
+    .ln:last-child{border-bottom:0;}
+    .ln input[type=checkbox]{width:22px;height:22px;margin-top:1px;}
+    .ln .t{font-weight:700;font-size:.86em;}
+    .ln .q{font-weight:700;font-size:.84em;white-space:nowrap;font-variant-numeric:tabular-nums;}
+    .ln .pick{grid-column:2/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+    .ln select{width:auto;max-width:100%;flex:1 1 200px;font-size:16px;padding:7px 8px;}
+    .ln select.none{border-color:var(--warn-border);background:var(--warn-bg);color:var(--warn-text);}
+    .ln .why{grid-column:2/-1;font-size:.78em;line-height:1.4;}
+    .tag{border-radius:6px;padding:2px 7px;font-size:.72em;font-weight:700;background:var(--bg-tertiary);border:1px solid var(--border-secondary);color:var(--text-secondary);}
+    .sugg{border:1.5px solid var(--accent-blue);background:none;color:var(--accent-blue);border-radius:8px;padding:7px 11px;font-weight:700;font-size:.84em;cursor:pointer;font-family:inherit;}
+    .bidrow{padding:10px 12px;border-bottom:1px solid var(--border-primary);background:var(--bg-tertiary);}
+    #bulk{position:fixed;left:0;right:0;bottom:0;background:var(--bg-secondary);border-top:1px solid var(--border-secondary);padding:10px 14px max(10px,env(safe-area-inset-bottom));z-index:30;display:flex;gap:8px;align-items:center;box-shadow:0 -3px 12px rgba(0,0,0,.12);}
+    #bulk select{flex:1;min-width:0;max-width:460px;}
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:100;}
+    .sheet{background:var(--bg-secondary);width:100%;max-width:560px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom));}
+    @media(min-width:700px){.modal{align-items:center;}.sheet{border-radius:16px;}}
+    .sheet h3{font-size:1.05em;margin-bottom:6px;}
+    .rg{display:grid;grid-template-columns:70px 1fr 1fr 40px;gap:6px;margin-bottom:6px;align-items:center;}
+    .rg .l{font-size:.75em;color:var(--text-tertiary);font-weight:700;}
+    .sp{display:grid;grid-template-columns:1fr 110px;gap:8px;margin-bottom:8px;}
+    .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;max-width:90vw;}
+    .toast.show{opacity:1;}
+    html.ftd .filters{grid-template-columns:2fr 1fr 1fr 1fr;} html.ftd .filters #q{grid-column:auto;}
+    html.ftd .ln{grid-template-columns:auto minmax(0,1fr) 120px minmax(300px,420px);} html.ftd .ln .q{text-align:right;}
+    html.ftd .ln .pick{grid-column:4;grid-row:1;} html.ftd .ln .why{grid-column:4;} html.ftd .ln select{font-size:14px;}
+    html.ftd .bks{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;}
+  </style>
+<link rel="stylesheet" href="lib/desktop.css">
+<script src="lib/desktop.js"></script>
+<link rel="stylesheet" href="lib/ft-ui.css">
+</head>
+<body>
+<div class="top-nav">
+  <a href="quantities.html" class="nav-back" id="navBack">‹ Quantities</a>
+  <span class="nav-title">Bid Items (AEB)</span>
+  <a class="btn btn-secondary" id="expBtn" style="display:inline-flex;align-items:center" href="export.html">Export</a>
+</div>
+<div class="content">
+  <select class="input" id="projSel" style="margin-bottom:12px" aria-label="Project"></select>
+  <div id="aebTabs"></div>
+  <div id="empty" class="panel hidden"></div>
+  <div id="main" class="hidden">
+    <div id="bkView">
+    <div class="panel">
+      <div class="seg" id="mode"><button data-m="auto">Automatic</button><button data-m="suggest">Suggest</button><button data-m="manual">Manual</button></div>
+      <p class="muted" id="modeTxt" style="margin-top:8px"></p>
+      <div class="row" style="margin-top:8px" id="modeBtns"></div>
+    </div>
+    <div class="panel shut" id="bkPanel">
+      <button class="fold" id="bkFold"><h2>Breakouts, counties and stations</h2><span class="muted" id="bkSum"></span><span class="chev">&#9662;</span></button>
+      <div class="body"><p class="muted" style="margin:6px 0">Tap a breakout to correct its county or stations. The AEB itself is not changed.</p><div id="cos"></div><div class="bks" id="bks"></div></div>
+    </div>
+    <div class="panel shut hidden" id="biPanel">
+      <button class="fold" id="biFold"><h2>Bid items for schedules and summary sheets</h2><span class="muted" id="biSum"></span><span class="chev">&#9662;</span></button>
+      <div class="body"><p class="muted" style="margin:6px 0">The schedules and the paving and earthwork summary sheets don&rsquo;t print bid item numbers, so they are matched to the AEB by name. Pick or type the ones that are missing. Your picks are saved for this project and used by the SLI schedules on the <a id="sliLink" href="export.html">Export page</a> too.</p><div id="bi"></div></div>
+    </div>
+    <div class="chips" id="show"></div>
+    <div class="filters">
+      <input class="input" id="q" type="search" placeholder="Search item no., note, station&hellip;">
+      <select class="input" id="fSrc" aria-label="Structure lists or schedules"></select>
+      <select class="input" id="fBk" aria-label="Breakout"></select>
+      <select class="input" id="grpBy" aria-label="Group by"><option value="bid">Group by bid item</option><option value="item">Group by note / schedule item</option></select>
+    </div>
+    <div id="list"></div>
+    </div>
+    <div id="ckView" class="hidden">
+      <div class="panel"><div class="row"><h2 style="flex:1">Check against the AEB</h2><span class="muted" id="vfSum"></span></div>
+        <p class="muted" style="margin:6px 0">What is assigned to each breakout next to the quantity the AEB has there. The structure lists, with the paving and earthwork summary sheets, are compared when they have the item, else the schedules.</p><div id="vf"></div></div>
+    </div>
+  </div>
+</div>
+<div id="bulk" class="hidden"><b id="selN"></b><select class="input" id="bulkSel" aria-label="Breakout for the selected lines"></select><button class="btn btn-secondary" id="selClear">Clear</button></div>
+<div id="modal" class="modal hidden"><div class="sheet" id="sheet"></div></div>
+<datalist id="bidList"></datalist>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const B = FTBreak, X = FTSli, $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let _tt; function toast(m, ms = 2600) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), ms); }
+const title = s => s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
+const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const fmtQ = v => v == null ? '?' : (Math.round(v * 1000) / 1000).toLocaleString('en-US');
+const fmtBid = k => k.length === 7 ? k.slice(0, 3) + ' ' + k.slice(3) : k;
+let projects = [], projId = '', ctx = null, show = 'all', src = 'all', bkF = '', by = 'bid', open = new Set(), sel = new Set(), limit = new Map();
+const MODE_TXT = {
+  auto: 'Every line goes to the breakout that has its bid item and matches its county, station and type of work. You can change any of them, and your changes stay. A line that covers several breakouts is split when their AEB quantities add up to it. A lump sum counts as 1 in every breakout it reaches, and schedule items go to the SLI breakouts first. Lines that fit more than one breakout are left for you to pick.',
+  suggest: 'Each line shows the breakouts that have its bid item, the best match first. Nothing is assigned until you tap one.',
+  manual: 'Pick the breakout for each line yourself, from the full list.',
+};
+
+// ── The tabs: Bid items is bidestimate.html, Breakouts and Check are this page ──
+let view = new URLSearchParams(location.search).get('view') === 'check' ? 'check' : 'breakouts';
+function setView(v) {
+  view = v; $('bkView').classList.toggle('hidden', v !== 'breakouts'); $('ckView').classList.toggle('hidden', v !== 'check');
+  FTQty.tabs($('aebTabs'), FTQty.aebTabs(projId).map(t => t.k === 'items' ? t : { k: t.k, name: t.name }), v, k => { sel.clear(); renderBulk(); if (ctx) renderList(); setView(k); scrollTo(0, 0); });
+}
+
+// ── Project ──
+async function init() {
+  projects = await ftFillProjectSelect($('projSel'), '', '\u2014 Select project \u2014');
+  const live = projects.filter(p => !p.archived), qp = new URLSearchParams(location.search), last = await ftGetSetting('ftBreakView', null);
+  if (['struct', 'sched'].includes(qp.get('src'))) src = qp.get('src');
+  if (last && last.by) by = last.by;
+  projId = [qp.get('project'), last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : '');
+  $('projSel').value = projId; $('grpBy').value = by;
+  await load(); foldBids();
+}
+const foldBids = () => { $('bkPanel').classList.toggle('shut', !ctx || !ctx.guess.length); $('biPanel').classList.toggle('shut', !ctx || !ctx.lines.some(l => l.component && !l.bid)); };   // open when something is missing or to be checked
+const saveView = () => ftSetSetting('ftBreakView', { projId, by });
+async function load() {
+  ctx = projId ? await B.load(projId) : null; open.clear(); sel.clear(); show = 'all'; bkF = '';
+  const q = '?project=' + encodeURIComponent(projId), link = (h, t) => `<a class="btn btn-primary" href="${h}${q}">${t}</a>`;
+  let e = '';
+  if (!projId) e = '<b>Pick a project</b>';
+  else if (!ctx.breakouts.length) e = `<b>No AEB for this project yet</b><p class="muted" style="margin:6px 0 10px">Breakouts come from the Agreement Estimate. Import its PDF on the Bid items tab and link it to this project.</p>${link('bidestimate.html', 'Import the AEB')}`;
+  else if (!ctx.lines.length) e = `<b>Nothing to assign yet</b><p class="muted" style="margin:6px 0 10px">Read the structure lists and schedules from the plan set first.</p>${link('planset.html', 'Open Plan Set Import')}`;
+  $('empty').innerHTML = e; $('empty').classList.toggle('hidden', !e); $('main').classList.toggle('hidden', !!e);
+  FTQty.back($('navBack'), projId); $('expBtn').href = FTQty.url('export.html', projId); setView(view);
+  if (e) { renderBulk(); return; }
+  $('bidList').innerHTML = ctx.bidItems.map(b => `<option value="${esc(b.bidItem)}">${esc(b.description)}</option>`).join('');
+  if (!ctx.lines.some(l => l.src === src)) src = 'all';
+  render();
+}
+async function save() { try { await ftSaveBreakouts(ctx.rec); } catch (e) { toast('Could not save: ' + e.message, 5000); } }
+
+// ── Render ──
+function render() {
+  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('on', b.dataset.m === ctx.rec.mode));
+  $('modeTxt').textContent = MODE_TXT[ctx.rec.mode];
+  const c = B.count(ctx), autos = c.done - c.hand;
+  $('modeBtns').innerHTML = (autos ? `<button class="btn btn-secondary" id="lockBtn">Keep the ${autos.toLocaleString()} automatic picks as they are</button>` : '') + (c.hand ? `<button class="btn btn-secondary" id="clearBtn">Clear my ${c.hand.toLocaleString()} picks</button>` : '');
+  const chips = [['all', 'All', c.all], ['none', 'Needs a breakout', c.none], ['check', 'Check', c.check], ['hand', 'Picked by hand', c.hand]];
+  $('show').innerHTML = chips.map(([k, t, n]) => `<button class="chip${show === k ? ' on' : ''}" data-s="${k}">${t} ${n.toLocaleString()}</button>`).join('');
+  const has = s => ctx.lines.some(l => l.src === s);
+  $('fSrc').innerHTML = '<option value="all">Lists and schedules</option>' + (has('struct') ? '<option value="struct">Structure lists</option>' : '') + (has('sched') ? '<option value="sched">Schedules</option>' : '');
+  $('fSrc').value = src;
+  $('fBk').innerHTML = '<option value="">Any breakout</option>' + ctx.breakouts.map(b => `<option value="${esc(b.key)}">${esc(bkName(b))}</option>`).join('');
+  $('fBk').value = bkF;
+  $('bulkSel').innerHTML = `<option value="">Assign to\u2026</option>` + ctx.breakouts.map(b => `<option value="${esc(b.key)}">${esc(bkName(b))}</option>`).join('') + '<option value="!none">Not paid / no breakout</option><option value="!auto">Undo my pick</option>';
+  renderBreakouts(); renderBids(); renderCheck(); renderList(); renderBulk();
+}
+const multi = () => ctx.contracts.length > 1;
+const bkName = b => `${b.no} ${b.desc}${multi() && b.contract ? ' (' + b.contract + ')' : ''}`;
+const WHY = { none: 'The AEB gives no stations', milepost: 'The AEB gives mileposts, not stations', unread: 'The AEB stations could not be read' };
+
+function renderBreakouts() {
+  const labels = new Set(ctx.lines.flatMap(l => l.at ? l.at.pts.map(p => p.a) : []).filter(Boolean)), n = new Map(), out = new Map();
+  for (const l of ctx.lines) for (const p of ctx.res.get(l.id).parts) {
+    n.set(p.b.key, (n.get(p.b.key) || 0) + 1);
+    if (l.at && p.b.ranges.length && !p.b.wide && B.inside(l.at, p.b.ranges) < 0.98) out.set(p.b.key, (out.get(p.b.key) || 0) + 1);
+  }
+  const same = b => b.ranges.length && !b.wide ? ctx.breakouts.filter(o => o !== b && !o.wide && o.counties.join() === b.counties.join() && B.rangeText(o.ranges) === B.rangeText(b.ranges) && [...b.items.keys()].some(k => o.items.has(k))) : [];
+  const noSta = ctx.breakouts.filter(b => !b.ranges.length).length, cos = Object.entries(ctx.counties), nWide = ctx.breakouts.filter(b => b.wide).length;
+  $('bkSum').innerHTML = ctx.guess.length ? `<span class="warn">${ctx.guess.length === 1 ? '1 county' : ctx.guess.length + ' counties'} to check</span>` : cos.length ? cos.map(([c]) => title(c)).join(', ') : noSta ? `${noSta} without stations` : '';
+  // the stretch between two counties that the plans' headings leave open
+  const gaps = []; if (cos.length && !cos.some(([, c]) => c.edited)) for (const [c, o] of cos) for (const x of o.ranges) if (x.t < B.FAR) {
+    const n = cos.flatMap(([d, q]) => q.ranges.filter(y => d !== c && y.a === x.a && y.f >= x.t).map(y => ({ d, f: y.f }))).sort((a, b) => a.f - b.f)[0];
+    if (n && n.f > x.t) gaps.push(`The ${title(c)} / ${title(n.d)} line is somewhere between "${x.a}" ${B.fmtSta(x.t)} and ${B.fmtSta(n.f)}. Tap each county and type the exact station.`); }
+  const lost = new Map(); if (cos.length) for (const l of ctx.lines) if (!l.cty && l.at) for (const x of new Set(l.at.pts.map(p => p.a))) if (x && !cos.some(([, o]) => o.ranges.some(r => r.a === x || !r.a))) lost.set(x, (lost.get(x) || 0) + 1);
+  if (lost.size) gaps.push(`${[...lost].map(([x, k]) => `Alignment "${x}" (${plural(k, 'line')})`).join(', ')} isn\u2019t tied to a county. Tap its county and add the alignment there, with no stations if all of it is in that county.`);
+  $('cos').innerHTML = (nWide && cos.length ? '<p class="muted" style="margin:6px 0">This AEB gives the whole project\u2019s stations to most breakouts, so the county and the type of work decide.</p>' : '') +
+    cos.map(([c, o]) => `<button class="bk" data-co="${esc(c)}"><span class="m"><span class="d">${esc(title(c))}${/CITY/.test(c) ? '' : ' County'}</span><div class="muted">${o.ranges.length ? esc(B.rangeText(o.ranges)) : 'Where it is on the plans is not known'} <span class="tag">${o.edited ? 'edited' : 'from the structure lists'}</span></div></span><span class="muted">Edit</span></button>`).join('') +
+    ctx.guess.map(g => `<div class="box"><b>Check: alignment "${esc(g.a)}" looks like it is in ${esc(title(g.c))}${/CITY/.test(g.c) ? '' : ' County'}</b> because ${esc(g.why)}. Its lines use that county until you say otherwise.
+      <div class="row" style="margin-top:6px">${[g.c, ...cos.map(([c]) => c).filter(c => c !== g.c)].map((c, i) => `<button class="btn ${i ? 'btn-secondary' : 'btn-primary'}" data-al="${esc(g.a)}" data-in="${esc(c)}">${i ? `No, it is in ${esc(title(c))}` : `Yes, ${esc(title(c))}`}</button>`).join('')}</div></div>`).join('') +
+    gaps.map(g => `<div class="box">${esc(g)}</div>`).join('');
+  $('bks').innerHTML = ctx.breakouts.map(b => {
+    const w = [], s = same(b), odd = b.ranges.filter(r => r.a && labels.size && !labels.has(r.a)).map(r => r.a);
+    if (!b.ranges.length && !b.edited && !/^C\d/.test(b.no)) w.push(WHY[b.aeb.why] + (b.from || b.to ? `: ${b.from} ${b.to}`.trimEnd() : ''));
+    if (s.length) w.push(`Same stations as ${s.map(o => o.no).join(', ')}, so stations can\u2019t tell them apart`);
+    if (odd.length) w.push(`Nothing on the plans is on alignment ${odd.join(', ')}`);
+    if (out.get(b.key)) w.push(`${plural(out.get(b.key), 'line')} assigned here ${out.get(b.key) === 1 ? 'is' : 'are'} outside its stations`);
+    return `<button class="bk" data-bk="${esc(b.key)}"><span class="no">${esc(b.no)}</span><span class="m"><span class="d">${esc(b.desc)}</span>${multi() ? ` <span class="muted">${esc(b.contract)}</span>` : ''}
+      <div class="muted">${b.counties.length ? esc(b.counties.map(title).join(', ')) + ' \u00b7 ' : ''}${b.wide ? 'Whole project' : b.ranges.length ? esc(B.rangeText(b.ranges)) : 'No stations'}${b.edited ? ' <span class="tag">edited</span>' : ''} \u00b7 ${plural(n.get(b.key) || 0, 'line')}</div>
+      ${w.map(x => `<div class="muted warn">${esc(x)}</div>`).join('')}</span><span class="muted">Edit</span></button>`; }).join('');
+}
+
+// Do the assigned quantities add up to the AEB, per bid item and breakout?
+let vfOk = false;
+function renderCheck() {
+  const vs = B.verify(ctx), ok = vs.filter(v => v.status === 'ok'), plus = vs.filter(v => v.status === 'plus'), bad = vs.filter(v => v.status !== 'ok' && v.status !== 'plus');
+  $('vfSum').innerHTML = !vs.length ? 'Nothing to compare yet' : bad.length ? `<span class="ok">${ok.length} add up</span>${plus.length ? `, ${plus.length} with 10% extra` : ''}, <span class="warn">${bad.length} don\u2019t</span>` : `<span class="ok">Everything adds up</span>${plus.length ? `, ${plus.length} with 10% extra` : ''}`;
+  const why = v => v.status === 'none' ? 'This bid item is not in the AEB.' : v.status === 'moved' ? 'The total is right, so a line is probably in the wrong breakout.' : v.open ? `${plural(v.open, 'line')} not assigned yet.` : v.status === 'part' ? 'Right where the lists have it. The other breakouts have this item from somewhere else in the plans.' : v.status === 'plus' ? 'The AEB looks like the plan quantity plus 10%.' : '';
+  const row = v => `<div class="bidrow"><div class="row" style="justify-content:space-between"><b>${esc(fmtBid(v.key))} ${esc(v.desc)}</b><button class="btn btn-secondary" data-vf="${esc(v.key)}">See its lines</button></div>${why(v) ? `<div class="muted warn">${why(v)}</div>` : ''}
+    ${v.rows.length ? `<div class="cmp" style="padding:6px 0;border:0"><table><tr><th>Breakout</th><th>AEB</th><th>${v.src === 'struct' ? 'Structure lists' : 'Schedules'}</th><th></th></tr>${v.rows.map(x => `<tr><td><b>${esc(x.t.b.no)}</b> ${esc(x.t.b.desc.length > 34 ? x.t.b.desc.slice(0, 33) + '\u2026' : x.t.b.desc)}</td><td>${x.t.aeb == null ? '' : fmtQ(x.t.aeb)} ${esc(v.unit)}</td><td>${fmtQ(x.val)}</td><td class="${x.ok ? 'ok' : 'warn'}">${esc(x.text)}</td></tr>`).join('')}</table></div>` : ''}</div>`;
+  const rank = v => ({ moved: 0, off: v.open ? 2 : v.rows.some(x => x.diff > 0 && !x.ok) ? 1 : 3, none: 4, part: 5, plus: 6 })[v.status];
+  $('vf').innerHTML = bad.concat(plus).sort((a, b) => rank(a) - rank(b)).map(row).join('') + (ok.length ? `<div style="padding:10px 0"><button class="btn btn-secondary" data-vfok>${vfOk ? 'Hide' : 'Show'} the ${ok.length} that ${ok.length === 1 ? 'adds' : 'add'} up</button></div>` : '') + (vfOk ? ok.map(row).join('') : '');
+}
+
+// Every pay component read from the schedules and the bid item it is paid as (the same map as the Office SLI export)
+let biAll = false;
+function renderBids() {
+  const m = new Map(); for (const l of ctx.lines) if (l.component) { const k = l.component + '|' + l.unit, c = m.get(k) || { component: l.component, unit: l.unit, sum: l.sum, n: 0, q: 0 }; c.n++; c.q += (l.planQty ?? l.qty) || 0; m.set(k, c); }
+  const list = [...m.values()].sort((a, b) => B.natCmp(a.component, b.component)).map(c => ({ ...c, b: B.bidFor(ctx, c.component, c.unit, c.sum) }));
+  const nDd = ctx.items.filter(i => i.kind === 'conduit' && i.dirDrill && !i.existing && !i.remove).length, dd = (ctx.conf.dd || {})[projId];
+  $('sliLink').href = FTQty.url('export.html', projId);
+  $('biPanel').classList.toggle('hidden', !list.length && !nDd);
+  const no = list.filter(c => !c.b), has = list.filter(c => c.b);
+  $('biSum').innerHTML = no.length ? `<span class="warn">${no.length} without a bid item</span>` : 'All set';
+  const row = c => `<div class="bidrow" data-comp-row="${esc(c.component)}"><div><b>${esc(c.component)}</b> <span class="muted">${fmtQ(c.q)} ${esc(c.unit)} \u00b7 ${plural(c.n, 'line')}</span></div>
+    <div class="row" style="margin-top:6px"><input class="input" style="max-width:180px" list="bidList" placeholder="item no." value="${esc(c.b ? c.b.bidItem : '')}" data-bid="${esc(c.component)}" aria-label="Bid item for ${esc(c.component)}">${c.b
+      ? `<span class="muted">${esc(c.b.description || 'Not in the AEB')} <span class="tag">${{ set: 'your pick', last: 'from another project', auto: 'matched by name' }[c.b.how]}</span></span>`
+      : X.candidates(c.component, c.unit, ctx.bidItems, 4).map(x => `<button class="sugg" data-bidpick="${esc(x.bidItem)}" data-comp="${esc(c.component)}">${esc(x.bidItem)} ${esc(x.description)}</button>`).join('') || '<span class="muted">Nothing close in the AEB. Type the item number.</span>'}</div></div>`;
+  $('bi').innerHTML = (!nDd || dd === true ? '' : `<div class="box">${dd === false ? `Directional drilling (${plural(nDd, 'run')}) is left out: not its own bid item on this project. <button class="btn btn-secondary" data-dd="1">It is a bid item</button>`
+      : `<b>${plural(nDd, 'conduit run')} directionally drilled.</b> Is directional drilling its own bid item on this project? <div class="row" style="margin-top:6px"><button class="btn btn-secondary" data-dd="1">Yes, it has a bid item</button><button class="btn btn-secondary" data-dd="0">No, leave it out</button></div>`}</div>`) +
+    no.map(row).join('') + (has.length ? `<div style="padding:10px 0"><button class="btn btn-secondary" data-biall>${biAll ? 'Hide' : 'Show'} the ${has.length} that ${has.length === 1 ? 'has' : 'have'} a bid item</button></div>` : '') + (biAll ? has.map(row).join('') : '');
+}
+
+const hay = l => [l.name, l.bid, fmtBid(l.bid), l.bidDesc, l.desc, l.sta, l.component, l.list, l.cty || l.county, l.tab].join(' ').toUpperCase();
+function filtered() {
+  const q = $('q').value.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  return ctx.lines.filter(l => {
+    const r = ctx.res.get(l.id);
+    if (src !== 'all' && l.src !== src) return false;
+    if (show === 'none' && r.how) return false;
+    if (show === 'check' && !r.check) return false;
+    if (show === 'hand' && r.how !== 'hand') return false;
+    if (bkF && !r.parts.some(p => p.b.key === bkF)) return false;
+    if (!q.length) return true;
+    const h = hay(l); return q.every(w => h.includes(w));
+  });
+}
+function groups(list) {
+  const m = new Map();
+  for (const l of list) {
+    const k = by === 'bid' ? (l.bid ? 'b:' + l.bid : 'c:' + l.component + '|' + l.unit) : l.group;
+    if (!m.has(k)) m.set(k, { k, lines: [], l }); m.get(k).lines.push(l);
+  }
+  const out = [...m.values()];
+  return by === 'bid' ? out.sort((a, b) => (a.l.bid ? 1 : 0) - (b.l.bid ? 1 : 0) || B.natCmp(a.l.bid || a.l.component, b.l.bid || b.l.component)) : out;
+}
+const STEP = 60;                 // lines drawn at a time in an open group: some items have hundreds
+function renderList() {
+  const list = filtered(), gs = groups(list);
+  if (gs.length === 1) open.add(gs[0].k);
+  $('list').innerHTML = gs.length ? gs.map(groupHtml).join('') : `<div class="panel" style="text-align:center">${show === 'none' ? '<b class="ok">Every line has a breakout</b>' : 'Nothing matches'}</div>`;
+}
+function groupHtml(g) {
+  const l = g.l, isOpen = open.has(g.k), left = g.lines.filter(x => !ctx.res.get(x.id).how).length, chk = g.lines.filter(x => ctx.res.get(x.id).check).length;
+  const aeb = l.bid && ctx.breakouts.map(b => b.items.get(l.bid)).find(Boolean);
+  const t = by === 'item' ? `${esc(l.name)} <span class="muted">${esc(l.list)}</span>` : l.bid ? `${esc(fmtBid(l.bid))} ${esc((aeb && aeb.desc) || l.bidDesc)}` : `${esc(l.component)} <span class="muted">no bid item</span>`;
+  const sub = by === 'item' ? [l.desc, l.sta].filter(Boolean).join(' \u00b7 ') : plural(g.lines.length, 'line');
+  const st = left ? `<span class="c warn">${left} to assign</span>` : chk ? `<span class="c warn">${chk} to check</span>` : '<span class="c ok">\u2713 assigned</span>';
+  let body = '';
+  if (isOpen) {
+    const max = limit.get(g.k) || STEP, all = g.lines.every(x => sel.has(x.id));
+    body = `<div class="gb">${by === 'bid' ? compareHtml(l) : ''}` +
+      (g.lines.length > 1 ? `<div style="padding:8px 12px 0"><button class="btn btn-secondary" data-all="${esc(g.k)}">${all ? 'Unselect all' : `Select all ${g.lines.length}`}</button></div>` : '') +
+      g.lines.slice(0, max).map(lineHtml).join('') + (g.lines.length > max ? `<div style="padding:10px 12px"><button class="btn btn-secondary" data-more="${esc(g.k)}">Show ${Math.min(STEP, g.lines.length - max)} more of ${g.lines.length - max}</button></div>` : '') + '</div>';
+  }
+  return `<div class="grp${isOpen ? ' open' : ''}"><button class="gh" data-g="${esc(g.k)}"><span class="m"><span class="t">${t}</span><div class="muted">${esc(sub)}</div></span>${st}<span class="chev">\u25be</span></button>${body}</div>`;
+}
+// The breakouts with this bid item: AEB quantity next to what is assigned to each
+function compareHtml(l) {
+  if (!l.bid) return bidPickHtml(l);
+  const ts = B.totals(ctx).filter(t => t.key === l.bid), hs = ts.some(t => t.struct != null), hc = ts.some(t => t.sched != null);
+  if (!ts.length) return `<div class="cmp warn">This bid item is not in the project\u2019s AEB.</div>${l.component ? bidPickHtml(l) : ''}`;
+  return `<div class="cmp"><table><tr><th>Breakout</th><th>Where</th><th>AEB</th>${hs ? '<th>Structure lists</th>' : ''}${hc ? '<th>Schedules</th>' : ''}</tr>` +
+    ts.map(t => `<tr><td><b>${esc(t.b.no)}</b> ${esc(t.b.desc)}</td><td>${esc([t.b.counties.map(title).join(', '), t.b.wide ? 'whole project' : B.rangeText(t.b.ranges)].filter(Boolean).join(' \u00b7 ') || 'none')}</td><td>${t.aeb == null ? 'not in it' : fmtQ(t.aeb)} ${esc(t.unit)}</td>${hs ? `<td>${t.struct == null ? '' : fmtQ(t.struct)}</td>` : ''}${hc ? `<td>${t.sched == null ? '' : fmtQ(t.sched)}</td>` : ''}</tr>`).join('') + '</table></div>';
+}
+function bidPickHtml(l) {
+  const cs = X.candidates(l.component, l.unit, ctx.bidItems, 4);
+  return `<div class="bidrow"><div class="muted">Which bid item pays for ${esc(l.component)}? Saved for this project and used by the SLI export too.</div>
+    <div class="row" style="margin-top:6px"><input class="input" style="max-width:180px" list="bidList" placeholder="item no." data-bid="${esc(l.component)}" aria-label="Bid item">${cs.map(c => `<button class="sugg" data-bidpick="${esc(c.bidItem)}" data-comp="${esc(l.component)}">${esc(c.bidItem)} ${esc(c.description)}</button>`).join('')}</div></div>`;
+}
+function lineHtml(l) {
+  const r = ctx.res.get(l.id), p = r.p, mode = ctx.rec.mode, split = r.parts.length > 1, val = split ? '!split' : r.notPaid ? '!none' : r.parts.length ? r.parts[0].b.key : '';
+  const opt = b => `<option value="${esc(b.key)}"${b.key === val ? ' selected' : ''}>${esc(bkName(b))}</option>`;
+  const cs = p.cands, rest = ctx.breakouts.filter(b => !cs.includes(b));
+  const opts = mode === 'manual' || !cs.length ? ctx.breakouts.map(opt).join('') : `<optgroup label="Has this bid item">${cs.map(opt).join('')}</optgroup>` + (rest.length ? `<optgroup label="Other breakouts">${rest.map(opt).join('')}</optgroup>` : '');
+  const eachB = (p.each || []).map(k => ctx.breakouts.find(b => b.key === k)), best = p.b && cs.find(b => b.key === p.b), sug = mode === 'suggest' && !r.how ? (best ? [best, ...cs.filter(b => b !== best)] : cs).slice(0, 4) : [];
+  const why = r.how ? r.check : mode === 'manual' ? '' : (sug.length && best) || (p.each && mode === 'suggest') ? p.check : p.why;
+  const name = by === 'item' ? (l.bid ? `${fmtBid(l.bid)} ${l.bidDesc}` : l.component) : `${l.name}${l.src === 'sched' || l.sum ? ' \u00b7 ' + l.list : ''}`;
+  const sub = by === 'item' ? (l.component && l.bid ? l.component : '') : [l.sum && l.grp !== l.desc ? l.grp : '', l.sum ? '' : l.desc, l.sta && l.sta !== l.desc ? 'Sta. ' + l.sta : '', l.cty ? title(l.cty) : ''].filter(Boolean).join(' \u00b7 ');
+  return `<div class="ln" data-id="${esc(l.id)}"><input type="checkbox" data-sel${sel.has(l.id) ? ' checked' : ''} aria-label="Select">
+    <div><div class="t">${esc(name)}</div><div class="muted">${esc(sub)}</div></div>
+    <div class="q">${l.ls ? 'LS' : fmtQ(l.qty) + ' ' + esc(l.unit)}</div>
+    <div class="pick">${mode === 'suggest' && !r.how && p.shares ? `<button class="sugg" data-shares style="background:var(--accent-blue);color:#fff">Split ${esc(p.shares.map(x => `${(ctx.breakouts.find(b => b.key === x.b) || {}).no} (${fmtQ(x.q)})`).join(', '))}</button>` : ''}${mode === 'suggest' && !r.how && eachB.length ? `<button class="sugg" data-each style="background:var(--accent-blue);color:#fff">${esc(eachB.map(b => b.no).join(' and '))}, 1 in each</button>` : ''}${sug.map((b, i) => `<button class="sugg" data-to="${esc(b.key)}"${i === 0 && best ? ' style="background:var(--accent-blue);color:#fff"' : ''}>${esc(b.no)} ${esc(b.desc)}</button>`).join('')}
+      <select class="input${r.how ? '' : ' none'}" data-pick aria-label="Breakout"><option value="">${r.how === 'hand' ? 'Undo my pick' : 'Pick a breakout'}</option>${split ? `<option value="!split" selected>${l.ls ? `Lump sum: 1 in each of ${esc(r.parts.map(x => x.b.no).join(', '))}` : `Split: ${esc(r.parts.map(x => `${x.b.no} (${fmtQ(x.q)})`).join(', '))}`}</option>` : ''}${opts}
+        <option value="!dosplit">${l.ls ? 'Put in more than one breakout' : split ? 'Change the split' : 'Split between breakouts'}\u2026</option><option value="!none"${r.notPaid ? ' selected' : ''}>Not paid / no breakout</option></select>
+      ${r.how ? `<span class="tag">${r.how === 'auto' ? 'auto' : 'by hand'}</span>` : ''}</div>
+    ${p.shares && r.how === 'auto' ? '<div class="why muted">Split by the AEB: the quantities still open in these breakouts add up to this line.</div>' : ''}${l.dup && r.how === 'auto' && !why ? `<div class="why muted">${esc(l.dup)}${/^Already/.test(l.dup) ? ', so it isn\u2019t counted twice' : ''}.</div>` : ''}${why ? `<div class="why warn">${esc(why)}</div>` : ''}</div>`;
+}
+function renderBulk() { $('bulk').classList.toggle('hidden', !sel.size || !ctx); $('selN').textContent = `${sel.size} selected`; $('bulkSel').value = ''; }
+
+// ── Assign ──
+async function put(ids, v) {
+  B.assign(ctx, ids, v === '!none' ? [] : v === '!auto' || !v ? null : [{ b: v }]);
+  render(); await save();
+}
+const lineOf = el => { const d = el.closest('.ln'); return d && ctx.lines.find(l => l.id === d.dataset.id); };
+$('list').addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+  if (d.g) { open.has(d.g) ? open.delete(d.g) : open.add(d.g); renderList(); }
+  else if (d.more) { limit.set(d.more, (limit.get(d.more) || STEP) + STEP); renderList(); }
+  else if (d.all) { const ls = groups(filtered()).find(g => g.k === d.all).lines, on = !ls.every(l => sel.has(l.id)); ls.forEach(l => on ? sel.add(l.id) : sel.delete(l.id)); renderList(); renderBulk(); }
+  else if (d.shares !== undefined) { const l = lineOf(t); B.assign(ctx, [l.id], ctx.res.get(l.id).p.shares); render(); await save(); }
+  else if (d.each !== undefined) { const l = lineOf(t); B.assign(ctx, [l.id], ctx.res.get(l.id).p.each.map(b => ({ b, q: 1 }))); render(); await save(); }
+  else if (d.to) await put([lineOf(t).id], d.to);
+  else if (d.bidpick) await setBid(d.comp, d.bidpick);
+});
+$('list').addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.sel !== undefined) { const id = lineOf(t).id; t.checked ? sel.add(id) : sel.delete(id); renderBulk(); }
+  else if (t.dataset.pick !== undefined) { const l = lineOf(t); if (t.value === '!dosplit') { openSplit(l); renderList(); } else if (t.value !== '!split') await put([l.id], t.value); }
+  else if (t.dataset.bid) await setBid(t.dataset.bid, t.value);
+});
+async function setBid(comp, v) {
+  ctx.conf = (await ftGetSetting('ftSliExport', null)) || {};
+  X.setBid(ctx.conf, projId, comp, v); await ftSetSetting('ftSliExport', ctx.conf);
+  B.rebuild(ctx); if (v) open.add('b:' + B.bidKey(v)); render(); toast(v ? `${comp} is paid as ${v}` : 'Bid item cleared');
+}
+$('bulkSel').onchange = async e => { if (!e.target.value) return; const n = sel.size, ids = [...sel]; sel.clear(); await put(ids, e.target.value); toast(`${plural(n, 'line')} changed`); };
+$('selClear').onclick = () => { sel.clear(); renderList(); renderBulk(); };
+$('mode').onclick = async e => { const m = e.target.dataset.m; if (!m) return; ctx.rec.mode = m; B.resolveAll(ctx); render(); await save(); };
+$('modeBtns').onclick = async e => {
+  if (e.target.id === 'lockBtn') { B.lock(ctx); toast('Automatic picks kept'); }
+  else if (e.target.id === 'clearBtn') { if (!confirm('Clear every breakout picked by hand, splits included? Automatic picks are worked out again.')) return; ctx.rec.set = {}; B.resolveAll(ctx); }
+  else return;
+  render(); await save();
+};
+$('show').onclick = e => { const s = e.target.dataset.s; if (!s) return; show = s; sel.clear(); render(); };
+$('fSrc').onchange = e => { src = e.target.value; sel.clear(); render(); };
+$('fBk').onchange = e => { bkF = e.target.value; sel.clear(); render(); };
+$('grpBy').onchange = e => { by = e.target.value; open.clear(); saveView(); renderList(); };
+let _qt; $('q').oninput = () => { clearTimeout(_qt); _qt = setTimeout(() => { if (ctx) { sel.clear(); renderList(); renderBulk(); } }, 150); };
+$('projSel').onchange = async e => { projId = e.target.value; saveView(); await load(); foldBids(); };
+$('vf').onclick = e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.vfok !== undefined) { vfOk = !vfOk; renderCheck(); return; }
+  if (!t.dataset.vf) return;
+  $('q').value = t.dataset.vf; show = 'all'; src = 'all'; bkF = ''; by = 'bid'; $('grpBy').value = by; sel.clear(); open.add('b:' + t.dataset.vf); setView('breakouts'); render(); $('show').scrollIntoView({ block: 'start' }); scrollBy(0, -70);
+};
+$('biFold').onclick = () => $('biPanel').classList.toggle('shut');
+$('bi').onclick = async e => {
+  const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+  if (d.bidpick) await setBid(d.comp, d.bidpick);
+  else if (d.biall !== undefined) { biAll = !biAll; renderBids(); }
+  else if (d.dd) { ctx.conf = (await ftGetSetting('ftSliExport', null)) || {}; (ctx.conf.dd = ctx.conf.dd || {})[projId] = d.dd === '1'; await ftSetSetting('ftSliExport', ctx.conf); B.rebuild(ctx); render(); }
+};
+$('bi').onchange = e => { if (e.target.dataset.bid) setBid(e.target.dataset.bid, e.target.value); };
+$('bkFold').onclick = () => $('bkPanel').classList.toggle('shut');
+
+// ── A breakout's stations ──
+const closeModal = () => $('modal').classList.add('hidden');
+$('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
+$('bks').onclick = e => { const b = e.target.closest('[data-bk]'); if (b) openRanges(b.dataset.bk); };
+$('cos').onclick = async e => {
+  const t = e.target.closest('[data-al]'); if (t) { ctx.rec.aligns[t.dataset.al] = t.dataset.in; B.rebuild(ctx); render(); await save(); toast(`"${t.dataset.al}" is in ${title(t.dataset.in)}`); return; }
+  const b = e.target.closest('[data-co]'); if (b) openCounty(b.dataset.co);
+};
+// The station ranges form: { head, ranges, cover, back (text of the undo button, '' for none), extra, save(ranges), undo() }
+function rangeForm(o) {
+  const st = (v, end) => v == null || (end ? v >= B.FAR : v === 0) ? '' : B.fmtSta(v);
+  const rowHtml = r => `<div class="rg"><input class="input" data-a value="${esc(r.a)}" placeholder="any" aria-label="Alignment"><input class="input" data-f value="${st(r.f)}" placeholder="start" aria-label="From station"><input class="input" data-t value="${st(r.t, true)}" placeholder="end" aria-label="To station"><button class="btn btn-secondary" data-del aria-label="Remove">\u2715</button></div>`;
+  const fill = rs => { $('rgs').innerHTML = (rs.length ? rs : [{ a: '' }]).map(rowHtml).join(''); };
+  $('sheet').innerHTML = `${o.head}
+    <div class="rg" style="margin-top:10px"><span class="l">Alignment</span><span class="l">From</span><span class="l">To</span><span></span></div><div id="rgs"></div>
+    <div class="row"><button class="btn btn-secondary" id="rgAdd">+ Another range</button>${o.cover && o.cover.length ? '<button class="btn btn-secondary" id="rgCover">Use the stations of its lines</button>' : ''}${o.back ? `<button class="btn btn-secondary" id="rgBack">${esc(o.back)}</button>` : ''}</div>
+    <p class="muted" style="margin-top:8px">Leave From or To empty for the start or end of the alignment, and the alignment empty to match any. A row left empty is ignored.</p><div id="rgErr" class="box hidden"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-secondary" id="rgCancel">Cancel</button><button class="btn btn-primary" id="rgSave">Save</button></div>`;
+  fill(o.ranges); $('modal').classList.remove('hidden');
+  $('rgAdd').onclick = () => $('rgs').insertAdjacentHTML('beforeend', rowHtml({ a: '' }));
+  $('rgs').onclick = e => { if (e.target.dataset.del !== undefined) e.target.closest('.rg').remove(); };
+  if ($('rgCover')) $('rgCover').onclick = () => fill(o.cover);
+  const done = async () => { closeModal(); B.rebuild(ctx); render(); await save(); const c = B.count(ctx); toast(`Saved. ${c.none ? plural(c.none, 'line') + ' still need a breakout' : 'Every line has a breakout'}`); };
+  if ($('rgBack')) $('rgBack').onclick = async () => { o.undo(); await done(); };
+  $('rgCancel').onclick = closeModal;
+  $('rgSave').onclick = async () => {
+    const out = []; let bad = '';
+    for (const d of $('rgs').children) {
+      const [a, f, t] = ['a', 'f', 't'].map(k => d.querySelector(`[data-${k}]`).value.trim());
+      if (!a && !f && !t) continue;
+      const F1 = f ? B.parseStation(f, true) : { a: '', sta: 0 }, T1 = t ? B.parseStation(t, true) : { a: '', sta: B.FAR };
+      if (!F1 || !T1) { bad = `Type stations like 10+00 (${f || 'start'} to ${t || 'end'})`; break; }
+      out.push({ a: a.toUpperCase().replace(/[^A-Z0-9]/g, '') || F1.a || T1.a, f: Math.min(F1.sta, T1.sta), t: Math.max(F1.sta, T1.sta) });
+    }
+    if (bad) { $('rgErr').textContent = bad; $('rgErr').classList.remove('hidden'); return; }
+    o.save(out); await done();
+  };
+}
+function openRanges(key) {
+  const b = ctx.breakouts.find(x => x.key === key), aeb = `${b.from} to ${b.to}`.replace(/^ to $/, '').trim(), ids = new Set(ctx.breakouts.map(x => x.key));
+  // drop what was saved under this breakout's older key too (the AEB imported again)
+  const drop = m => { for (const k of Object.keys(m)) if (k === key || (!ids.has(k) && k.endsWith('|' + b.no))) delete m[k]; };
+  const cs = [...new Set([...Object.keys(ctx.counties), ...b.counties])], was = b.counties.join(','), hand = Object.keys(ctx.rec.county).some(k => k.endsWith('|' + b.no));
+  const co = cs.length ? `<p class="muted" style="margin:10px 0 4px"><b>County</b></p><select class="input" id="rgCo" aria-label="County"><option value="">Any county</option>${cs.map(c => `<option value="${esc(c)}"${was === c ? ' selected' : ''}>${esc(title(c))}</option>`).join('')}${b.counties.length > 1 ? `<option value="${esc(was)}" selected>${esc(b.counties.map(title).join(' and '))}</option>` : ''}</select>` : '';
+  rangeForm({
+    head: `<h3>Breakout ${esc(b.no)}: ${esc(b.desc)}</h3><p class="muted">AEB stations: ${esc(aeb || 'none')}${b.wide ? ' (the whole project, so they are not used to pick)' : ''}</p>${co}`,
+    ranges: b.ranges, cover: B.rangeFromLines(ctx, key), back: b.edited || hand ? 'Back to the AEB' : '',
+    undo: () => { drop(ctx.rec.ranges); drop(ctx.rec.county); },
+    save: out => {
+      drop(ctx.rec.ranges); if (B.rangeText(out) !== B.rangeText(b.aeb.r)) ctx.rec.ranges[key] = out;
+      const v = $('rgCo') ? $('rgCo').value : was; if (v !== was) { drop(ctx.rec.county); ctx.rec.county[key] = v ? v.split(',') : []; }
+    },
+  });
+}
+function openCounty(c) {
+  const o = ctx.counties[c];
+  rangeForm({ head: `<h3>Where ${esc(title(c))}${/CITY/.test(c) ? '' : ' County'} is</h3><p class="muted">Notes and schedule items inside these stations are taken to be in this county. A note under a county heading keeps its own.</p>`,
+    ranges: o.ranges, back: o.edited || Object.values(ctx.rec.aligns).includes(c) ? 'Back to the structure lists' : '', undo: () => { delete ctx.rec.counties[c]; dropAligns(c); }, save: out => { ctx.rec.counties[c] = out; dropAligns(c); } });
+  // what was confirmed for an alignment is now in the ranges that were saved (or undone with them)
+  function dropAligns(c) { for (const a of Object.keys(ctx.rec.aligns)) if (ctx.rec.aligns[a] === c) delete ctx.rec.aligns[a]; }
+}
+
+// ── Split one line between breakouts ──
+function openSplit(l) {
+  const r = ctx.res.get(l.id), q = l.qty || 0;
+  let rows = r.parts.length > 1 ? r.parts.map(p => ({ b: p.b.key, q: p.q })) : l.ls && r.p.each ? r.p.each.map(b => ({ b, q: 1 })) : r.p.shares ? r.p.shares.map(x => ({ ...x })) : r.p.split ? r.p.split.map(s => ({ b: s.b, q: Math.round(q * s.share * 100) / 100 }))
+    : [...new Set([...(r.parts.map(p => p.b.key)), ...r.p.cands.map(b => b.key)])].slice(0, 2).map((b, i) => ({ b, q: i && !l.ls ? 0 : q }));
+  while (rows.length < 2) rows.push({ b: '', q: 0 });
+  if (!l.ls && r.parts.length < 2 && !r.p.shares && r.p.split) rows[rows.length - 1].q = Math.round((q - rows.slice(0, -1).reduce((s, x) => s + x.q, 0)) * 100) / 100;
+  const rowHtml = x => `<div class="sp"><select class="input" data-b aria-label="Breakout"><option value="">Pick a breakout</option>${ctx.breakouts.map(b => `<option value="${esc(b.key)}"${b.key === x.b ? ' selected' : ''}>${esc(bkName(b))}</option>`).join('')}</select><input class="input" data-q inputmode="decimal" value="${l.ls ? 1 : x.q || ''}"${l.ls ? ' disabled' : ''} aria-label="Quantity"></div>`;
+  $('sheet').innerHTML = `<h3>${l.ls ? 'Breakouts for' : 'Split'} ${esc(l.name)}</h3><p class="muted">${esc(l.bid ? fmtBid(l.bid) + ' ' + l.bidDesc : l.component)}: ${l.ls ? 'lump sum, so 1 in every breakout you pick' : fmtQ(l.qty) + ' ' + esc(l.unit)}${r.p.split && !r.p.shares ? '. Started from how much of it is inside each breakout\u2019s stations.' : ''}</p>
+    <div id="sps" style="margin-top:10px">${rows.map(rowHtml).join('')}</div><button class="btn btn-secondary" id="spAdd">+ Another breakout</button>
+    <p id="spSum" class="muted" style="margin-top:8px"></p><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-secondary" id="spCancel">Cancel</button><button class="btn btn-primary" id="spSave">Save</button></div>`;
+  $('modal').classList.remove('hidden');
+  const read = () => [...$('sps').children].map(d => ({ b: d.querySelector('[data-b]').value, q: parseFloat(d.querySelector('[data-q]').value.replace(/,/g, '')) || 0 })).filter(x => x.b && x.q);
+  const left = () => Math.round((q - read().reduce((s, x) => s + x.q, 0)) * 1e4) / 1e4;
+  const sum = () => { if (l.ls) return; const d = left(); $('spSum').textContent = l.qty == null ? '' : Math.abs(d) < 0.005 ? 'Adds up to the plan quantity' : d > 0 ? `${fmtQ(d)} left to give out` : `${fmtQ(-d)} more than the plan quantity`; $('spSum').className = 'muted ' + (Math.abs(d) < 0.005 ? 'ok' : 'warn'); };
+  $('sps').oninput = sum; sum();
+  $('spAdd').onclick = () => { $('sps').insertAdjacentHTML('beforeend', rowHtml({ b: '', q: Math.max(0, left()) })); sum(); };
+  $('spCancel').onclick = closeModal;
+  $('spSave').onclick = async () => {
+    const m = new Map(); for (const x of read()) m.set(x.b, l.ls ? 1 : Math.round(((m.get(x.b) || 0) + x.q) * 1e4) / 1e4);
+    const parts = [...m].map(([b, v]) => ({ b, q: v }));
+    if (!parts.length) { toast('Pick a breakout and type its quantity'); return; }
+    if (!l.ls && l.qty != null && Math.abs(left()) >= 0.005) { toast('The quantities must add up to the plan quantity'); return; }
+    B.assign(ctx, [l.id], parts.length === 1 ? [{ b: parts[0].b }] : parts); closeModal(); render(); await save();
+  };
+}
+
+init().catch(e => { console.error(e); $('empty').classList.remove('hidden'); $('empty').textContent = 'Could not load: ' + e.message; });
+</script>
+</body>
+</html>

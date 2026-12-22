@@ -348,6 +348,11 @@ async function ftGetSchedulePhotosForProject(projectId) { return ftGetByIndex('s
 // One record per project in the settings store: { projectId, updatedAt, source: {file, importedAt}, lists: [...] }
 async function ftGetStructureLists(projectId) { return ftGetSetting('ftStructLists:' + projectId, null); }
 async function ftSaveStructureLists(rec) { rec.updatedAt = Date.now(); return ftSetSetting('ftStructLists:' + rec.projectId, rec); }
+
+// --- AEB breakouts of the structure list and schedule lines (lib/breakouts.js), one record per project in settings ---
+async function ftGetBreakouts(projectId) { return ftGetSetting('ftBreakouts:' + projectId, null); }
+async function ftSaveBreakouts(rec) { rec.updatedAt = Date.now(); return ftSetSetting('ftBreakouts:' + rec.projectId, rec); }
+
 async function ftSaveSchedulePhoto(ph) { return _ftPutRaw('schedulePhotos', ph); }
 async function ftDeleteSchedulePhoto(id) { return ftDelete('schedulePhotos', id); }
 async function ftDeleteSchedulesForProject(projectId) {
@@ -504,6 +509,7 @@ async function ftExportSelected(selProjects, opts = {}) {
     const schedItems = pick(m.scheduleItems, sel.scheduleItems || []), pd = result.projects[result.projects.length - 1];
     // structure lists travel with the project (they are set up in the office) unless the selection leaves them out
     if (sel.structureLists !== false) { const sl = await ftGetStructureLists(sel.projectId); if (sl) pd.structureLists = sl; }
+    { const bk = await ftGetBreakouts(sel.projectId); if (bk) pd.breakouts = bk; }   // breakout ranges and picks go with them
     if (schedItems.length) {
       pd.scheduleProject = m.scheduleProject;
       pd.scheduleItems = schedItems;
@@ -616,6 +622,13 @@ async function ftImportSelected(pkg, selProjects) {
       if (!ex) { await ftSetSetting('ftStructLists:' + projId, inc); n.added++; }
       else if (_ftSameJson(ex) === _ftSameJson(inc)) n.same++;
       else if ((inc.updatedAt || 0) > (ex.updatedAt || 0)) { await ftSetSetting('ftStructLists:' + projId, inc); n.updated++; }
+      else n.kept++;
+    }
+    if (pd.breakouts) {
+      const inc = { ...pd.breakouts, projectId: projId }, ex = await ftGetBreakouts(projId);
+      if (!ex) { await ftSetSetting('ftBreakouts:' + projId, inc); n.added++; }
+      else if (_ftSameJson(ex) === _ftSameJson(inc)) n.same++;
+      else if ((inc.updatedAt || 0) > (ex.updatedAt || 0)) { await ftSetSetting('ftBreakouts:' + projId, inc); n.updated++; }
       else n.kept++;
     }
     if (schedIn.length && pd.scheduleProject) await merge('scheduleProjects', { ...pd.scheduleProject, projectId: projId }, await ftGetScheduleProject(projId));
