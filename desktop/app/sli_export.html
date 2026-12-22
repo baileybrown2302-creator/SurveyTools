@@ -89,6 +89,7 @@
 <div class="content">
   <div class="proj-row">
     <select class="input" id="projSel" onchange="selectProject(this.value)"></select>
+    <button class="btn btn-secondary" id="newProjBtn" onclick="newProject()">+ New project</button>
     <a class="btn btn-secondary" id="schedLink" href="schedules.html">Open Schedules</a>
   </div>
   <div class="vtabs" id="vtabs"><button data-v="export" class="on" onclick="setView('export')">Export to Excel</button><button data-v="map" id="mapTabBtn" onclick="setView('map')">Map</button></div>
@@ -107,7 +108,8 @@
     <div class="row" style="margin-top:8px"><button class="btn btn-primary" id="planBtn" onclick="importPlans()">&#11014; Import plan set PDF&hellip;</button>
       <button class="btn btn-secondary hidden" id="mapBtn" onclick="setView('map')">Show schedule items on the map</button></div>
   </div>
-  <div id="noProject" class="box warn hidden">No projects yet. Import the plan set above to make one from it.</div>
+  <div id="noProject" class="box warn hidden">No projects yet. <button class="btn btn-primary btn-small" onclick="newProject()">+ Make a project</button>
+    or import the plan set above and pick &ldquo;New project from this plan set&rdquo; there.</div>
   <div id="noItems" class="box warn hidden">This project has no schedule items yet. Import the plan set above first.</div>
 
   <div id="mainArea" class="hidden">
@@ -171,6 +173,34 @@ async function init() {
   }
   if (q.get('view') === 'map') setView('map');
   if (q.get('aeb') && contracts.length) showToast('AEB imported: bid items suggested from it below');
+}
+// New project here (the first one, or another one next to those already made); same record as Project Manager's
+function newProject() {
+  const ov = document.createElement('div');
+  ov.id = 'npOv';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:300;padding:12px';
+  ov.innerHTML = `<div style="background:var(--bg-secondary);color:var(--text-primary);border-radius:14px;padding:16px;width:100%;max-width:440px">
+    <div style="font-weight:800;font-size:1.1em;margin-bottom:4px">New project</div>
+    <div class="muted" style="margin-bottom:8px">Then import its plan set. More details can be added in Project Manager.</div>
+    <label class="label" for="npContract">Contract No.</label><input class="input" id="npContract">
+    <label class="label" for="npEa">NDOT EA (Project ID)</label><input class="input" id="npEa">
+    <label class="label" for="npName">Project name</label><input class="input" id="npName">
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn btn-secondary" id="npCancel">Cancel</button><button class="btn btn-primary" id="npOk">Create</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('#npContract').focus();
+  ov.querySelector('#npCancel').onclick = () => ov.remove();
+  ov.querySelector('#npOk').onclick = async () => {
+    const c = ov.querySelector('#npContract').value.trim(), e = ov.querySelector('#npEa').value.trim(), n = ov.querySelector('#npName').value.trim();
+    if (!c && !e && !n) { showToast('Type a contract number, EA or name'); return; }
+    if (projects.some(p => (c && p.contractNumber === c) || (e && p.projectId === e)) && !confirm('A project with this contract number or EA already exists. Make another one?')) return;
+    const proj = { id: 'proj_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), projectNumber: '', name: n, contractNumber: c, projectId: e,
+      fundingSource: '', contractor: '', route: '', location: '', county: '', designer: '', description: '', archived: false, created: new Date().toISOString() };
+    await ftSaveProject(proj);
+    ov.remove();
+    const u = new URL(location.href); u.search = '?project=' + encodeURIComponent(proj.id); history.replaceState(null, '', u);
+    await init();
+    showToast('Project made: now import its plan set');
+  };
 }
 async function selectProject(id) {
   projId = id; $('projSel').value = id;
