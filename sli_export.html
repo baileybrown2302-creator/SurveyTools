@@ -234,7 +234,12 @@ function bidMap() {
   for (const l of allLines()) if (!(l.component in out)) { const b = bidFor(l.component, l.unit); if (b) out[l.component] = b; }
   return out;
 }
-const allLines = () => DISC.flatMap(d => X.quantityLines(items, d, null));
+// Directional drilling: its own bid item on this project? (asked; No leaves it out of QUANTITIES)
+const DD = 'DIRECTIONAL DRILL';
+const ddOwn = () => (conf.dd || {})[projId];            // true, false or undefined (not asked yet)
+const skip = () => ddOwn() === false ? [DD] : [];
+async function setDd(v) { (conf.dd = conf.dd || {})[projId] = v; await ftSetSetting('ftSliExport', conf); renderSummary(); renderBids(); }
+const allLines = () => DISC.flatMap(d => X.quantityLines(items, d, null, skip()));
 
 // ── Render ──
 function render() { renderSummary(); renderCheck(); renderBids(); renderExport(); }
@@ -246,7 +251,7 @@ function renderSummary() {
   const green = items.filter(X.isGreen).length;
   $('summary').innerHTML = `<table class="t" style="max-width:720px"><thead><tr><th>Tab (same name on every project)</th>${DISC.map(d => `<th class="num">${d}</th>`).join('')}</tr></thead><tbody>` +
     order.map(t => `<tr><td>${escHtml(t)}</td>${DISC.map(d => `<td class="num">${tabs.get(t)[d] || ''}</td>`).join('')}</tr>`).join('') +
-    `<tr><td><b>QUANTITIES</b>, <b>INFO</b></td>${DISC.map(d => `<td class="num">${X.quantityLines(items, d, null).length ? X.quantityLines(items, d, null).length + ' lines' : ''}</td>`).join('')}</tr></tbody></table>` +
+    `<tr><td><b>QUANTITIES</b>, <b>INFO</b></td>${DISC.map(d => `<td class="num">${X.quantityLines(items, d, null, skip()).length ? X.quantityLines(items, d, null, skip()).length + ' lines' : ''}</td>`).join('')}</tr></tbody></table>` +
     (green ? `<p class="muted" style="margin-top:6px"><span class="green">${green} item${green !== 1 ? 's' : ''}</span> drawn green (existing) on the plans: green text in Excel, no quantities.</p>` : '');
 }
 
@@ -280,7 +285,14 @@ function renderBids() {
     : `No AEB is linked to this project, so nothing could be suggested. <button class="btn btn-primary btn-small" id="aebBtn" onclick="importAeb()">&#11014; Import the AEB PDF&hellip;</button>
       Or type the item numbers you know (they are remembered), or leave them blank and enter them in Excel when the importer asks.`;
   const old = $('bidArea').querySelector('.scroll'), top = old ? old.scrollTop : 0;  // keep the list where it was after a pick
-  $('bidArea').innerHTML = `<p class="muted">Each pay component gets a bid item number in the QUANTITIES tab, so the importer can fill the bid item row for you. ${aeb}</p>` +
+  const nDd = items.filter(it => it.kind === 'conduit' && it.dirDrill && !it.existing && !it.remove).length;
+  const dd = !nDd ? '' : ddOwn() === false
+    ? `<div class="box" id="ddBox">Directional drilling (${nDd} run${nDd !== 1 ? 's' : ''}) is left out of QUANTITIES: not its own bid item on this project. <button class="btn btn-small" onclick="setDd(true)">It is a bid item</button></div>`
+    : ddOwn() === undefined
+    ? `<div class="box warn" id="ddBox"><b>${nDd} conduit run${nDd !== 1 ? 's are' : ' is'} directionally drilled.</b> Is directional drilling its own bid item on this project?
+        <div class="row" style="margin-top:6px"><button class="btn btn-primary btn-small" id="ddYes" onclick="setDd(true)">Yes, it has a bid item</button>
+        <button class="btn btn-small" id="ddNo" onclick="setDd(false)">No, leave it out</button></div></div>` : '';
+  $('bidArea').innerHTML = `<p class="muted">Each pay component gets a bid item number in the QUANTITIES tab, so the importer can fill the bid item row for you. ${aeb}</p>` + dd +
     (list.length ? `<div class="scroll" style="margin-top:6px"><table class="t"><thead><tr><th>Component (as read from the plans)</th><th>Unit</th>${DISC.map(d => `<th class="num">${d}</th>`).join('')}<th>Bid item</th><th>Description</th></tr></thead><tbody>` +
     list.map(c => { const b = bidFor(c.component, c.unit);
       return `<tr><td>${escHtml(c.component)}</td><td>${c.unit}</td>${DISC.map(d => `<td class="num">${fmtQ(c.q[d])}</td>`).join('')}
@@ -357,7 +369,7 @@ async function exportFiles(list) {
   const left = needCheck().filter(i => list.includes(i.schedule)).length;
   if (left && !confirm(`${left} item${left !== 1 ? 's' : ''} still need${left === 1 ? 's' : ''} a check. Export anyway? They are listed in the OCR Check column (highlighted).`)) return;
   const proj = projects.find(p => p.id === projId) || {}, bid = bidMap();
-  const meta = { project: ftProjectTitle(proj), contractNo: proj.contractNumber || (contracts[0] || {}).contractNo || '', ea: proj.projectId || '', at: new Date().toLocaleString() };
+  const meta = { project: ftProjectTitle(proj), contractNo: proj.contractNumber || (contracts[0] || {}).contractNo || '', ea: proj.projectId || '', at: new Date().toLocaleString(), skip: skip() };
   let n = 0;
   for (const d of list) {
     const data = FTXlsx.build(X.sheets(items, d, meta, bid));
