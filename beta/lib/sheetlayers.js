@@ -32,7 +32,7 @@ const FTSheets = (() => {
     ['utility', /UTILIT|WATER\s*LINE|SEWER/],
     ['traffic', /TRAFFIC\s*CONTROL|DETOUR|STAGING|PHASING/],
     ['erosion', /EROSION|POLLUTION|STORM\s*WATER|\bBMP/],
-    ['landscape', /LANDSCAP|IRRIGATION|AESTHETIC/],
+    ['landscape', /LANDSCAP|IRRIGATION|AESTHETIC|PLANTING/],
     ['roadway', /ROADWAY|LAYOUT|GEOMETRIC|GRADING|PAVING|SURFACING|PLAN\s*(AND|&)\s*PROFILE/],
   ];
   const KEY = id => 'ftSheetLayers:' + id, IMG = id => 'ftSheetImg:' + id;
@@ -203,8 +203,9 @@ const FTSheets = (() => {
   function matchLines(items) {
     const out = [];
     for (const it of items) {
-      if (!/MATCH|BREAK\s*LINE/i.test(it.str)) continue;
-      const near = items.filter(o => Math.hypot(o.x - it.x, o.y - it.y) < Math.max(it.w, it.h * 8));
+      // "MATCH LINE" / "BREAK LINE" only: a note such as "MATCH AT SAWCUT" is not a sheet edge
+      if (!/MATCH\s*LINE|BREAK\s*LINE/i.test(it.str)) continue;
+      const near = items.filter(o => Math.hypot(o.x - it.x, o.y - it.y) < Math.max(it.w * 0.6, it.h * 4));
       near.sort((a, b) => Math.hypot(a.x - it.x, a.y - it.y) - Math.hypot(b.x - it.x, b.y - it.y));
       for (const o of near) { const s = staValue(o.str); if (s) { if (!out.some(m => Math.abs(m.v - s.v) < 0.01)) out.push({ v: s.v, x: it.x, y: it.y, str: it.str }); break; } }
     }
@@ -336,6 +337,7 @@ const FTSheets = (() => {
     best.alts = ok.slice(1).filter(c => c.al === best.al && c.wt >= best.wt * 0.85 && Math.abs(c.midInt - best.midInt) > 300);
     return best;
   }
+  const STD_SCALES = [10, 20, 30, 40, 50, 60, 80, 100, 200];
   // A candidate fit → itself (tightened) or null when it can't be trusted
   function check(best, opts) {
     const ftPer = opts.units === 'm' ? 1 / 0.3048 : 1;
@@ -344,6 +346,8 @@ const FTSheets = (() => {
     if (new Set(tk0.map(p => p.sta)).size >= 2) { const T = fitLSQ(tk0); if (T) { best.T = T; best.scale = scaleOf(T); } }
     // the sheet's printed scale (1" = 40'): the fit must agree with it, as drawn or on a half-size print
     if (opts.scales && opts.scales.length && !opts.scales.some(X => [X / 72, 2 * X / 72].some(f => Math.abs(best.scale * ftPer / f - 1) < 0.05))) return null;
+    // a scanned page whose scale couldn't be read: the fit must still be a usual plan scale (1" = 10', 20', 40', 50' …)
+    if (opts.std && !(opts.scales && opts.scales.length) && !STD_SCALES.some(X => [X / 72, 2 * X / 72].some(f => Math.abs(best.scale * ftPer / f - 1) < 0.04))) return null;
     // 2 labels close together fit anything
     const tk = best.inliers.filter(p => p.kind === 'tick');
     if (best.nSta < 3 && Math.max(0, ...best.inliers.map(p => Math.hypot(p.x - best.inliers[0].x, p.y - best.inliers[0].y))) < 250) return null;
@@ -362,13 +366,40 @@ const FTSheets = (() => {
     if (across > along) return null;
     return best;
   }
-  // Clip polygon (page points) cut at the match-line stations: keep the side the sheet's own labels are on
-  function clipFor(fit, W, H) {
-    let poly = [[0, 0], [W, 0], [W, H], [0, H]];
+  // The sheet's drawn border: the outermost long lines near each page edge, as [x0, y0, x1, y1]
+  function frameOf(segs, W, H) {
+    let x0 = null, x1 = null, y0 = null, y1 = null;
+    for (const [ax, ay, bx, by, len] of segs) {
+      if (Math.abs(ax - bx) < 1 && len > H * 0.5) { const x = (ax + bx) / 2;
+        if (x < W * 0.25 && (x0 == null || x < x0)) x0 = x; if (x > W * 0.75 && (x1 == null || x > x1)) x1 = x; }
+      else if (Math.abs(ay - by) < 1 && len > W * 0.5) { const y = (ay + by) / 2;
+        if (y < H * 0.25 && (y0 == null || y < y0)) y0 = y; if (y > H * 0.75 && (y1 == null || y > y1)) y1 = y; }
+    }
+    return [x0 == null ? 0 : x0, y0 == null ? 0 : y0, x1 == null ? W : x1, y1 == null ? H : y1].map(v => Math.round(v * 10) / 10);
+  }
+  // Clip polygon (page points): just inside the sheet's border, then cut at the match-line stations,
+  // keeping the side the sheet's own labels are on
+  const halfPlane = (poly, f) => {
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+      const A = poly[i], B = poly[(i + 1) % poly.length], fa = f(A), fb = f(B);
+      if (fa >= 0) out.push(A);
+      if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push([A[0] + t * (B[0] - A[0]), A[1] + t * (B[1] - A[1])]); }
+    }
+    return out.length >= 3 ? out : poly;
+  };
+  // keep: [{x, y, nx, ny}] page half-planes to keep (one strip of a sheet that holds two)
+  function clipFor(fit, W, H, frame, keep) {
+    const [fx0, fy0, fx1, fy1] = frame || [0, 0, W, H], d = frame ? 2.5 : 0;
+    let poly = [[fx0 + d, fy0 + d], [fx1 - d, fy0 + d], [fx1 - d, fy1 - d], [fx0 + d, fy1 - d]];
+    for (const k of keep || []) poly = halfPlane(poly, ([x, y]) => (x - k.x) * k.nx + (y - k.y) * k.ny);
     const al = aligns.find(a => a.id === fit.alignId); if (!al || !al.poly) return poly;
     const labs = fit.labelSta || [], mid = labs.length ? labs.slice().sort((a, b) => a - b)[labs.length >> 1] : null;
+    const lo = labs.length ? Math.min(...labs) : null, hi = labs.length ? Math.max(...labs) : null;
     for (const ms of fit.matchSta || []) {
       if (mid == null || Math.abs(ms - mid) < 1) continue;
+      // a sheet edge is at or past the sheet's outer labels, never between them
+      if (ms > lo + 60 && ms < hi - 60) continue;
       const r = FTAlign.resolveSta(al, ms); if (r.status === 'outside' || r.status === 'gap') continue;
       // station equation: the place nearest this sheet's own labels
       let I = r.internal;
@@ -377,13 +408,7 @@ const FTSheets = (() => {
       let tx = p1.x - p0.x, ty = p1.y - p0.y; const n = Math.hypot(tx, ty) || 1; tx /= n; ty /= n;
       const sgn = mid > ms ? 1 : -1;
       const f = ([x, y]) => { const g = apply(fit.T, x, y); return ((g.E - p.x) * tx + (g.N - p.y) * ty) * sgn; };
-      const out = [];
-      for (let i = 0; i < poly.length; i++) {
-        const A = poly[i], B = poly[(i + 1) % poly.length], fa = f(A), fb = f(B);
-        if (fa >= 0) out.push(A);
-        if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); out.push([A[0] + t * (B[0] - A[0]), A[1] + t * (B[1] - A[1])]); }
-      }
-      if (out.length >= 3) poly = out;
+      poly = halfPlane(poly, f);
     }
     return poly.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
   }
@@ -404,11 +429,27 @@ const FTSheets = (() => {
   }
   // Where the labels fit in two places (a station equation brings the same stations back), the sheets of a series run in
   // page order along the alignment: take the place next to the neighbouring pages' sheets
+  const normNo = v => String(v).toUpperCase().replace(/[-\s]/g, '');
+  // Sheets a page's notes send you to: "SEE SHEETS 9, 10 AND DD1" → ['9', '10', 'DD1']
+  function sheetRefs(items) {
+    const out = new Set();
+    for (const it of items) for (const m of it.str.matchAll(/SEE\s+SHEETS?\s+((?:[A-Z]{0,4}-?\d+[A-Z]?)(?:\s*(?:,|AND|&)\s*[A-Z]{0,4}-?\d+[A-Z]?)*)/gi))
+      for (const n of m[1].split(/\s*(?:,|AND|&)\s*/i)) if (n) out.add(normNo(n));
+    return [...out];
+  }
   function pageOrder(out) {
+    // every place a sheet fits is kept, so a sheet put on the wrong side of a station equation can be moved with one tap
+    for (const r of out) if (r.alts && r.alts.length) r.others = r.alts.slice();
+    const settle = r => { if (r.others) r.others = [r.fit0, ...r.others].filter(f => f && f !== r.fit); };
+    for (const r of out) if (r.others) r.fit0 = r.fit;
     const fam = r => String(r.sheetNo || '').toUpperCase().replace(/[-\s]/g, '').replace(/\d.*$/, '') || (r.sheetNo ? '#' : '');
-    const placed = out.filter(r => r.placed);
+    const placed = out.filter(r => r.placed), lone = [];
     for (const r of placed) {
       if (!r.alts) continue;
+      // no sheet of its own series on this alignment to go by (a lone planting or drainage sheet, or an ITS sheet among
+      // sheets on another alignment): the place nearest on the ground to the next sheets of its series, else to any sheet
+      // that has only one place
+      if (!placed.some(x => x.page !== r.page && fam(x) === fam(r) && x.fit.alignId === r.fit.alignId)) { lone.push(r); continue; }
       const same = x => x !== r && x.placed && fam(x) === fam(r) && x.fit.alignId === r.fit.alignId && !x.alts;
       const prev = placed.filter(x => x.page < r.page && same(x)).pop(), next = placed.find(x => x.page > r.page && same(x));
       const ref = prev && next ? (prev.fit.midInt + next.fit.midInt) / 2 : (prev || next) ? (prev || next).fit.midInt : null;
@@ -416,7 +457,26 @@ const FTSheets = (() => {
       const all = [r.fit, ...r.alts].sort((x, y) => Math.abs(x.midInt - ref) - Math.abs(y.midInt - ref));
       const was = r.fit; r.fit = all[0]; r.byOrder = all[0] !== was; r.hadAlts = true; delete r.alts;
     }
-    for (const r of out) delete r.alts;
+    // then the lone ones, next to the sheets placed so far
+    for (const r of lone) {
+      const first = r.part === 2 && out.find(x => x.page === r.page && x.part === 1 && x.placed);
+      if (first) {
+        const all = [r.fit, ...r.alts].sort((x, y) => Math.abs(x.midInt - first.fit.midInt) - Math.abs(y.midInt - first.fit.midInt));
+        const was = r.fit; r.fit = all[0]; r.byOrder = all[0] !== was; r.hadAlts = true; delete r.alts; continue;
+      }
+      const ctr = (f, q) => apply(f.T, q.W / 2, q.H / 2), others = placed.filter(x => x.page !== r.page && !lone.includes(x) && !x.alts);
+      const prev = others.filter(x => x.page < r.page && fam(x) === fam(r)).pop(), next = others.find(x => x.page > r.page && fam(x) === fam(r));
+      // the sheet's notes say "SEE SHEETS 9, 10": those sheets are next to it
+      const named = others.filter(x => x.sheetNo && (r.refs || []).includes(normNo(x.sheetNo)));
+      const ref = named.length ? named : prev || next ? [prev, next].filter(Boolean) : others;
+      if (ref.length) {
+        const d = f => { const g = ctr(f, r); return Math.min(...ref.map(x => { const h = ctr(x.fit, x); return Math.hypot(g.E - h.E, g.N - h.N); })); };
+        const all = [r.fit, ...r.alts].sort((x, y) => d(x) - d(y));
+        const was = r.fit; r.fit = all[0]; r.byOrder = all[0] !== was; r.hadAlts = true;
+      }
+      delete r.alts;
+    }
+    for (const r of out) { delete r.alts; settle(r); delete r.fit0; }
     return out;
   }
   // Sheets of one series (4, 5, 6 … / ST1, ST2 … / LT03 …) are drawn at one scale: a fit far from the series' scale is
@@ -440,15 +500,133 @@ const FTSheets = (() => {
     }
     return out;
   }
+  // Two fits on one page are two strips when they sit in different places on the page at the same scale, with their labels
+  // apart (two alignments drawn on one view fit the same placement: that is one strip, not two).
+  // → the two half-planes [keep for the first, keep for the second], split midway between the strips
+  function secondStrip(b, b2, W, H) {
+    if (Math.abs(b2.scale / b.scale - 1) > 0.04) return null;
+    const g1 = apply(b.T, W / 2, H / 2), g2 = apply(b2.T, W / 2, H / 2);
+    if (Math.hypot(g1.E - g2.E, g1.N - g2.N) < Math.hypot(W, H) * 0.1 * b.scale) return null;
+    const pts = f => f.inliers.filter(q => q.kind !== 'match');
+    const ctr = f => { const P = pts(f); return [P.reduce((t, q) => t + q.x, 0) / P.length, P.reduce((t, q) => t + q.y, 0) / P.length]; };
+    // strip direction on the page = the alignment's direction there
+    const dir = f => { const P = pts(f).slice().sort((x, y) => x.internal - y.internal), A = P[0], B = P[P.length - 1], L = Math.hypot(B.x - A.x, B.y - A.y) || 1; return [(B.x - A.x) / L, (B.y - A.y) / L]; };
+    const c1 = ctr(b), c2 = ctr(b2), d1 = dir(b), d2 = dir(b2), sg = d1[0] * d2[0] + d1[1] * d2[1] < 0 ? -1 : 1;
+    let dx = d1[0] + sg * d2[0], dy = d1[1] + sg * d2[1]; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+    let nx = -dy, ny = dx; const sep = (c1[0] - c2[0]) * nx + (c1[1] - c2[1]) * ny;
+    if (Math.abs(sep) < H * 0.15) return null;
+    if (sep < 0) { nx = -nx; ny = -ny; }
+    const m = { x: (c1[0] + c2[0]) / 2, y: (c1[1] + c2[1]) / 2 };
+    return [{ ...m, nx, ny }, { ...m, nx: -nx, ny: -ny }].map(k => ({ x: Math.round(k.x * 10) / 10, y: Math.round(k.y * 10) / 10, nx: +k.nx.toFixed(4), ny: +k.ny.toFixed(4) }));
+  }
+  // The second strip often shows only one station label (a planting plan labels every 500 ft): the sheet's scale is
+  // known from the first strip and the label reads along the line, stations going up, so one label at its tick places it.
+  function oneLabelStrip(b, rest, H) {
+    const al = b.al, lo = Math.min(...b.inliers.map(q => q.sta)), hi = Math.max(...b.inliers.map(q => q.sta));
+    const ok = rest.filter(l => l.snapped && l.bare && !l.metric && l.v > hi && l.v <= hi + 2 * (hi - lo) + 100);
+    if (ok.length !== 1) return null;
+    const l = ok[0], c = b.inliers.filter(q => q.kind === 'tick');
+    // well clear of the first strip
+    if (Math.min(...c.map(q => Math.abs((l.ty - q.y) * l.ux - (l.tx - q.x) * l.uy))) < H * 0.15) return null;
+    const r = FTAlign.resolveSta(al, l.v); if (r.status === 'outside' || r.status === 'gap') return null;
+    const ints = r.zones && r.zones.length > 1 ? r.zones.map(z => FTAlign.resolveSta(al, l.v, String(z)).internal).sort((x, y) => Math.abs(x - b.midInt) - Math.abs(y - b.midInt)) : [r.internal];
+    const fits = ints.map(I => fitOne(b, l, al, I));
+    fits[0].alts = fits.slice(1);
+    return fits[0];
+  }
+  function fitOne(b, l, al, I) {
+    const g = FTAlign.pointAt(al.poly, I, 0), g1 = FTAlign.pointAt(al.poly, I + 1, 0), g0 = FTAlign.pointAt(al.poly, I - 1, 0);
+    let tE = g1.x - g0.x, tN = g1.y - g0.y; const n = Math.hypot(tE, tN) || 1; tE /= n; tN /= n;
+    // page (ux, uy) → ground s·(tE, tN):  a = s (tE ux − tN uy), b = s (tE uy + tN ux)
+    const sc = b.scale, a = sc * (tE * l.ux - tN * l.uy), bb = sc * (tE * l.uy + tN * l.ux);
+    const T = { a, b: bb, tx: g.x - a * l.tx - bb * l.ty, ty: g.y - bb * l.tx + a * l.ty };
+    const p = { x: l.tx, y: l.ty, E: g.x, N: g.y, sta: l.v, internal: I, kind: 'tick', w: 1, l };
+    return { al, T, inliers: [p], rms: 0, wt: 1, nSta: 1, scale: sc, midInt: I, alts: [], single: true };
+  }
+  // ── Scanned pages ──
+  // Words from the bundled OCR (the same engine as Plan Set Import), plus the page as a dark/light pixel mask
+  async function ocrPage(pdf, p, st) {
+    const P = window.FTPlans;
+    if (!st.worker || st.n >= P.OCR_RECYCLE) { st.worker = st.worker ? await P.freshWorker(st.worker) : await P.createOcrWorker(); st.n = 0; }
+    st.n++;
+    const page = await pdf.getPage(p), c = await P.OcrPage.render(page, 3), sc = c.scale; P.freePage(page);
+    const { words } = await new P.OcrPage(st.worker, c, sc, p).words(null, { psm: '11' });
+    const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, mask = new Uint8Array(w * h);
+    for (let i = 0, j = 0; j < mask.length; i += 4, j++) mask[j] = d[i] + d[i + 1] + d[i + 2] < 450 ? 1 : 0;
+    c.width = c.height = 0;
+    // OCR boxes hug the letters: the font size is a little more than the box height
+    const items = words.filter(o => (o.conf == null || o.conf > 30) && o.x1 > o.x0).map(o => {
+      const fh = o.h * 1.2; return { str: o.str, ox: o.x0, oy: o.y + o.h / 2, x: (o.x0 + o.x1) / 2, y: o.y, ux: 1, uy: 0, w: o.x1 - o.x0, h: fh };
+    });
+    return { items: mergeRuns(items), ras: { mask, w, h, s: sc } };
+  }
+  // Straight dark runs (vertical and horizontal) in the picture around each station label: the tick marks
+  function rasterSegs(ras, labels) {
+    const { mask, w, h, s } = ras, out = [];
+    const runs = (vert, x0, x1, y0, y1, minL) => {
+      // runs along y (vert) in each column x, joined across neighbouring columns into one line
+      const A = vert ? [x0, x1, y0, y1] : [y0, y1, x0, x1], groups = [];
+      let open = [];
+      for (let a = A[0]; a <= A[1]; a++) {
+        const now = []; let st = -1;
+        for (let b = A[2]; b <= A[3] + 1; b++) {
+          const on = b <= A[3] && (vert ? mask[b * w + a] : mask[a * w + b]);
+          if (on && st < 0) st = b; else if (!on && st >= 0) { if (b - st >= minL) now.push([st, b - 1]); st = -1; }
+        }
+        const next = [];
+        for (const r of now) {
+          const g = open.find(g => Math.min(g.b1, r[1]) - Math.max(g.b0, r[0]) >= 0.7 * Math.min(g.b1 - g.b0, r[1] - r[0]));
+          if (g) { g.b0 = Math.min(g.b0, r[0]); g.b1 = Math.max(g.b1, r[1]); g.a1 = a; g.sum += a; g.n++; next.push(g); open.splice(open.indexOf(g), 1); }
+          else { const ng = { a0: a, a1: a, b0: r[0], b1: r[1], sum: a, n: 1 }; groups.push(ng); next.push(ng); }
+        }
+        open = next;
+      }
+      return groups;
+    };
+    for (const l of labels) {
+      const r = l.h * 5 + l.w / 2, x0 = Math.max(0, Math.floor((l.x - r) * s)), x1 = Math.min(w - 1, Math.ceil((l.x + r) * s));
+      const y0 = Math.max(0, Math.floor((l.y - l.h * 5) * s)), y1 = Math.min(h - 1, Math.ceil((l.y + l.h * 5) * s)), thick = l.h * 0.4 * s;
+      for (const g of runs(true, x0, x1, y0, y1, Math.max(3, l.h * 0.3 * s))) {
+        if (g.a1 - g.a0 + 1 > thick) continue;
+        const x = (g.sum / g.n + 0.5) / s; out.push([x, g.b0 / s, x, (g.b1 + 1) / s, (g.b1 + 1 - g.b0) / s]);
+      }
+      for (const g of runs(false, x0, x1, y0, y1, Math.max(3, l.h * 0.3 * s))) {
+        if (g.a1 - g.a0 + 1 > thick) continue;
+        const y = (g.sum / g.n + 0.5) / s; out.push([g.b0 / s, y, (g.b1 + 1) / s, y, (g.b1 + 1 - g.b0) / s]);
+      }
+    }
+    return out;
+  }
+  // The border of a scanned sheet: the outermost long straight lines near each edge of the picture
+  function rasterFrame(ras, W, H) {
+    const { mask, w, h, s } = ras, colOk = new Uint8Array(w), rowOk = new Uint8Array(h);
+    const longest = (n, len, at) => { let best = 0, run = 0; for (let i = 0; i < len; i++) { if (at(i)) { if (++run > best) best = run; } else run = 0; } return best; };
+    for (let x = 0; x < w; x++) colOk[x] = longest(x, h, y => mask[y * w + x] || (x > 0 && mask[y * w + x - 1]) || (x < w - 1 && mask[y * w + x + 1])) > h * 0.5 ? 1 : 0;
+    for (let y = 0; y < h; y++) rowOk[y] = longest(y, w, x => mask[y * w + x] || (y > 0 && mask[(y - 1) * w + x]) || (y < h - 1 && mask[(y + 1) * w + x])) > w * 0.5 ? 1 : 0;
+    // the inner edge of the outermost line on each side
+    const inner = (ok, n, from, step, lim) => { let i = from; while (i !== lim && !ok[i]) i += step; if (i === lim) return null; while (i + step !== lim && ok[i + step]) i += step; return i; };
+    const x0 = inner(colOk, w, 0, 1, Math.floor(w * 0.25)), x1 = inner(colOk, w, w - 1, -1, Math.floor(w * 0.75));
+    const y0 = inner(rowOk, h, 0, 1, Math.floor(h * 0.25)), y1 = inner(rowOk, h, h - 1, -1, Math.floor(h * 0.75));
+    const f = (v, d, full) => v == null ? full : Math.round((v + d) / s * 10) / 10;
+    return [f(x0, 1, 0), f(y0, 1, 0), f(x1, 0, W), f(y1, 0, H)];
+  }
   async function scanPdf(pdf, opts = {}) {
-    const pdfjs = await pdfjsLib(), units = opts.units || PS().units, als = aligns.filter(a => a.poly), out = [];
+    const pdfjs = await pdfjsLib(), units = opts.units || PS().units, als = aligns.filter(a => a.poly), out = [], ocr = {};
     for (let p = 1; p <= pdf.numPages; p++) {
       if (opts.cancel && opts.cancel()) break;
       if (opts.onStatus) opts.onStatus(`Reading page ${p} of ${pdf.numPages}\u2026 ${out.filter(r => r.placed).length} placed`);
-      const page = await pdf.getPage(p), tx = await pageText(pdfjs, page);
+      const page = await pdf.getPage(p);
+      let tx = await pageText(pdfjs, page), ras = null;
       try { page.cleanup(); } catch (e) {}
+      // a scanned page (a picture, no text): read it with the bundled OCR
+      if (tx.items.length < 20 && opts.ocr !== false) {
+        if (opts.onStatus) opts.onStatus(`Reading scanned page ${p} of ${pdf.numPages} (this takes a while)\u2026 ${out.filter(r => r.placed).length} placed`);
+        try { const o = await ocrPage(pdf, p, ocr); ras = o.ras; tx = { ...tx, items: o.items }; }
+        catch (e) { ocr.err = e.message || String(e); }
+      }
       const r = { page: p, W: tx.W, H: tx.H, sheetNo: sheetNumber(tx.items, tx.W, tx.H), placed: false };
-      if (tx.items.length < 20) { r.why = 'no text (scanned page)'; out.push(r); continue; }
+      if (ras) r.scanned = true;
+      if (tx.items.length < 20) { r.why = ocr.err ? 'scanned page: ' + ocr.err : 'no text (scanned page)'; out.push(r); continue; }
       const title = titleText(tx.items, tx.W, tx.H);
       r.type = sheetType(title, r.sheetNo);
       const rg = titleRange(title.box);
@@ -456,17 +634,33 @@ const FTSheets = (() => {
       if (!r.type) { r.why = 'not a plan view (control, schedule, list, notes, details or sections)'; out.push(r); continue; }
       const labels = stationLabels(tx.items), matches = matchLines(tx.items);
       if (labels.length + matches.length < 2) { r.why = 'no station labels'; out.push(r); continue; }
-      const pg2 = await pdf.getPage(p);
-      snapLabels(labels, await pageSegments(pdfjs, pg2, tx.vp));
-      try { pg2.cleanup(); } catch (e) {}
-      const b = placeLabels(labels, als, units, { range: rg, matches, scales: printedScales(tx.items), names: namesOn(tx.items, als) });
+      let segs;
+      if (ras) { segs = rasterSegs(ras, labels); r.frame = rasterFrame(ras, tx.W, tx.H); ras = null; }
+      else { const pg2 = await pdf.getPage(p); segs = await pageSegments(pdfjs, pg2, tx.vp); r.frame = frameOf(segs, tx.W, tx.H); try { pg2.cleanup(); } catch (e) {} }
+      // on a scanned page only bare tick labels ("170") are snapped: a full station there is a note's callout with a leader
+      snapLabels(r.scanned ? labels.filter(l => l.bare) : labels, segs);
+      r.refs = sheetRefs(tx.items);
+      const po = { range: rg, matches, scales: printedScales(tx.items), names: namesOn(tx.items, als), std: !!r.scanned };
+      const b = placeLabels(labels, als, units, po);
       if (!b) { r.why = 'station labels did not match an alignment'; out.push(r); continue; }
       r.placed = true;
       r.fit = makeFit(b, matches);
       if (b.alts.length) r.alts = b.alts.map(c => makeFit(c, matches));
-      if (!r.sheetNo && r.fit.nTickSta < 3) { r.placed = false; r.why = 'too few station labels'; delete r.fit; }
+      if (!r.sheetNo && r.fit.nTickSta < 3) { r.placed = false; r.why = 'too few station labels'; delete r.fit; out.push(r); continue; }
       out.push(r);
+      // a sheet drawn as two strips (the line runs across the sheet twice): the labels left over make a second fit
+      const used = new Set(b.inliers.map(q => q.l)), rest = labels.filter(l => !used.has(l));
+      let b2 = rest.filter(l => l.snapped).length >= 2 ? placeLabels(rest, als, units, { ...po, range: null }) : null;
+      if (!b2) b2 = oneLabelStrip(b, rest, tx.H);
+      const k = b2 && secondStrip(b, b2, tx.W, tx.H);
+      if (k) {
+        r.part = 1; r.keep = [k[0]];
+        const r2 = { ...r, part: 2, keep: [k[1]], fit: makeFit(b2, matches) }; delete r2.alts;
+        if (b2.alts.length) r2.alts = b2.alts.map(c => makeFit(c, matches));
+        out.push(r2);
+      }
     }
+    if (ocr.worker) { try { await ocr.worker.terminate(); } catch (e) {} }
     return seriesCheck(pageOrder(out));
   }
   // Draw a page to a JPEG Blob, long side ≈ px pixels
@@ -500,10 +694,10 @@ const FTSheets = (() => {
       const img = await renderPage(pdf, f.page, px), id = 'sh' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       await ftSetSetting(IMG(id), img.blob);
       // a sheet already here for the same page of the same file is replaced
-      const old = r.sheets.find(s => s.file === opts.file && s.page === f.page);
+      const old = r.sheets.find(s => s.file === opts.file && s.page === f.page && (s.part || 0) === (f.part || 0));
       if (old) { r.sheets.splice(r.sheets.indexOf(old), 1); await ftSetSetting(IMG(old.id), null); }
-      r.sheets.push({ id, file: opts.file || '', page: f.page, sheetNo: f.sheetNo || '', title: f.title || '', type: f.type || 'other', on: true,
-        W: f.W, H: f.H, imgW: img.w, imgH: img.h, fit: f.fit, clip: clipFor(f.fit, f.W, f.H), adj: { dE: 0, dN: 0, rot: 0 } });
+      r.sheets.push({ id, file: opts.file || '', page: f.page, part: f.part || 0, sheetNo: f.sheetNo || '', title: f.title || '', type: f.type || 'other', on: true,
+        W: f.W, H: f.H, imgW: img.w, imgH: img.h, fit: f.fit, clip: clipFor(f.fit, f.W, f.H, f.frame, f.keep), frame: f.frame || null, keep: f.keep || null, others: f.others || [], adj: { dE: 0, dN: 0, rot: 0 } });
       n++;
       await save();
     }
@@ -621,9 +815,9 @@ const FTSheets = (() => {
             <span class="ftsheet-n">${on === list.length ? list.length : on + ' of ' + list.length}</span><button class="ftf-tw${open ? ' op' : ''}" data-open="${t.id}" title="Show the sheets" aria-label="Show the ${E(t.label)} sheets">›</button></div>
           <input type="range" min="0.15" max="1" step="0.05" value="${typeOp(t.id)}" data-op="${t.id}" title="See-through" aria-label="${E(t.label)} see-through">
           ${open ? `<div class="ftsheet-sheets">${list.map(s => `<div class="ftsheet-row${st.adjust === s.id ? ' cur' : ''}">
-            <label><input type="checkbox" data-sh="${s.id}" ${s.on !== false ? 'checked' : ''}> <span>${s.sheetNo ? 'Sheet ' + E(s.sheetNo) : 'Page ' + s.page}<small> p.${s.page} \u00b7 ${E((s.fit && s.fit.alignName) || '')}</small></span></label>
+            <label><input type="checkbox" data-sh="${s.id}" ${s.on !== false ? 'checked' : ''}> <span>${s.sheetNo ? 'Sheet ' + E(s.sheetNo) : 'Page ' + s.page}${s.part ? ' (' + s.part + ')' : ''}<small> p.${s.page} \u00b7 ${E((s.fit && s.fit.alignName) || '')}</small></span></label>
             <select data-ty="${s.id}" aria-label="Sheet type">${TYPES.map(o => `<option value="${o.id}" ${o.id === s.type ? 'selected' : ''}>${E(o.label)}</option>`).join('')}</select>
-            <span class="ftsheet-acts"><button data-zoom="${s.id}">Zoom</button><button data-adj="${s.id}">${st.adjust === s.id ? 'Done' : 'Adjust'}</button><button data-del="${s.id}" title="Remove this sheet">\u2715</button></span></div>`).join('')}</div>` : ''}</div>`; }).join('')}
+            <span class="ftsheet-acts"><button data-zoom="${s.id}">Zoom</button>${s.others && s.others.length ? `<button data-alt="${s.id}" title="Move it to the other place it fits (the other side of a station equation)">Other place</button>` : ''}<button data-adj="${s.id}">${st.adjust === s.id ? 'Done' : 'Adjust'}</button><button data-del="${s.id}" title="Remove this sheet">\u2715</button></span></div>`).join('')}</div>` : ''}</div>`; }).join('')}
         ${r.sheets.length ? `<label class="ftsheet-look">Look <select data-look>${Object.entries(LOOKS).map(([k, v]) => `<option value="${k}" ${k === lk ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
         <div class="ftsheet-status" data-status>${E(st.status || '')}</div>
         ${st.found ? foundHtml(st) : `<label class="ftsheet-add">${r.sheets.length ? 'Add sheets from a plan PDF' : 'Pick the plan set PDF'}<input type="file" accept="application/pdf,.pdf" data-file hidden></label>`}
@@ -646,6 +840,11 @@ const FTSheets = (() => {
     // one sheet on / off; turning a sheet on also turns its layer on
     pn.querySelectorAll('[data-sh]').forEach(i => i.onchange = () => { const s = r.sheets.find(x => x.id === i.dataset.sh); s.on = i.checked; if (i.checked) (r.types[s.type] = r.types[s.type] || {}).on = true; save(); redrawAll(); });
     pn.querySelectorAll('[data-ty]').forEach(i => i.onchange = () => { const s = r.sheets.find(x => x.id === i.dataset.ty); s.type = i.value; (st.openTypes = st.openTypes || new Set()).add(i.value); save(); redrawAll(); });
+    pn.querySelectorAll('[data-alt]').forEach(b => b.onclick = async () => {
+      const s = rec && rec.sheets.find(x => x.id === b.dataset.alt); if (!s || !s.others || !s.others.length) return;
+      s.others.push(s.fit); s.fit = s.others.shift(); s.clip = clipFor(s.fit, s.W, s.H, s.frame, s.keep); s.adj = { dE: 0, dN: 0, rot: 0 };
+      await save(); redrawAll(); zoomTo(st, s.id);
+    });
     pn.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => zoomTo(st, b.dataset.zoom));
     pn.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => setAdjust(st, st.adjust === b.dataset.adj ? null : b.dataset.adj));
     pn.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (st.adjust === b.dataset.del) setAdjust(st, null); removeSheet(b.dataset.del); });
@@ -742,6 +941,6 @@ const FTSheets = (() => {
     st.m.getContainer().addEventListener('pointerdown', st.drag);
   }
 
-  return { attach, refresh, TYPES, pageText, stationLabels, staValue, sheetType, matchStations, placeLabels, fitLSQ, apply, inverse, scanPdf, openPdf, addSheets, load, toGround, clipFor, removeSheet,
+  return { attach, refresh, TYPES, pageText, stationLabels, staValue, sheetType, matchStations, placeLabels, fitLSQ, apply, inverse, scanPdf, openPdf, addSheets, load, toGround, clipFor, frameOf, ocrPage, rasterSegs, rasterFrame, secondStrip, removeSheet,
     state: () => rec, sheetNumberOf: sheetNumber, pageSegments, snapLabels, matchLines, titleText, titleRange, printedScales, pageOrder, mapState: m => maps.get(m) };
 })();

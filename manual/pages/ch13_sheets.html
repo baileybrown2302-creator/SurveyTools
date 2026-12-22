@@ -9,10 +9,10 @@
 <p>Station / Offset can lay the plan sheets over the map, each one in its place along the alignment. Bring in the alignments first (Plan Set Import or LandXML).</p>
 <ol>
 <li>In <span class="b">Station / Offset</span>, open the map and tap the <b>stacked-sheets</b> button (top right, under the filter).</li>
-<li>Tap <span class="b">Pick the plan set PDF</span>. The app reads every page. A sheet is placed where its station labels at the tick marks (<code>125</code> or <code>125+00</code>) match one of the project's alignments, and it is cut at its <b>MATCH LINE</b> or <b>BREAK LINE</b>.</li>
+<li>Tap <span class="b">Pick the plan set PDF</span>. The app reads every page. A sheet is placed where its station labels at the tick marks (<code>125</code> or <code>125+00</code>) match one of the project's alignments, trimmed to its border and cut at its <b>MATCH LINE</b> or <b>BREAK LINE</b>.</li>
 <li>The list shows each sheet it placed (sheet number, page, alignment) and, under <b>Not placed</b>, the pages it left out and why. Untick any you don't want, then tap <span class="b">Add … sheets to the map</span>.</li>
 </ol>
-<p>Control, schedule, structure list, notes, detail, section and profile pages are left out. Scanned pages can't be read yet.</p>
+<p>Control, schedule, structure list, notes, detail, section and profile pages are left out. Scanned pages are read too (slower). A sheet with two strips is placed as two parts.</p>
 </div><div class="fig"><img src="img/sheets_map.jpg">A roadway sheet on the alignment</div></div>
 <h2>Layers and single sheets</h2>
 <div class="row"><div class="txt">
@@ -20,12 +20,12 @@
 <ul>
 <li>Tick a layer to show or hide it. Its slider makes it see-through, so you can, for example, lay SLI over Roadway.</li>
 <li>Tap <b>›</b> to open a layer's sheets and turn single sheets on or off. A dash in the layer's box means only some of its sheets are on.</li>
-<li>Each sheet has a type list (move it to another layer), <span class="b">Zoom</span>, <span class="b">Adjust</span> and <b>✕</b> (remove).</li>
+<li>Each sheet has a type list (move it to another layer), <span class="b">Zoom</span>, <span class="b">Other place</span>, <span class="b">Adjust</span> and <b>✕</b> (remove).</li>
 <li><b>Look:</b> Auto shows light lines over satellite and dark lines over street maps. You can also pick Paper (a white sheet), Dark lines or Light lines.</li>
 </ul>
 <p><b>Adjust</b> a sheet that sits a little off the line: drag it with a finger, or use the arrows (1 ft steps) and the turn buttons (0.1°). <span class="b">Reset</span> puts it back; <span class="b">Done</span> saves.</p>
 </div><div class="fig"><img src="img/sheets_panel.jpg">Layers, Roadway opened to its sheets</div></div>
-<div class="note"><b class="k">GOOD TO KNOW</b>The sheets are saved on that phone or computer only. They don't go in <span class="b">Send to crew</span> or backups yet, so pick the plan PDF on each device. Where a station equation makes the same stations come back, a sheet is put next to the pages before and after it. A big plan set takes a minute or two to read on a phone.</div>
+<div class="note"><b class="k">GOOD TO KNOW</b>Sheets stay on that phone or computer, not in <span class="b">Send to crew</span> or backups yet. Where a station equation makes the same stations come back, a sheet goes next to the pages before and after it; if it lands on the wrong side, tap <span class="b">Other place</span>. A big set takes a few minutes on a phone.</div>
 <div class="foot"><span>Field Tools — How-To Manual</span><span>37</span></div>
 </div>
 </body></html>

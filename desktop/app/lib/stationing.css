@@ -239,3 +239,4 @@ details.adv>fieldset[disabled]{opacity:0.55;}
 .ftsheet-th{display:flex;align-items:center;gap:6px;}
 .ftsheet-th label{flex:1;min-width:0;}
 .ftsheet-sheets{margin:4px 0 2px 12px;border-left:2px solid #e5e7eb;padding-left:8px;}
+.ftsheet-img{mix-blend-mode:multiply;}
