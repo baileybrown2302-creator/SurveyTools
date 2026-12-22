@@ -409,7 +409,24 @@ function renderBulk() {
   if (!selectMode) return;
   const shown = baseFiltered().length;
   b.innerHTML = `<span class="n">${selected.size} selected</span><button class="stbtn" style="--c:#64748b" onclick="selectAllShown()">${selected.size === shown && shown ? 'None' : 'All ' + shown}</button>` +
-    S.STATUSES.map(s => `<button class="stbtn" style="--c:${s.color}" ${selected.size ? '' : 'disabled'} onclick="bulkStatus('${s.k}')">${s.label}</button>`).join('');
+    S.STATUSES.map(s => `<button class="stbtn" style="--c:${s.color}" ${selected.size ? '' : 'disabled'} onclick="bulkStatus('${s.k}')">${s.label}</button>`).join('') +
+    `<button class="stbtn" id="bulkDel" style="--c:#dc2626" ${selected.size ? '' : 'disabled'} onclick="deleteItems([...selected])">Delete</button>`;
+}
+// Delete schedule items, with their photos and (for a signal pole) its signal heads. A later plan set import adds them again.
+async function deleteItems(ids) {
+  const del = new Set(ids);
+  for (const it of items) if (it.kind === 'head' && del.has(it.parentId)) del.add(it.id);
+  const list = items.filter(i => del.has(i.id)); if (!list.length) return;
+  const one = list.length === 1 ? list[0] : null;
+  if (!confirm(`Delete ${one ? `${kindLabel(one.kind)} ${one.itemNo}` : list.length + ' items'}${list.some(i => i.kind === 'head' && !ids.includes(i.id)) ? ' (with its signal heads)' : ''}? Its status, notes and photos are deleted too. Importing the plan set again adds it back.`)) return;
+  for (const it of list) {
+    for (const ph of await ftGetSchedulePhotos(it.id).catch(() => [])) await ftDeleteSchedulePhoto(ph.id);
+    await ftDeleteScheduleItem(it.id);
+  }
+  if (openId && del.has(openId)) closeItem();
+  selected.clear();
+  showToast(`Deleted ${list.length} item${list.length !== 1 ? 's' : ''}`);
+  await reload();
 }
 function selectAllShown() { const l = baseFiltered(); if (selected.size === l.length) selected.clear(); else l.forEach(i => selected.add(i.id)); render(); }
 async function bulkStatus(k) {
@@ -466,7 +483,8 @@ async function openItem(id) {
     ${kids.length ? `<div class="sec"><h4>Signal heads</h4>${kids.map(k => `<div class="card" style="--c:${ST[k.status || 'not_started'].color}" onclick="openItem('${escHtml(jsq(k.id))}')"><div class="bar"></div><div class="main"><div class="t1">${escHtml(k.itemNo)}</div><div class="t3">${escHtml(Object.entries(k.fields || {}).map(([a, b]) => a + ' ' + b).join(' · '))}</div></div><div class="side"><span class="pill" style="--c:${ST[k.status || 'not_started'].color}">${ST[k.status || 'not_started'].label}</span></div></div>`).join('')}</div>` : ''}
     ${fieldRows.length ? `<div class="sec"><h4>From the plan schedule</h4><table class="kv">${fieldRows.map(([k, v]) => `<tr><td>${escHtml(k)}</td><td>${escHtml(v)}</td></tr>`).join('')}</table></div>` : ''}
     ${subRows.length ? `<div class="sec"><h4>Lines in this row</h4><table class="kv">${subRows.map(r => `<tr><td colspan="2">${escHtml(Object.entries(r).filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join(' · '))}</td></tr>`).join('')}</table></div>` : ''}
-    <div class="muted" style="margin-top:10px">${escHtml([it.source && it.source.file, it.source && it.source.sheet ? 'sheet ' + it.source.sheet : '', it.source && it.source.page ? 'PDF page ' + it.source.page : ''].filter(Boolean).join(' · '))}</div>`;
+    <div class="muted" style="margin-top:10px">${escHtml([it.source && it.source.file, it.source && it.source.sheet ? 'sheet ' + it.source.sheet : '', it.source && it.source.page ? 'PDF page ' + it.source.page : ''].filter(Boolean).join(' · '))}</div>
+    <div class="row" style="margin-top:12px"><button class="btn btn-danger btn-small" id="delItemBtn" onclick="deleteItems(['${escHtml(jsq(it.id))}'])">Delete this item</button></div>`;
   $('itemSheet').innerHTML = h;
   FTSnip.mount($('itemSheet'));
   $('itemModal').classList.remove('hidden');

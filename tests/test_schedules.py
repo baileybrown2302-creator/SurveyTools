@@ -419,3 +419,23 @@ def test_drag_and_drop_a_pdf_opens_the_import(new_page):
     assert pg.evaluate("document.getElementById('importModal').classList.contains('hidden')")
     assert pg.evaluate(DROP_JS, [pg.base + 'tests/data/sample_schedules_text.pdf', 'sample_schedules_text.pdf'])
     pg.wait_for_function("!document.getElementById('importModal').classList.contains('hidden') && document.getElementById('pageInput').value !== ''", timeout=30000)
+
+
+def test_delete_items_one_and_bulk(new_page):
+    pg = new_page(); open_schedules(pg)
+    import_pdf(pg, TEXT_PDF)
+    pg.click('#saveImpBtn'); pg.wait_for_selector('#importModal.hidden', state='attached')
+    pg.on('dialog', lambda d: d.accept())
+    n0 = len(items_in_db(pg))
+    # one item, from its detail
+    pb = by(items_in_db(pg), 'pullbox', '01c')
+    pg.evaluate(f"openItem({pb['id']!r})"); pg.click('#delItemBtn')
+    pg.wait_for_selector('#itemModal.hidden', state='attached')
+    pg.wait_for_function(f"!items.some(i => i.id === {pb['id']!r})")
+    assert len(items_in_db(pg)) == n0 - 1 and '01c' not in pg.eval_on_selector_all('#cardList .card .t1', 'els => els.map(e => e.textContent.trim().split(/\\s+/)[0])')
+    # bulk: the ITS items
+    pg.click('#schChips button:has-text("ITS")')
+    pg.click('#selectBtn'); pg.click('#bulkBar button:has-text("All")'); pg.click('#bulkDel')
+    pg.wait_for_function("!items.some(i => i.schedule === 'ITS')")
+    left = items_in_db(pg)
+    assert not [i for i in left if i['schedule'] == 'ITS'] and len(left) == n0 - 1 - 6
