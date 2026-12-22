@@ -20,7 +20,8 @@
   <script src="lib/xlsxwrite.js"></script>
   <script src="lib/sliexport.js"></script>
   <script src="lib/breakouts.js"></script>
-  <title>AEB Breakouts — Field Tools</title>
+  <script src="lib/qtynav.js"></script>
+  <title>Bid Items (AEB) — Field Tools</title>
   <style>
     :root {
       --bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;
@@ -114,14 +115,16 @@
 </head>
 <body>
 <div class="top-nav">
-  <a href="index.html" class="nav-back">‹ Menu</a>
-  <span class="nav-title">AEB Breakouts</span>
-  <button class="btn btn-primary" id="expBtn" disabled>Export Excel</button>
+  <a href="quantities.html" class="nav-back" id="navBack">‹ Quantities</a>
+  <span class="nav-title">Bid Items (AEB)</span>
+  <a class="btn btn-secondary" id="expBtn" href="export.html">Export</a>
 </div>
 <div class="content">
   <select class="input" id="projSel" style="margin-bottom:12px" aria-label="Project"></select>
+  <div id="aebTabs"></div>
   <div id="empty" class="panel hidden"></div>
   <div id="main" class="hidden">
+    <div id="bkView">
     <div class="panel">
       <div class="seg" id="mode"><button data-m="auto">Automatic</button><button data-m="suggest">Suggest</button><button data-m="manual">Manual</button></div>
       <p class="muted" id="modeTxt" style="margin-top:8px"></p>
@@ -133,11 +136,7 @@
     </div>
     <div class="panel shut hidden" id="biPanel">
       <button class="fold" id="biFold"><h2>Bid items for schedules and summary sheets</h2><span class="muted" id="biSum"></span><span class="chev">&#9662;</span></button>
-      <div class="body"><p class="muted" style="margin:6px 0">The schedules and the paving and earthwork summary sheets don&rsquo;t print bid item numbers, so they are matched to the AEB by name. Pick or type the ones that are missing. Your picks are saved for this project and used by the <a id="sliLink" href="sli_export.html">SLI Schedule Export</a> too.</p><div id="bi"></div></div>
-    </div>
-    <div class="panel shut hidden" id="vfPanel">
-      <button class="fold" id="vfFold"><h2>Check against the AEB</h2><span class="muted" id="vfSum"></span><span class="chev">&#9662;</span></button>
-      <div class="body"><p class="muted" style="margin:6px 0">What is assigned to each breakout next to the quantity the AEB has there. The structure lists, with the paving and earthwork summary sheets, are compared when they have the item, else the schedules.</p><div id="vf"></div></div>
+      <div class="body"><p class="muted" style="margin:6px 0">The schedules and the paving and earthwork summary sheets don&rsquo;t print bid item numbers, so they are matched to the AEB by name. Pick or type the ones that are missing. Your picks are saved for this project and used by the SLI schedules on the <a id="sliLink" href="export.html">Export page</a> too.</p><div id="bi"></div></div>
     </div>
     <div class="chips" id="show"></div>
     <div class="filters">
@@ -147,6 +146,11 @@
       <select class="input" id="grpBy" aria-label="Group by"><option value="bid">Group by bid item</option><option value="item">Group by note / schedule item</option></select>
     </div>
     <div id="list"></div>
+    </div>
+    <div id="ckView" class="hidden">
+      <div class="panel"><div class="row"><h2 style="flex:1">Check against the AEB</h2><span class="muted" id="vfSum"></span></div>
+        <p class="muted" style="margin:6px 0">What is assigned to each breakout next to the quantity the AEB has there. The structure lists, with the paving and earthwork summary sheets, are compared when they have the item, else the schedules.</p><div id="vf"></div></div>
+    </div>
   </div>
 </div>
 <div id="bulk" class="hidden"><b id="selN"></b><select class="input" id="bulkSel" aria-label="Breakout for the selected lines"></select><button class="btn btn-secondary" id="selClear">Clear</button></div>
@@ -170,6 +174,13 @@ const MODE_TXT = {
   manual: 'Pick the breakout for each line yourself, from the full list.',
 };
 
+// ── The tabs: Bid items is bidestimate.html, Breakouts and Check are this page ──
+let view = new URLSearchParams(location.search).get('view') === 'check' ? 'check' : 'breakouts';
+function setView(v) {
+  view = v; $('bkView').classList.toggle('hidden', v !== 'breakouts'); $('ckView').classList.toggle('hidden', v !== 'check');
+  FTQty.tabs($('aebTabs'), FTQty.aebTabs(projId).map(t => t.k === 'items' ? t : { k: t.k, name: t.name }), v, k => { sel.clear(); renderBulk(); if (ctx) renderList(); setView(k); scrollTo(0, 0); });
+}
+
 // ── Project ──
 async function init() {
   projects = await ftFillProjectSelect($('projSel'), '', '\u2014 Select project \u2014');
@@ -187,9 +198,10 @@ async function load() {
   const q = '?project=' + encodeURIComponent(projId), link = (h, t) => `<a class="btn btn-primary" href="${h}${q}">${t}</a>`;
   let e = '';
   if (!projId) e = '<b>Pick a project</b>';
-  else if (!ctx.breakouts.length) e = `<b>No AEB for this project yet</b><p class="muted" style="margin:6px 0 10px">Breakouts come from the Agreement Estimate. Import its PDF in Bid Items and link it to this project.</p>${link('bidestimate.html', 'Open Bid Items')}`;
+  else if (!ctx.breakouts.length) e = `<b>No AEB for this project yet</b><p class="muted" style="margin:6px 0 10px">Breakouts come from the Agreement Estimate. Import its PDF on the Bid items tab and link it to this project.</p>${link('bidestimate.html', 'Import the AEB')}`;
   else if (!ctx.lines.length) e = `<b>Nothing to assign yet</b><p class="muted" style="margin:6px 0 10px">Read the structure lists and schedules from the plan set first.</p>${link('planset.html', 'Open Plan Set Import')}`;
-  $('empty').innerHTML = e; $('empty').classList.toggle('hidden', !e); $('main').classList.toggle('hidden', !!e); $('expBtn').disabled = !!e;
+  $('empty').innerHTML = e; $('empty').classList.toggle('hidden', !e); $('main').classList.toggle('hidden', !!e);
+  FTQty.back($('navBack'), projId); $('expBtn').href = FTQty.url('export.html', projId); setView(view);
   if (e) { renderBulk(); return; }
   $('bidList').innerHTML = ctx.bidItems.map(b => `<option value="${esc(b.bidItem)}">${esc(b.description)}</option>`).join('');
   if (!ctx.lines.some(l => l.src === src)) src = 'all';
@@ -252,8 +264,7 @@ function renderBreakouts() {
 let vfOk = false;
 function renderCheck() {
   const vs = B.verify(ctx), ok = vs.filter(v => v.status === 'ok'), plus = vs.filter(v => v.status === 'plus'), bad = vs.filter(v => v.status !== 'ok' && v.status !== 'plus');
-  $('vfPanel').classList.toggle('hidden', !vs.length);
-  $('vfSum').innerHTML = bad.length ? `<span class="ok">${ok.length} add up</span>${plus.length ? `, ${plus.length} with 10% extra` : ''}, <span class="warn">${bad.length} don\u2019t</span>` : `<span class="ok">Everything adds up</span>${plus.length ? `, ${plus.length} with 10% extra` : ''}`;
+  $('vfSum').innerHTML = !vs.length ? 'Nothing to compare yet' : bad.length ? `<span class="ok">${ok.length} add up</span>${plus.length ? `, ${plus.length} with 10% extra` : ''}, <span class="warn">${bad.length} don\u2019t</span>` : `<span class="ok">Everything adds up</span>${plus.length ? `, ${plus.length} with 10% extra` : ''}`;
   const why = v => v.status === 'none' ? 'This bid item is not in the AEB.' : v.status === 'moved' ? 'The total is right, so a line is probably in the wrong breakout.' : v.open ? `${plural(v.open, 'line')} not assigned yet.` : v.status === 'part' ? 'Right where the lists have it. The other breakouts have this item from somewhere else in the plans.' : v.status === 'plus' ? 'The AEB looks like the plan quantity plus 10%.' : '';
   const row = v => `<div class="bidrow"><div class="row" style="justify-content:space-between"><b>${esc(fmtBid(v.key))} ${esc(v.desc)}</b><button class="btn btn-secondary" data-vf="${esc(v.key)}">See its lines</button></div>${why(v) ? `<div class="muted warn">${why(v)}</div>` : ''}
     ${v.rows.length ? `<div class="cmp" style="padding:6px 0;border:0"><table><tr><th>Breakout</th><th>AEB</th><th>${v.src === 'struct' ? 'Structure lists' : 'Schedules'}</th><th></th></tr>${v.rows.map(x => `<tr><td><b>${esc(x.t.b.no)}</b> ${esc(x.t.b.desc.length > 34 ? x.t.b.desc.slice(0, 33) + '\u2026' : x.t.b.desc)}</td><td>${x.t.aeb == null ? '' : fmtQ(x.t.aeb)} ${esc(v.unit)}</td><td>${fmtQ(x.val)}</td><td class="${x.ok ? 'ok' : 'warn'}">${esc(x.text)}</td></tr>`).join('')}</table></div>` : ''}</div>`;
@@ -267,7 +278,7 @@ function renderBids() {
   const m = new Map(); for (const l of ctx.lines) if (l.component) { const k = l.component + '|' + l.unit, c = m.get(k) || { component: l.component, unit: l.unit, sum: l.sum, n: 0, q: 0 }; c.n++; c.q += (l.planQty ?? l.qty) || 0; m.set(k, c); }
   const list = [...m.values()].sort((a, b) => B.natCmp(a.component, b.component)).map(c => ({ ...c, b: B.bidFor(ctx, c.component, c.unit, c.sum) }));
   const nDd = ctx.items.filter(i => i.kind === 'conduit' && i.dirDrill && !i.existing && !i.remove).length, dd = (ctx.conf.dd || {})[projId];
-  $('sliLink').href = 'sli_export.html?project=' + encodeURIComponent(projId);
+  $('sliLink').href = FTQty.url('export.html', projId);
   $('biPanel').classList.toggle('hidden', !list.length && !nDd);
   const no = list.filter(c => !c.b), has = list.filter(c => c.b);
   $('biSum').innerHTML = no.length ? `<span class="warn">${no.length} without a bid item</span>` : 'All set';
@@ -399,12 +410,11 @@ $('fBk').onchange = e => { bkF = e.target.value; sel.clear(); render(); };
 $('grpBy').onchange = e => { by = e.target.value; open.clear(); saveView(); renderList(); };
 let _qt; $('q').oninput = () => { clearTimeout(_qt); _qt = setTimeout(() => { if (ctx) { sel.clear(); renderList(); renderBulk(); } }, 150); };
 $('projSel').onchange = async e => { projId = e.target.value; saveView(); await load(); foldBids(); };
-$('vfFold').onclick = () => $('vfPanel').classList.toggle('shut');
 $('vf').onclick = e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.vfok !== undefined) { vfOk = !vfOk; renderCheck(); return; }
   if (!t.dataset.vf) return;
-  $('q').value = t.dataset.vf; show = 'all'; src = 'all'; bkF = ''; by = 'bid'; $('grpBy').value = by; sel.clear(); open.add('b:' + t.dataset.vf); render(); $('show').scrollIntoView({ block: 'start' }); scrollBy(0, -70);
+  $('q').value = t.dataset.vf; show = 'all'; src = 'all'; bkF = ''; by = 'bid'; $('grpBy').value = by; sel.clear(); open.add('b:' + t.dataset.vf); setView('breakouts'); render(); $('show').scrollIntoView({ block: 'start' }); scrollBy(0, -70);
 };
 $('biFold').onclick = () => $('biPanel').classList.toggle('shut');
 $('bi').onclick = async e => {
@@ -504,16 +514,6 @@ function openSplit(l) {
     B.assign(ctx, [l.id], parts.length === 1 ? [{ b: parts[0].b }] : parts); closeModal(); render(); await save();
   };
 }
-
-// ── Export ──
-$('expBtn').onclick = async () => {
-  const c = B.count(ctx);
-  if ((c.none || c.check) && !confirm(`${[c.none ? plural(c.none, 'line') + ' without a breakout' : '', c.check ? plural(c.check, 'line') + ' to check' : ''].filter(Boolean).join(' and ')}. Export anyway? They are marked in yellow with the reason.`)) return;
-  const proj = projects.find(p => p.id === projId) || {}, base = (ftProjectTitle(proj) || 'project').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
-  const meta = { project: ftProjectTitle(proj), contractNo: proj.contractNumber || (ctx.contracts[0] || {}).contractNo || '', ea: proj.projectId || '', at: new Date().toLocaleString() };
-  try { if (await ftSaveTextFile(FTXlsx.build(B.sheets(ctx, meta)), `${base}_breakouts_${new Date().toLocaleDateString('en-CA')}.xlsx`, FTXlsx.MIME)) toast('Exported'); }
-  catch (e) { toast('Export failed: ' + e.message, 5000); }
-};
 
 init().catch(e => { console.error(e); $('empty').classList.remove('hidden'); $('empty').textContent = 'Could not load: ' + e.message; });
 </script>

@@ -2,7 +2,7 @@
 the Structure Lists page shows and exports the items sorted by structure. tests/data/sample_bridgeplans.pdf is MADE UP
 (tools/make_bridgeplan_sample.py)."""
 import os
-from conftest import DATA, open_beta_with_sample
+from conftest import export_list, DATA, open_beta_with_sample
 
 PDF = os.path.join(DATA, 'sample_bridgeplans.pdf')
 P = 'bridge_test'
@@ -83,18 +83,16 @@ def test_page_and_exports_sorted_by_structure(new_page):
     assert '503 0420' in body and '12 EACH' in body and 'sheet ST2' in body
     pg.fill('#q', 'I9002'); assert pg.locator('.note-card').count() == 1
     pg.fill('#q', '')
-    with pg.expect_download() as dl:
-        pg.click('#xlsxBtn')
-    wb = openpyxl.load_workbook(open(dl.value.path(), 'rb'))
+    dl = export_list(pg, 'xlsx')
+    wb = openpyxl.load_workbook(open(dl.path(), 'rb'))
     assert wb.sheetnames == ['Bridge', 'Items by structure', 'Bid item totals']
     rows = list(wb['Items by structure'].iter_rows(values_only=True))
     assert rows[0] == ('Structure', 'Name', 'Sheet', 'Bid Item', 'Description', 'Unit', 'Quantity')
     assert [r[0] for r in rows[1:]] == ['G-9001S'] * 4 + ['G-9001N'] * 6 + ['I-9002'] * 6
     assert rows[1][2:] == ('B11', '202 0120', 'REMOVAL OF PORTION OF BRIDGE DECK', 'SQYD', 1455)
     assert len(list(wb['Bridge'].iter_rows(values_only=True))) == 3 + 3 + 1
-    with pg.expect_download() as dl:
-        pg.click('#csvBtn')
-    csv = open(dl.value.path(), encoding='utf-8-sig').read().splitlines()
+    dl = export_list(pg, 'csv')
+    csv = open(dl.path(), encoding='utf-8-sig').read().splitlines()
     assert csv[0].startswith('Structure,Name,Sheet,Bid Item') and len(csv) == 17
     # by bid item: each structure that uses it
     pg.click('#viewSeg button[data-v="item"]')

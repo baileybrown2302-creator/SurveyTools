@@ -1,7 +1,7 @@
 """Quantity summary sheets (lib/sumsheets.js): paving, earthwork and guide posts read in Plan Set Import, put in AEB breakouts and
 checked against the AEB. tests/data/sample_sumsheets.pdf is MADE UP (tools/make_sumsheet_sample.py)."""
 import os
-from conftest import open_beta_with_sample
+from conftest import export_list, open_beta_with_sample
 
 PDF = os.path.join(os.path.dirname(__file__), 'data', 'sample_sumsheets.pdf')
 P = 'sum_test'
@@ -74,7 +74,7 @@ def test_breakouts_and_check(new_page):
     v = {x['key']: x for x in pg.evaluate("FTBreak.verify(ctx).map(v => ({ key: v.key, status: v.status, rows: v.rows.map(x => [x.t.b.no, x.val, x.ok]) }))")}
     assert all(v[k]['status'] == 'ok' for k in ('2020990', '2020995', '2030140', '2030230', '2030160', '4020180', '4030110', '6190210', '6190280')), v
     assert v['3020140']['status'] == 'off'
-    pg.locator('#vfFold').click(); assert 'than the AEB' in pg.locator('#vf').inner_text()
+    pg.click('#aebTabs [data-tab="check"]'); assert 'than the AEB' in pg.locator('#vf').inner_text()
     # a duplicate can still be put in a breakout by hand, and undone
     i = pg.evaluate("ctx.lines.find(l => l.dup && l.component === 'DRAINAGE EXCAVATION').id")
     assert pg.evaluate("async i => { await put([i], 'c7|04'); const a = ctx.res.get(i).parts.length; await put([i], '!auto'); return [a, ctx.res.get(i).notPaid]; }", i) == [1, True]
@@ -86,10 +86,10 @@ def test_breakouts_and_check(new_page):
 
 def test_three_sheets_tab(new_page):
     """Structure Lists > 3-Sheets: everything read from the summary sheets, widths and depths included, and its export."""
-    pg = new_page(390); imported(pg)
+    pg = new_page(390, downloads=True); imported(pg)
     pg.locator('#saveBtn').click(); pg.wait_for_function("/summary sheets/.test(document.getElementById('doneSummary').textContent)")
     pg.locator('#doneLinks a', has_text='3-Sheets').click()
-    pg.wait_for_selector('.tab.on:has-text("3-Sheets")')
+    pg.wait_for_selector('#areaTabs .on:has-text("3-Sheets")')
     assert not pg.locator('#viewSeg').is_visible()
     tot = pg.locator('.sm').first.inner_text()
     assert '530.7' in tot and '250.25' in tot and '780.95' in tot           # per county and all
@@ -100,10 +100,10 @@ def test_three_sheets_tab(new_page):
     assert 'Embankment 380' in pg.locator('#out').inner_text().replace('\n', ' ')
     pg.fill('#q', 'depot'); assert pg.locator('#qCount').inner_text() == '3 found'
     pg.fill('#q', '')
-    x = pg.evaluate("sums().map(L => smTable(L, '')).map(t => [t.head, t.rows, t.total])")
+    x = pg.evaluate("sums().map(L => FTStructX.smTable(L, '')).map(t => [t.head, t.rows, t.total])")
     p = [dict(zip(x[0][0], r)) for r in x[0][1]]
     assert p[2]['PLANTMIX DENSE GRADE Width (ft)'] == 24 and p[2]['PLANTMIX DENSE GRADE Tons per Station'] == 12.04 and p[2]['Length (stations)'] == 10 and p[0]['BASE AGGREGATE Width (ft)'] == '' and p[3]['Area (SQYD)'] == 276 and p[3]['Length (stations)'] == ''
-    with pg.expect_download() as d: pg.locator('#xlsxBtn').click()
-    assert '3-sheets' in d.value.suggested_filename
+    d = export_list(pg, 'xlsx')
+    assert '3-sheets' in d.suggested_filename
     # the other tabs are as before
-    pg.locator('.tab', has_text='Drainage').click(); assert pg.locator('#viewSeg').is_visible() and pg.locator('.note-card').count() == 2
+    pg.locator('#areaTabs button', has_text='Drainage').click(); assert pg.locator('#viewSeg').is_visible() and pg.locator('.note-card').count() == 2

@@ -156,11 +156,11 @@ def test_bid_items_panel(new_page):
 
 
 def test_sli_export_opens_in_beta(new_page):
-    """The Office SLI export is on the beta's home page, and shares its bid items with the Breakouts page."""
+    """The SLI export is on the Export page, and shares its bid items with the Breakouts tab. Its old address still works."""
     pg = new_page(1280); setup(pg)
-    pg.goto(pg.base + 'beta/index.html'); pg.wait_for_selector('a[href="sli_export.html"]', state='attached')
+    pg.goto(pg.base + f'beta/sli_export.html?project={P}'); pg.wait_for_url('**/export.html?project=' + P)
     open_page(pg); pg.click('#biFold') if not pg.is_visible('#sliLink') else None
-    pg.click('#sliLink'); pg.wait_for_selector('#bidArea [data-c=\'2" CONDUIT\']')
+    pg.click('#sliLink'); pg.wait_for_selector('#sliPanel:not(.hidden)'); pg.click('#sliFold'); pg.wait_for_selector('#bidArea [data-c=\'2" CONDUIT\']')
     pg.fill('#bidArea [data-c=\'2" CONDUIT\']', '6230226'); pg.press('#bidArea [data-c=\'2" CONDUIT\']', 'Tab')
     pg.wait_for_function("ftGetSetting('ftSliExport').then(c => c && c.maps.bk_test['2\" CONDUIT'] === '6230226')")
     open_page(pg)
@@ -176,8 +176,9 @@ def test_excel_export(new_page):
     pg = new_page(1280, downloads=True); setup(pg)
     pg.evaluate("""async () => { const l = ctx.lines.find(l => l.name === 'Sheet 3 \\u00b7 Note 2'); FTBreak.assign(ctx, [l.id], [{ b: 'c1|01', q: 200 }, { b: 'c1|02', q: 600 }]); render(); await save(); }""")
     msgs = []; pg.on('dialog', lambda d: (msgs.append(d.message), d.accept()))
+    pg.click('#expBtn'); pg.wait_for_selector('#bkExp:enabled')
     with pg.expect_download() as d:
-        pg.click('#expBtn')
+        pg.click('#bkExp')
     assert 'without a breakout' in msgs[0] and 'breakouts' in d.value.suggested_filename
     wb = openpyxl.load_workbook(open(d.value.path(), 'rb'))
     assert wb.sheetnames == ['INFO', 'BREAKOUTS', 'STRUCTURE LISTS', 'SCHEDULES', 'TOTALS']
@@ -270,8 +271,9 @@ def test_export_with_counties_and_open_ranges(new_page):
     pg.locator('#rgs [data-a]').fill('X'); pg.locator('#rgs [data-f]').fill('500+00'); pg.locator('#rgs [data-t]').fill(''); pg.click('#rgSave')
     pg.wait_for_selector('#modal', state='hidden')
     pg.on('dialog', lambda d: d.accept())
+    pg.click('#expBtn'); pg.wait_for_selector('#bkExp:enabled')
     with pg.expect_download() as d:
-        pg.click('#expBtn')
+        pg.click('#bkExp')
     wb = openpyxl.load_workbook(open(d.value.path(), 'rb')); bk = {r['Breakout']: r for r in rows(wb['BREAKOUTS'])}
     # whole-project stations weren't used, so only the AEB's own text is there; an open end is blank
     assert [bk['01'][k] for k in ('AEB From Station', 'From Station', 'From (ft)', 'To (ft)', 'County')] == ['100+00.00', '', '', '', 'LYON']
@@ -317,12 +319,13 @@ def test_lump_sum_is_one_in_every_breakout_and_schedules_go_to_sli(new_page):
     pg.wait_for_selector('#modal', state='hidden')
     assert n('Sheet 4 \u00b7 Note 3 / 2010100')[:3] == ['03+04', 'hand', ''] and tot() == [['03', 1, 1], ['04', 1, 1], ['07', 1, 1]]
     pg.on('dialog', lambda d: d.accept())
+    pg.click('#expBtn'); pg.wait_for_selector('#bkExp:enabled')
     with pg.expect_download() as d:
-        pg.click('#expBtn')
+        pg.click('#bkExp')
     r = [x for x in rows(openpyxl.load_workbook(open(d.value.path(), 'rb'))['STRUCTURE LISTS']) if x['Bid Item'] == 2010100 and x['Note'] == '2']
     assert [(x['Breakout'], x['Quantity'], x['Unit'], x['Split']) for x in r] == [('03', 1, 'LS', '1 of 2'), ('07', 1, 'LS', '2 of 2')]
     # Suggest mode offers both at once
-    pg.click('[data-m="suggest"]'); ln = pg.locator('.ln', has_text='Note 5'); ln.locator('[data-each]').click()
+    open_page(pg); pg.click('[data-m="suggest"]'); pg.click('[data-g="b:2010100"]'); ln = pg.locator('.ln', has_text='Note 5'); ln.locator('[data-each]').click()
     pg.wait_for_function("Object.values(ctx.rec.set).length === 2"); assert n('Sheet 4 \u00b7 Note 5 / 2010100')[:2] == ['03+07', 'hand']
 
 
@@ -383,11 +386,12 @@ def test_quantities_are_checked_against_the_aeb(new_page):
     # an AEB quantity that is the plans' plus 10%, and an item that is right where the lists have it
     pg.evaluate("async () => { const b = ctx.breakouts, i = (n, k) => b[n].items.get(k); i(0, '6231790').qty = 220; i(1, '6231790').qty = 66; const l = ctx.lines.find(l => l.name === 'Conduit run 0102'); FTBreak.assign(ctx, [l.id], [{ b: 'c1|02' }]); }")
     r = v(); assert r['6231790'][0] == 'plus' and r['5020710'][0] == 'part'
-    pg.click('#vfFold'); assert 'wrong breakout' in pg.inner_text('#vf') and 'don\u2019t' in pg.inner_text('#vfSum')
+    pg.click('#aebTabs [data-tab="check"]'); assert 'wrong breakout' in pg.inner_text('#vf') and 'don\u2019t' in pg.inner_text('#vfSum')
     pg.click('[data-vf="6230226"]'); assert pg.locator('.grp.open .ln').count() == 3
     pg.on('dialog', lambda d: d.accept())
+    pg.click('#expBtn'); pg.wait_for_selector('#bkExp:enabled')
     with pg.expect_download() as d:
-        pg.click('#expBtn')
+        pg.click('#bkExp')
     t = {(x['Breakout'], x['Bid Item']): x['Check'] for x in rows(openpyxl.load_workbook(open(d.value.path(), 'rb'))['TOTALS'])}
     assert t[('01', 6230226)] == '1 more than the AEB (50%)' and t[('01', 6270110)] == 'Adds up' and t[('03', 5020710)] == 'Not on the structure lists: the AEB has 40'
 

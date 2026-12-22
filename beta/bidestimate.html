@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" href="./icon.png">
 <script src="db.js"></script><script src="lib/betaseed.js"></script>
 <script src="lib/ocrsnip.js"></script>
+<script src="lib/qtynav.js"></script>
 <title>Bid Items — Field Tools</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -310,13 +311,14 @@ textarea.field-input { resize: vertical; min-height: 80px; font-family: inherit;
      ══════════════════════════════════════════ -->
 <div id="contractListView">
   <nav class="top-nav">
-    <a href="index.html" class="nav-back">‹ Menu</a>
-    <span class="nav-title">📋 Bid Items</span>
+    <a href="quantities.html" class="nav-back" id="navBack">‹ Quantities</a>
+    <span class="nav-title">Bid Items (AEB)</span>
     <div class="nav-actions">
       <button class="nav-btn" id="themeBtn">🌙 Dark</button>
     </div>
   </nav>
 
+  <div class="aeb-tabs" style="padding:12px 12px 0"><div data-aebtabs></div></div>
   <div class="list-header">
     <button class="btn btn-primary" style="flex:1;" onclick="triggerPdfImport()">&#8679; Import PDF</button>
     <button class="btn btn-secondary" onclick="openNewContractModal()">+ Manual</button>
@@ -341,6 +343,7 @@ textarea.field-input { resize: vertical; min-height: 80px; font-family: inherit;
     </div>
   </nav>
 
+  <div class="aeb-tabs" style="padding:12px 12px 0"><div data-aebtabs></div></div>
   <div class="search-bar-wrap">
     <input class="search-input" id="searchInput" type="search" placeholder="Search bid item or description…" oninput="applySearch(this.value)">
     <span class="search-count hidden" id="searchCount"></span>
@@ -775,20 +778,35 @@ async function init() {
   contracts = await ftGetAllBidContracts();
   contracts.sort((a,b) => (b.created||0) - (a.created||0));
   renderContractList();
-  // Opened from Project Manager: bidestimate.html?contract=<id>
-  const want = new URLSearchParams(location.search).get('contract');
+  const qp = new URLSearchParams(location.search), want = qp.get('contract');
+  projId = qp.get('project') || '';
+  await drawTabs(null);
+  // Opened from Project Manager (?contract=<id>), or from Quantities and the Breakouts tab (?project=<id>)
   if (want && contracts.some(c => c.id === want)) openContract(want);
+  else if (projId && !THEN_SLI) { const own = await ftGetBidContractsForProject(projId).catch(() => []); if (own.length === 1) openContract(own[0].id); }
   if (THEN_SLI) {
     const bar = document.createElement('div');
     bar.id = 'sliBar';
     bar.style.cssText = 'margin:10px 12px;padding:10px 12px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:.92em;line-height:1.4';
-    bar.innerHTML = 'Import the project\u2019s AEB PDF (<b>Import PDF</b>). After saving it you go back to the SLI Schedule Export, with bid items suggested from it. <a href="sli_export.html?project=' + encodeURIComponent(SLI_PROJECT || '') + '" style="font-weight:700">\u2039 Back without importing</a>';
+    bar.innerHTML = 'Import the project\u2019s AEB PDF (<b>Import PDF</b>). After saving it you go back to the Export page, with bid items suggested from it. <a href="export.html?project=' + encodeURIComponent(SLI_PROJECT || '') + '" style="font-weight:700">\u2039 Back without importing</a>';
     const list = document.getElementById('contractList'); list.parentNode.insertBefore(bar, list);
   }
 }
 // Opened from the Office SLI Schedule Export (?then=sli&project=<id>): the imported AEB is linked to that project, then back there
 const THEN_SLI = new URLSearchParams(location.search).get('then') === 'sli', SLI_PROJECT = new URLSearchParams(location.search).get('project') || '';
 init();
+
+// ── Bid items | Breakouts | Check: one area, the last two are breakouts.html for the project this AEB is linked to ──
+let projId = '';
+async function drawTabs(c) {
+  if (c) { const p = (await ftGetAllProjects().catch(() => [])).filter(p => ftBidMatchesProject(c, p)); projId = (p.find(x => x.id === projId) || p[0] || {}).id || ''; }
+  FTQty.back(document.getElementById('navBack'), projId);
+  const list = FTQty.aebTabs(projId).map(t => c && !projId ? { k: t.k, name: t.name } : t);
+  document.querySelectorAll('[data-aebtabs]').forEach(el => FTQty.tabs(el, list, 'items', k => {
+    if (k === 'items' || projId || !currentContract) return;
+    showToast('Link this AEB to its project first', 3500); checkProjectSync(currentContract);
+  }));
+}
 
 // ── Contract List ─────────────────────────────────────────────────────────────
 function renderContractList() {
@@ -824,6 +842,7 @@ function renderContractList() {
 function showContractList() {
   document.getElementById('contractDetailView').classList.add('hidden');
   document.getElementById('contractListView').classList.remove('hidden');
+  currentContract = null; drawTabs(null);
   clearSearch();
 }
 
@@ -833,7 +852,7 @@ function openContract(id) {
   document.getElementById('detailNavTitle').textContent = 'Contract ' + (currentContract.contractNo||'');
   document.getElementById('contractListView').classList.add('hidden');
   document.getElementById('contractDetailView').classList.remove('hidden');
-  renderBreakouts();
+  renderBreakouts(); drawTabs(currentContract);
   window.scrollTo(0,0);
 }
 
@@ -1680,7 +1699,7 @@ async function finishImport(mode) {
   showToast(`${mode === 'replace' ? 'Updated' : 'Imported'} ${bCount} breakout${bCount !== 1 ? 's' : ''}, ${iCount} item${iCount !== 1 ? 's' : ''}${summary}`, 4000);
   if (THEN_SLI && SLI_PROJECT) {
     if (!c.pmProjectId) { c.pmProjectId = SLI_PROJECT; await ftSaveBidContract(c); }
-    setTimeout(() => { location.href = 'sli_export.html?project=' + encodeURIComponent(SLI_PROJECT) + '&aeb=1'; }, 900);
+    setTimeout(() => { location.href = 'export.html?project=' + encodeURIComponent(SLI_PROJECT) + '&aeb=1'; }, 900);
     return;
   }
   if (mode !== 'copy' && c.contractNo) setTimeout(() => checkProjectSync(c), 600);
@@ -1812,7 +1831,7 @@ async function applyPmSync(bidContract, existingProject) {
     // Create stub materials entry so project appears in other tools
     await ftSaveMaterials({ id, number: proj.contractNumber || proj.projectNumber || proj.name || id, description: '', archived: false, created: proj.created, materials: [] });
     closePmSyncSheet();
-    showToast('Project created in Project Manager');
+    showToast('Project created in Project Manager'); if (currentContract) { currentContract.pmProjectId = id; drawTabs(currentContract); }
   } else {
     // Update existing project
     const updated = { ...existingProject };
@@ -1820,7 +1839,7 @@ async function applyPmSync(bidContract, existingProject) {
     await ftSaveProject(updated);
     bidContract.pmProjectId = updated.id; if (bidContract.id) await ftSaveBidContract(bidContract);
     closePmSyncSheet();
-    showToast('Project updated in Project Manager');
+    showToast('Project updated in Project Manager'); if (currentContract) { currentContract.pmProjectId = updated.id; drawTabs(currentContract); }
   }
 }
 

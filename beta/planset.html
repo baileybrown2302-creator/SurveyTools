@@ -19,6 +19,7 @@
   <script src="lib/structlists.js"></script>
   <script src="lib/sumsheets.js"></script>
   <script src="lib/ocrsnip.js"></script>
+  <script src="lib/qtynav.js"></script>
   <title>Plan Set Import — Field Tools</title>
   <style>
     :root {
@@ -840,7 +841,7 @@ async function saveAll() {
       } catch (e) { errs.push('Summary sheets not saved: ' + e.message); console.error(e); }
     }
   } finally { $('saveBtn').disabled = false; }
-  if (THEN === 'sli' && wantSch && !errs.length) { location.href = `sli_export.html?project=${encodeURIComponent(projId)}&imported=1`; return; }
+  if (THEN === 'sli' && wantSch && !errs.length) { location.href = `export.html?project=${encodeURIComponent(projId)}&imported=1`; return; }
   showDone(done, errs, { pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl, sum: wantSum });
 }
 // Coordinate zone named on the Location Control sheets (only used when the project has none set)
@@ -928,9 +929,10 @@ function showDone(done, errs, what) {
   if (what.pts) links.push(`<a href="controlpoints.html"><b>Control Points</b><span>status of each monument</span></a>`);
   if (what.al) links.push(`<a href="stationing.html"><b>Station / Offset</b><span>check the alignment on the map, Setup</span></a>`);
   if (what.sch) links.push(`<a href="schedules.html${q}"><b>Schedules</b><span>fix rows marked \u201ccheck\u201d</span></a>`, `<a href="stationing.html${q}&tab=nav&fit=sched"><b>Map</b><span>the schedule items on the map, to check against the plans</span></a>`);
-  if (what.sl) links.push(`<a href="structures.html${q}"><b>Structure Lists</b><span>notes and their bid items</span></a>`);
-  if (what.sum) links.push(`<a href="structures.html${q}&tab=sums"><b>3-Sheets</b><span>paving, earthwork and guide post quantities</span></a>`);
-  if (what.sl || what.sum) links.push(`<a href="breakouts.html${q}"><b>AEB Breakouts</b><span>which breakout each quantity is in, checked against the AEB</span></a>`);
+  if (what.sl || what.sum || what.sch) links.push(`<a href="quantities.html${q}"><b>Quantities</b><span>everything read, by Roadway, SLI and Structures</span></a>`);
+  if (what.sl) links.push(...[...new Set(res.sl.map(FTQty.areaOf))].map(a => `<a href="structures.html${q}&area=${a}"><b>${{ roadway: 'Roadway', sli: 'SLI structure list', structures: 'Structures' }[a]}</b><span>${a === 'structures' ? 'each bridge' : 'notes'} and their bid items</span></a>`));
+  if (what.sum) links.push(`<a href="structures.html${q}&area=roadway&tab=sums"><b>3-Sheets</b><span>paving, earthwork and guide post quantities</span></a>`);
+  if (what.sl || what.sum) links.push(`<a href="breakouts.html${q}"><b>Breakouts</b><span>which AEB breakout each quantity is in, checked against the AEB</span></a>`);
   $('doneLinks').innerHTML = links.join('');
   show('step4');
   showToast(errs.length ? 'Saved, with problems' : 'Saved', 3000);
