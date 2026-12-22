@@ -14,6 +14,7 @@
   <link rel="apple-touch-icon" href="icon.png">
   <script src="db.js"></script><script src="lib/betaseed.js"></script>
   <script src="lib/structlists.js"></script>
+  <script src="lib/sumsheets.js"></script>
   <script src="lib/xlsxwrite.js"></script>
   <title>Structure Lists — Field Tools</title>
   <style>
@@ -95,6 +96,15 @@
     .ok{color:var(--ok-text);} .warn{color:var(--warn-text);} .bad{color:var(--bad-text);}
     .empty{text-align:center;padding:40px 16px;color:var(--text-tertiary);}
     .empty b{display:block;color:var(--text-primary);font-size:1.05em;margin-bottom:6px;}
+    .sm-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+    .sm{border-collapse:collapse;width:100%;font-size:0.8em;font-variant-numeric:tabular-nums;}
+    .sm th,.sm td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--border-primary);white-space:nowrap;vertical-align:top;}
+    .sm tr:last-child td{border-bottom:0;}
+    .sm th{font-size:0.88em;color:var(--text-tertiary);font-weight:700;white-space:normal;vertical-align:bottom;min-width:74px;}
+    .sm th:first-child,.sm td:first-child{text-align:left;white-space:normal;min-width:135px;position:sticky;left:0;background:var(--bg-secondary);}
+    .sm tr.tot td{font-weight:800;}
+    .sm .dim{color:var(--text-muted);font-size:0.9em;}
+    @media(max-width:480px){.sm{font-size:0.74em;}.sm th,.sm td{padding:7px 6px;}.sm th{min-width:60px;}.sm th:first-child,.sm td:first-child{min-width:108px;}}
     html.ftd .tools{flex-direction:row;align-items:center;}
     html.ftd .tools > *{flex:1;}
     html.ftd .note-title{font-size:0.92em;}
@@ -151,6 +161,7 @@ let projId = '', rec = null, aeb = new Map(), view = 'list', open = new Set();
 let tab = 'all', hidden = new Set(), viewMem = {};
 const listKey = L => L.kind === 'other' ? 'other:' + (L.title || L.label) : L.kind;
 const shortLabel = L => String(L.label || '').replace(/\s*Structure List$/i, '') || L.label;
+const sums = () => (rec && rec.sums) || [];           // the 3-sheets: paving, earthwork, guide posts (lib/sumsheets.js)
 const tabLists = () => (rec && rec.lists || []).filter(L => tab === 'all' || listKey(L) === tab);
 
 async function init() {
@@ -161,7 +172,9 @@ async function init() {
   const want = [qp, last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : '');
   $('projSel').value = want; projId = want;
   if (last && last.view) view = last.view;
+  const qt = new URLSearchParams(location.search).get('tab');
   viewMem = (last && last.per) || {};
+  if (qt && want) viewMem[want] = { ...viewMem[want], tab: qt };
   await load();
 }
 async function projectChanged() { projId = $('projSel').value; open.clear(); saveView(); await load(); }
@@ -176,7 +189,7 @@ function setView(v) { view = v; open.clear(); saveView(); render(); }
 async function load() {
   rec = projId ? await ftGetStructureLists(projId) : null;
   const m = viewMem[projId] || {}, keys = (rec && rec.lists || []).map(listKey);
-  tab = keys.includes(m.tab) ? m.tab : 'all';
+  tab = keys.includes(m.tab) || (m.tab === 'sums' && sums().length) || (!keys.length && sums().length) ? (keys.length ? m.tab : 'sums') : 'all';
   hidden = new Set((m.hidden || []).filter(k => keys.includes(k)));
   aeb = new Map();
   if (projId) {
@@ -206,23 +219,24 @@ function render() {
   const q1 = '?project=' + encodeURIComponent(projId);
   $('tabs').classList.add('hidden'); $('listBar').classList.add('hidden');
   if (!projId) { out.innerHTML = '<div class="empty"><b>Pick a project</b>Structure lists are read from the plan set in Plan Set Import.</div>'; $('qCount').textContent = ''; return; }
-  if (!rec || !(rec.lists || []).length) {
+  $('viewSeg').classList.toggle('hidden', tab === 'sums');
+  if (!rec || !((rec.lists || []).length || sums().length)) {
     out.innerHTML = `<div class="empty"><b>No structure lists yet</b>Read them from the plan set PDF: Plan Set Import finds the roadway, drainage and lighting &amp; ITS structure lists and saves each note with its bid items.<div style="margin-top:14px"><a class="btn btn-primary" href="planset.html${q1}">Open Plan Set Import</a></div></div>`;
     $('qCount').textContent = ''; return;
   }
   $('listBar').classList.toggle('hidden', false);
   renderTabs();
-  const html = view === 'item' ? renderItems(q) : renderLists(q);
+  const html = tab === 'sums' ? renderSums(q) : view === 'item' ? renderItems(q) : renderLists(q);
   out.innerHTML = html.h || `<div class="empty"><b>Nothing matches “${escHtml($('q').value)}”</b></div>`;
   $('qCount').textContent = q ? `${html.n} found` : '';
 }
 
 function renderTabs() {
-  const ls = rec.lists, el = $('tabs');
-  el.classList.toggle('hidden', ls.length < 2);
-  if (ls.length < 2) { tab = 'all'; return; }
+  const ls = rec.lists || [], el = $('tabs'), few = ls.length + (sums().length ? 1 : 0) < 2;
+  el.classList.toggle('hidden', few);
+  if (few) { tab = ls.length ? 'all' : 'sums'; return; }
   const b = (k, name, n) => `<button class="tab${tab === k ? ' on' : ''}" data-tab="${escHtml(k)}" onclick="setTab(this.dataset.tab)">${escHtml(name)}<span class="c">${n}</span></button>`;
-  el.innerHTML = b('all', 'All', ls.reduce((s, L) => s + L.rows.length, 0)) + ls.map(L => b(listKey(L), shortLabel(L), L.rows.length)).join('');
+  el.innerHTML = (ls.length ? b('all', 'All', ls.reduce((s, L) => s + L.rows.length, 0)) : '') + ls.map(L => b(listKey(L), shortLabel(L), L.rows.length)).join('') + (sums().length ? b('sums', '3-Sheets', sums().reduce((s, L) => s + L.rows.length, 0)) : '');
 }
 
 function noteCard(L, r) {
@@ -277,6 +291,56 @@ function renderLists(q) {
     h += '</div>';
   }
   return { h, n };
+}
+
+// ── 3-Sheets: the paving, earthwork and guide post summaries, as on the sheets ──
+const EMB = 'EMBANKMENT';
+const smVal = (r, k) => k === EMB ? r.emb : r.q[k];
+const smCols = L => { const c = L.items.map(i => ({ key: i.key, unit: i.unit })), i = c.findIndex(x => x.key === FTSums.NAMES.BORROW); if (L.rows.some(r => r.emb)) c.splice(i < 0 ? c.length : i, 0, { key: EMB, unit: 'CUYD' }); return c; };
+const smSum = (rows, k) => { const v = rows.map(r => smVal(r, k)).filter(x => x != null); return v.length ? +v.reduce((s, x) => s + x, 0).toFixed(2) : null; };
+const smDim = (r, k) => { const d = r.dim || {}, g = t => (d[t] || {})[k]; return [g('w') != null ? String(g('w')).split(' to ').map(fmtQ).join(' to ') + ' ft' : '', g('d') != null ? fmtQ(g('d')) + ' in' : ''].filter(Boolean).join(' \u00d7 '); };
+const smHay = (L, r) => [L.label, r.sheet ? 'sheet ' + r.sheet : '', r.county, r.group, r.desc, r.sta, ...Object.keys(r.q)].join(' ').toUpperCase();
+const smRows = (L, q) => L.rows.filter(r => !q || q.split(/\s+/).every(w => smHay(L, r).includes(w)));
+const smWhere = r => r.sheet ? 'Sheet ' + r.sheet : r.page ? 'PDF page ' + r.page : '';
+const smName = s => String(s || '').replace(/[A-Z]{4,}/g, titleCase).replace(/\bOF\b/g, 'of');
+function smGroups(rows) {
+  const out = [];
+  for (const r of rows) { const g = r.group || r.desc, l = out[out.length - 1]; if (l && l.g === g && l.county === r.county) l.rows.push(r); else out.push({ g, county: r.county, rows: [r] }); }
+  return out;
+}
+function renderSums(q) {
+  let h = '', n = 0;
+  for (const L of sums()) {
+    const rows = smRows(L, q); if (!rows.length) continue;
+    n += rows.length;
+    const src = L.source ? `${escHtml(L.source.file || '')}${L.source.pages ? ', p. ' + escHtml(L.source.pages) : ''}` : '', cols = smCols(L), cs = [...new Set(rows.map(r => r.county))];
+    h += `<div class="list-head"><h2>${escHtml(L.label)}</h2><span class="n">${q ? `${rows.length} of ` : ''}${plural(L.rows.length, 'row')}</span><span class="src">${src}</span></div>`;
+    if (!q && L.warnings && L.warnings.length) h += `<div class="list-warn">\u26a0 ${L.warnings.map(escHtml).join('<br>')}</div>`;
+    // totals per county
+    h += `<div class="cards"><div class="note-card"><div class="sm-wrap"><table class="sm"><tr><th>${q ? 'Total of the rows found' : 'Total'}</th>${cs.map(c => `<th>${escHtml(c ? titleCase(c) : 'No county')}</th>`).join('')}${cs.length > 1 ? '<th>All</th>' : ''}</tr>`
+      + cols.map(c => { const v = cs.map(x => smSum(rows.filter(r => r.county === x), c.key)), all = smSum(rows, c.key); return all == null ? '' : `<tr><td><b>${escHtml(smName(c.key))}</b> <span class="dim">${escHtml(c.unit)}</span></td>${v.map(x => `<td>${x == null ? '' : fmtQ(x)}</td>`).join('')}${cs.length > 1 ? `<td><b>${fmtQ(all)}</b></td>` : ''}</tr>`; }).join('') + '</table></div></div>';
+    if (!q && L.rows.some(r => r.q[FTSums.NAMES.BORROW] != null)) h += '<div class="muted" style="font-size:.8em;margin:0 2px">Borrow is embankment less roadway excavation and composite surface removal. Below 0, there is material left over. It can differ from the sheet\u2019s own borrow column.</div>';
+    let county = null, i = 0;
+    for (const g of smGroups(rows)) {
+      if (g.county !== county && g.county) h += `<div class="sheet-head" style="color:var(--text-secondary)">${escHtml(titleCase(g.county))}${/CITY/.test(g.county) ? '' : ' County'}</div>`;
+      county = g.county;
+      const id = 's:' + L.kind + ':' + i++ + ':' + g.g, used = cols.filter(c => g.rows.some(r => smVal(r, c.key) != null)), len = g.rows.some(r => r.dim && r.dim.len != null), area = g.rows.some(r => r.dim && r.dim.area != null), where = [...new Set(g.rows.map(smWhere).filter(Boolean))].join(', ');
+      h += `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}"><div class="note-header" onclick="toggleCard(this)"><div class="note-info"><div class="note-title">${escHtml(g.g)}</div><div class="note-sta">${used.map(c => `${escHtml(smName(c.key))} <b>${fmtQ(smSum(g.rows, c.key))}</b> ${escHtml(c.unit)}`).join(' \u00b7 ')}</div></div><span class="note-count">${plural(g.rows.length, 'row')}</span><span class="chev">\u25be</span></div>
+        <div class="note-body"><div class="sm-wrap"><table class="sm"><tr><th>Location</th>${len ? '<th>Length (sta.)</th>' : ''}${area ? '<th>Area (SQYD)</th>' : ''}${used.map(c => `<th>${escHtml(smName(c.key))} (${escHtml(c.unit)})</th>`).join('')}</tr>`
+        + g.rows.map(r => `<tr><td>${escHtml([r.desc !== g.g ? r.desc : '', r.sta].filter(Boolean).join(' ') || r.desc)}</td>${len ? `<td>${r.dim && r.dim.len != null ? fmtQ(r.dim.len) : ''}</td>` : ''}${area ? `<td>${r.dim && r.dim.area != null ? fmtQ(r.dim.area) : ''}</td>` : ''}${used.map(c => { const v = smVal(r, c.key), d = smDim(r, c.key); return `<td>${v == null ? '' : fmtQ(v)}${v != null && d ? `<div class="dim">${escHtml(d)}</div>` : ''}</td>`; }).join('')}</tr>`).join('')
+        + (g.rows.length > 1 ? `<tr class="tot"><td>Total</td>${len ? '<td></td>' : ''}${area ? '<td></td>' : ''}${used.map(c => `<td>${fmtQ(smSum(g.rows, c.key))}</td>`).join('')}</tr>` : '') + `</table></div>${where ? `<div class="item-row muted">${escHtml(where)}</div>` : ''}</div></div>`;
+    }
+    h += '</div>';
+  }
+  return { h, n };
+}
+// Export: a table per summary, with width, depth and tons per station beside each course
+function smTable(L, q) {
+  const rows = smRows(L, q), cols = smCols(L), dims = [['w', 'Width (ft)'], ['d', 'Depth (in)'], ['per', 'Tons per Station']];
+  const has = k => rows.some(r => r.dim && r.dim[k] != null), len = has('len'), area = has('area'), out = cols.flatMap(c => [...dims.filter(([t]) => rows.some(r => r.dim && r.dim[t] && r.dim[t][c.key] != null)).map(([t, n]) => ({ h: `${c.key} ${n}`, f: r => ((r.dim || {})[t] || {})[c.key] })), { h: `${c.key} (${c.unit})`, f: r => smVal(r, c.key), sum: c.key }]);
+  const lead = ['Summary', 'County', 'Sheet', 'PDF Page', 'Heading', 'Description', 'Station', ...(len ? ['Length (stations)'] : []), ...(area ? ['Area (SQYD)'] : [])], cell = v => v == null ? '' : v;
+  return { head: [...lead, ...out.map(o => o.h)], rows: rows.map(r => [L.label, r.county ? titleCase(r.county) : '', r.sheet || '', r.page || '', r.group, r.desc !== r.group ? r.desc : '', r.sta, ...(len ? [cell((r.dim || {}).len)] : []), ...(area ? [cell((r.dim || {}).area)] : []), ...out.map(o => cell(o.f(r)))]),
+    total: [...lead.map((_, i) => i ? '' : 'TOTAL'), ...out.map(o => o.sum ? cell(smSum(rows, o.sum)) : '')], n: rows.length };
 }
 
 function renderItems(q) {
@@ -359,10 +423,14 @@ function noteTable(lists, q, withList) {
 // Numbers stay numbers in Excel so they can be added up; sheet and note numbers like 0101 stay text
 const xlNum = v => typeof v === 'string' && /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v.trim()) ? +v : v;
 async function exportFile(fmt) {
-  if (!rec || !(rec.lists || []).length) return;
+  if (!rec || !((rec.lists || []).length || sums().length)) return;
   const q = $('q').value.trim().toUpperCase(), lists = tabLists(), xl = fmt === 'xlsx';
   let n = 0, data, type;
-  if (view === 'item') {
+  if (tab === 'sums') {
+    const ts = sums().map(L => ({ L, ...smTable(L, q) })).filter(t => t.n); n = ts.reduce((s, t) => s + t.n, 0);
+    if (xl) data = n ? FTXlsx.build(ts.map(t => ({ name: t.L.label, rows: [t.head, ...t.rows, t.total.map(v => ({ v, bold: true }))], widths: t.head.map((h, i) => [24, 12, 8, 9, 38, 28, 34][i] || 14) }))) : null;
+    else data = ts.map(t => [t.head, ...t.rows, t.total].map(r => r.map(csvCell).join(',')).join('\r\n')).join('\r\n\r\n');
+  } else if (view === 'item') {
     const rows = itemRows(lists, q); n = rows.length;
     if (xl) data = FTXlsx.build([{ name: 'By bid item', rows: [ITEM_COLS, ...rows.map(r => r.map((v, i) => i === 0 ? { v, bold: true } : v))] }]);
     else data = [ITEM_COLS, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
@@ -386,8 +454,8 @@ async function exportFile(fmt) {
   if (xl) type = FTXlsx.MIME; else { data = '\uFEFF' + data + '\r\n'; type = 'text/csv'; }
   const proj = (await ftGetAllProjects().catch(() => [])).find(p => p.id === projId) || {};
   const safe = s => String(s || '').replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
-  const tl = tab === 'all' ? '' : '_' + safe(shortLabel(lists[0] || {}));
-  const name = `${safe(ftProjectTitle(proj)) || 'project'}_structures${tl}${view === 'item' ? '_by_item' : ''}_${new Date().toLocaleDateString('en-CA')}.${xl ? 'xlsx' : 'csv'}`;
+  const tl = tab === 'all' ? '' : tab === 'sums' ? '_3-sheets' : '_' + safe(shortLabel(lists[0] || {}));
+  const name = `${safe(ftProjectTitle(proj)) || 'project'}_structures${tl}${view === 'item' && tab !== 'sums' ? '_by_item' : ''}_${new Date().toLocaleDateString('en-CA')}.${xl ? 'xlsx' : 'csv'}`;
   try { await ftSaveTextFile(data, name, type); }
   catch (e) { console.error('[export]', e); alert('Export failed: ' + e.message); }
 }

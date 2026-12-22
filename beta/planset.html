@@ -904,6 +904,7 @@ function showDone(done, errs, what) {
   if (what.al) links.push(`<a href="stationing.html"><b>Station / Offset</b><span>check the alignment on the map, Setup</span></a>`);
   if (what.sch) links.push(`<a href="schedules.html${q}"><b>Schedules</b><span>fix rows marked \u201ccheck\u201d</span></a>`, `<a href="stationing.html${q}&tab=nav&fit=sched"><b>Map</b><span>the schedule items on the map, to check against the plans</span></a>`);
   if (what.sl) links.push(`<a href="structures.html${q}"><b>Structure Lists</b><span>notes and their bid items</span></a>`);
+  if (what.sum) links.push(`<a href="structures.html${q}&tab=sums"><b>3-Sheets</b><span>paving, earthwork and guide post quantities</span></a>`);
   if (what.sl || what.sum) links.push(`<a href="breakouts.html${q}"><b>AEB Breakouts</b><span>which breakout each quantity is in, checked against the AEB</span></a>`);
   $('doneLinks').innerHTML = links.join('');
   show('step4');

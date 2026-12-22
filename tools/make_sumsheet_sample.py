@@ -43,9 +43,12 @@ def paving(c, name, rows):
             label, base, dense, opn, mill = r
             s.text(60, y, label)
             if '+' in label:
-                s.mid(290, y, '10.00')
+                pads = ' to ' not in label                          # an area (hundreds of SQYD) instead of a length and width
+                s.mid(290, y, '2.76' if pads else '10.00')
                 for x, v, on in ((440, '24.00', base), (490, '6', base), (650, '24.00', dense), (700, '3', dense), (755, '12.04', dense), (900, '24.00', opn), (950, '0.75', opn), (1005, '3.01', opn)):
-                    if on: s.mid(x, y, v)
+                    if pads and x in (440, 650, 900): continue
+                    if on and x == 900: s.mid(880, y, '24.00'); s.mid(900, y, 'to'); s.mid(920, y, '18.00')     # a taper
+                    elif on: s.mid(x, y, v)
             for x, v in ((560, base), (820, dense), (1070, opn), (1160, mill)):
                 if v: s.mid(x, y, v)
         y += 14

@@ -82,3 +82,28 @@ def test_breakouts_and_check(new_page):
     pg.evaluate("setBid('BASE AGGREGATE', '4020180')"); pg.wait_for_function("ctx.lines.filter(l => l.component === 'BASE AGGREGATE').every(l => l.bid === '4020180')")
     x = pg.evaluate("FTBreak.sheets(ctx, {}).find(s => s.name === 'STRUCTURE LISTS').rows.filter(r => r[10] === 'Earthwork Summary').map(r => [r[7], r[8] && r[8].v || r[8], r[12], r[13]])")
     assert ['Not paid', 'Already on the Drainage Structure List', '3B', 'DITCH REALIGNMENT'] in x
+
+
+def test_three_sheets_tab(new_page):
+    """Structure Lists > 3-Sheets: everything read from the summary sheets, widths and depths included, and its export."""
+    pg = new_page(390); imported(pg)
+    pg.locator('#saveBtn').click(); pg.wait_for_function("/summary sheets/.test(document.getElementById('doneSummary').textContent)")
+    pg.locator('#doneLinks a', has_text='3-Sheets').click()
+    pg.wait_for_selector('.tab.on:has-text("3-Sheets")')
+    assert not pg.locator('#viewSeg').is_visible()
+    tot = pg.locator('.sm').first.inner_text()
+    assert '530.7' in tot and '250.25' in tot and '780.95' in tot           # per county and all
+    card = pg.locator('.note-card', has=pg.locator('.note-title', has_text='US 50 NB WIDENING RIVER EAST'))
+    card.locator('.note-header').click()
+    t = card.locator('table').inner_text()
+    assert '24 ft × 6 in' in t and '24 ft × 3 in' in t and '24 to 18 ft × 0.75 in' in t and '150.5' in t and '10' in t
+    assert 'Embankment 380' in pg.locator('#out').inner_text().replace('\n', ' ')
+    pg.fill('#q', 'depot'); assert pg.locator('#qCount').inner_text() == '3 found'
+    pg.fill('#q', '')
+    x = pg.evaluate("sums().map(L => smTable(L, '')).map(t => [t.head, t.rows, t.total])")
+    p = [dict(zip(x[0][0], r)) for r in x[0][1]]
+    assert p[2]['PLANTMIX DENSE GRADE Width (ft)'] == 24 and p[2]['PLANTMIX DENSE GRADE Tons per Station'] == 12.04 and p[2]['Length (stations)'] == 10 and p[0]['BASE AGGREGATE Width (ft)'] == '' and p[3]['Area (SQYD)'] == 276 and p[3]['Length (stations)'] == ''
+    with pg.expect_download() as d: pg.locator('#xlsxBtn').click()
+    assert '3-sheets' in d.value.suggested_filename
+    # the other tabs are as before
+    pg.locator('.tab', has_text='Drainage').click(); assert pg.locator('#viewSeg').is_visible() and pg.locator('.note-card').count() == 2
