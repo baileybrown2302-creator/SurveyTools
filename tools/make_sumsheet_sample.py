@@ -6,7 +6,7 @@ Laid out like the sheets between the typical sections and the first roadway shee
             county totals, an ITS row outside its county's total)
   page 3    SUMMARY OF EARTH WORK with the APPROACH EXCAVATION list beside it
   page 4    guide post and object marker counts
-The sheet numbers are only in the bookmarks, page 1 to 3 marked as revised by a change order.
+The sheet numbers are only in the bookmarks.
 Needs: pip install reportlab"""
 import os
 from reportlab.pdfgen import canvas
@@ -54,12 +54,15 @@ def paving(c, name, rows):
 
 def earth(c, name):
     s = Sheet(c, name, 'SUMMARY OF EARTH WORK')
-    cols = [(330, ['ROADWAY', 'EXCAVATION']), (430, ['DRAINAGE', 'EXCAVATION']), (530, ['ROADWAY', 'EXCAVATION', '(HYDRAULICS)']), (630, ['EMBANKMENT']), (730, ['BORROW'])]
+    cols = [(330, ['ROADWAY', 'EXCAVATION']), (430, ['REMOVAL OF', 'COMPOSITE SURFACE']), (530, ['DRAINAGE', 'EXCAVATION']), (630, ['ROADWAY', 'EXCAVATION', '(HYDRAULICS)']), (730, ['EMBANKMENT']), (830, ['BORROW'])]
     for x, ws in cols:
         for i, w in enumerate(ws): s.mid(x, 58 + 10 * i, w)
         s.mid(x, 92, 'CUYD')
-    rows = ['CHURCHILL COUNTY', 'RIVER EAST', ('"E" 30+00.00 to "E" 40+00.00', '250', '', '60', '330', '80'), 'DITCH REALIGNMENT', ('"E" 12+00.00 to "E" 14+00.00', '75.5', '40', '', '10', '-65.5'),
-            ('CHURCHILL COUNTY TOTAL', '325.5', '40', '60', '340', '14.5'), 'PERSHING COUNTY', 'DEPOT', ('"E" 60+00.00 to "E" 70+00.00', '900', '', '', '15', '-885'), 'DEPOT FILL', ('"E" 70+00.00 to "E" 72+00.00', '', '', '', '300', '300'), ('PERSHING COUNTY TOTAL', '900', '', '', '315', '-585'), ('PROJECT TOTAL', '1225.5', '40', '60', '655', '-570.5')]
+    # BORROW leaves the composite surface out and is blank on one row: the reader works it out from the other columns
+    rows = ['CHURCHILL COUNTY', 'RIVER EAST', ('"E" 30+00.00 to "E" 40+00.00', '250', '50', '', '60', '380', '130'), 'DITCH REALIGNMENT', ('"E" 12+00.00 to "E" 14+00.00', '', '75.5', '40', '', '10', ''),
+            'PADS', ('RT', '', '', '', '', '70.5', '70.5'), ('CHURCHILL COUNTY TOTAL', '250', '125.5', '40', '60', '460.5', '200.5'),
+            'PERSHING COUNTY', 'DEPOT', ('"E" 60+00.00 to "E" 70+00.00', '900', '', '', '', '15', '-885'), 'DEPOT FILL', ('"E" 70+00.00 to "E" 72+00.00', '', '', '', '', '1185', '1185'),
+            ('PERSHING COUNTY TOTAL', '900', '', '', '', '1200', '300'), ('PROJECT TOTAL', '1150', '125.5', '40', '60', '1660.5', '500.5'), 'SUMMARY OF COLD MILLINGS- CHURCHILL COUNTY', ('MILLINGS GENERATED TONS', '1200', '', '', '', '', '')]
     y = 115
     for r in rows:
         if isinstance(r, str): s.text(60, y, r)
@@ -68,8 +71,8 @@ def earth(c, name):
             for (x, _), v in zip(cols, r[1:]):
                 if v: s.mid(x, y, v)
         y += 14
-    s.text(870, 70, 'APPROACH EXCAVATION'); s.mid(1080, 92, 'CUYD')
-    for i, (a, v) in enumerate([('"E" 15+50.00', '20.25'), ('"E" 18+25.00', '14.25'), ('CHURCHILL COUNTY TOTAL', '34.50')]): s.text(870, 110 + 14 * i, a); s.mid(1080, 110 + 14 * i, v)
+    s.text(920, 70, 'APPROACH EXCAVATION'); s.mid(1130, 92, 'CUYD')
+    for i, (a, v) in enumerate([('"E" 15+50.00', '20.25'), ('"E" 18+25.00', '14.25'), ('CHURCHILL COUNTY TOTAL', '34.50')]): s.text(920, 110 + 14 * i, a); s.mid(1130, 110 + 14 * i, v)
     c.showPage()
 
 
@@ -83,12 +86,12 @@ def posts(c, name):
 
 def main():
     c = canvas.Canvas(OUT, pagesize=(W, H), invariant=1)
-    paving(c, 'Sheet 3 [Change Order 9]', ['US50 NB MILL & OVERLAY', ('"E" 10+00.00 to "E" 20+00.00', '', '200.10', '30.05', '5000.00')])
-    paving(c, 'Sheet 3A [Change Order 9]', [('"E" 20+00.00 to "E" 30+00.00', '', '210.20', '31.00', '5100.00'), 'US 50 NB WIDENING', 'RIVER EAST', ('"E" 30+00.00 to "E" 40+00.00', '150.50', '120.40', '12.00', ''),
+    paving(c, 'Sheet 3 [Revised]', ['US50 NB MILL & OVERLAY', ('"E" 10+00.00 to "E" 20+00.00', '', '200.10', '30.05', '5000.00')])
+    paving(c, 'Sheet 3A [Revised]', [('"E" 20+00.00 to "E" 30+00.00', '', '210.20', '31.00', '5100.00'), 'US 50 NB WIDENING', 'RIVER EAST', ('"E" 30+00.00 to "E" 40+00.00', '150.50', '120.40', '12.00', ''),
                              'GRAVEL ACCESS PADS', ('"E" 41+00.00', '46.00', '', '', ''), ('CHURCHILL COUNTY TOTAL', '196.50', '530.70', '73.05', '10100.00'),
                              'PERSHING COUNTY', 'US 50 SB WIDENING', 'DEPOT', ('"E" 60+00.00 to "E" 70+00.00', '300.00', '250.25', '25.25', ''), ('MISCELLANEOUS COLD MILLING 4%', '', '', '', '404.00'), ('ITS QUANTITIES', '20.00', '', '', ''),
                              ('PERSHING COUNTY TOTAL', '300.00', '250.25', '25.25', ''), ('ROADWAY TOTAL', '496.50', '780.95', '98.30', '10504.00')])
-    earth(c, 'Sheet 3B [Change Order 9]')
+    earth(c, 'Sheet 3B [Revised]')
     posts(c, 'Sheet 3C')
     c.save()
 

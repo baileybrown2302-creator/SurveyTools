@@ -697,14 +697,12 @@ function sumCard(r) {
   let b = `<div class="counts">${r.sums.map(L => `<span>${escHtml(L.label)} \u00d7 ${L.rows.length}</span>`).join('')}</div>`;
   if (okN) b += chk('ok', '\u2713', `${plural(okN, 'total')} on the sheets ${okN === 1 ? 'matches' : 'match'} the rows read.`);
   if (warn.length) b += chk('warn', '\u26a0', `${plural(warn.length, 'total')} on the sheets ${warn.length === 1 ? 'doesn\u2019t' : 'don\u2019t'} match; compare with the sheet:<br>` + warn.slice(0, 8).map(escHtml).join('<br>'));
-  const rev = new Map(); for (const L of r.sums) for (const p of L.pages) if (p.rev) rev.set(p.rev, (rev.get(p.rev) || []).concat(p.sheet || 'page ' + p.page));
-  for (const [k, s] of rev) b += chk('warn', '\u2013', `${escHtml(k)} revised ${s.length === 1 ? 'sheet' : 'sheets'} ${escHtml(s.join(', '))}. The AEB has other quantities until the change order is approved and added to it.`);
-  b += chk('', '\u2139', 'These are assigned to breakouts and checked against the AEB on the AEB Breakouts page. Borrow is only the places that need material; what is left over elsewhere is not taken off it. Embankment is not a bid item and is not kept.');
+  b += chk('', '\u2139', 'These are assigned to breakouts and checked against the AEB on the AEB Breakouts page. Borrow is embankment less roadway excavation and composite surface removal. A row below 0 has material left over, which makes up for borrow elsewhere in the same breakout.');
   for (const L of r.sums) {
     const cs = [...new Set(L.rows.map(x => x.county))];
     b += `<div class="label" style="margin-top:12px">${escHtml(L.label)} \u00b7 ${plural(L.rows.length, 'row')} \u00b7 page${L.pages.length > 1 ? 's' : ''} ${escHtml(pageRangesText(L.pages.map(p => p.page)))}</div>`
       + `<div class="tbl-wrap"><table class="pv"><thead><tr><th>Quantity</th><th>Unit</th>${cs.map(c => `<th>${escHtml(name(c))}</th>`).join('')}</tr></thead><tbody>`
-      + L.items.map(i => `<tr><td class="wrap">${escHtml(i.desc)}</td><td>${escHtml(i.unit)}</td>${cs.map(c => `<td>${fmtQ(Math.round(L.rows.reduce((s, x) => s + (x.county === c && (i.key !== FTSums.NAMES.BORROW || x.q[i.key] > 0) && x.q[i.key] || 0), 0) * 100) / 100)}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>';
+      + L.items.map(i => `<tr><td class="wrap">${escHtml(i.desc)}</td><td>${escHtml(i.unit)}</td>${cs.map(c => `<td>${fmtQ(Math.round(L.rows.reduce((s, x) => s + (x.county === c && x.q[i.key] || 0), 0) * 100) / 100)}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>';
   }
   return `<div class="card"><h3><label><input type="checkbox" id="incSums" checked> Paving and earthwork</label><span class="n">${plural(noteCount(r.sums), 'row')}</span></h3>${b}</div>`;
 }
