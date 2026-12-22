@@ -8,8 +8,12 @@
 
    Saved per project in settings 'ftBreakouts:<projectId>' (ftGetBreakouts / ftSaveBreakouts, carried in backups):
      { projectId, mode: 'auto' | 'suggest' | 'manual',
+       county: { <breakout key>: ['LYON'] },                                  corrected county of a breakout; [] = any
+       counties: { LYON: [{ a: 'X', f, t }] },                               where a county is, when typed in
        ranges: { <breakout key>: [{ a: 'S1', f: 1000, t: 2463.3 }] },       a: alignment ('' = any); [] = no stations
        set: { <line id>: [{ b: <breakout key>, q: 12.5 }] } }               picked by hand; q only when split; [] = not paid
+   Many AEBs give every breakout the whole project's stations and repeat the same work per county. Those stations say
+   nothing (b.wide), so the county and then the type of work (roadway, hydraulics, signs, SLI) decide.
    Automatic picks are never saved: they are worked out from the ranges every time, so changing a range moves them.
    Breakout key: <bid contract id>|<breakout no>. Non-ASCII is written as \\uXXXX on purpose. */
 (function (root) {
@@ -47,7 +51,38 @@
     if (A.a && B.a && A.a !== B.a) return { r: [], why: 'unread' };
     return { r: [{ a: A.a || B.a, f: Math.min(A.sta, B.sta), t: Math.max(A.sta, B.sta) }], why: '' };
   }
-  const rangeText = rs => (rs || []).map(r => (r.a ? `"${r.a}" ` : '') + fmtSta(r.f) + ' to ' + fmtSta(r.t)).join(', ');
+  const FAR = 1e7;                 // an open end: "from here on", or a whole alignment (0 to FAR)
+  const rangeText = rs => (rs || []).map(r => (r.a ? `"${r.a}" ` : '') + (r.t < FAR ? fmtSta(r.f) + ' to ' + fmtSta(r.t) : r.f > 0 ? fmtSta(r.f) + ' on' : 'all')).join(', ');
+
+  // ── Counties and types of work ──
+  const COUNTIES = ['CARSON CITY', 'CHURCHILL', 'CLARK', 'DOUGLAS', 'ELKO', 'ESMERALDA', 'EUREKA', 'HUMBOLDT', 'LANDER', 'LINCOLN', 'LYON', 'MINERAL', 'NYE', 'PERSHING', 'STOREY', 'WASHOE', 'WHITE PINE'];
+  const countiesIn = text => { const t = ' ' + clean(text).toUpperCase().replace(/[^A-Z]+/g, ' ') + ' '; return COUNTIES.filter(c => t.includes(' ' + c + ' ')); };
+  // The kind of work a breakout or a line is, to tell apart breakouts with the same bid item in the same place
+  function workOf(text) {
+    const t = clean(text).toUpperCase();
+    if (/\bSLI\b|LIGHTING|\bSIGNALS?\b|\bITS\b|ELECTRICAL/.test(t)) return 'sli';
+    if (/HYDRAUL|DRAINAGE|CULVERT/.test(t)) return 'drain';
+    if (/\bSIGNS?\b|STRIPING/.test(t)) return 'sign';
+    if (/STRUCTURE|BRIDGE|COVERS?\b|CLEANOUT|LANDSCAP|TRAINING|ENGINEERING/.test(t)) return 'other';
+    return 'road';
+  }
+  const lineWork = l => l.src === 'sched' || l.kindOf === 'lighting' ? 'sli' : l.kindOf === 'drainage' ? 'drain' : l.kindOf === 'roadway' ? 'road' : '';
+  // Where each county is. Typed in (rec.counties), else learned from the notes that sit under a county heading: an
+  // alignment with notes of one county is all in it; with two, each reaches to its last note and the stretch between stays open.
+  function countyRanges(all, lines, rec) {
+    const names = [...new Set(all.flatMap(b => b.counties))], out = {}, by = new Map();
+    if (names.length < 2) return {};
+    for (const l of lines) { const c = countiesIn(l.county)[0]; if (!names.includes(c) || !l.at) continue;
+      for (const p of l.at.pts) { if (!p.a) continue; if (!by.has(p.a)) by.set(p.a, {}); const o = by.get(p.a), r = o[c] = o[c] || { f: Infinity, t: -Infinity }; r.f = Math.min(r.f, p.sta); r.t = Math.max(r.t, p.sta); } }
+    for (const n of names) out[n] = { ranges: [], edited: false };
+    for (const [a, o] of by) {
+      const cs = Object.entries(o).sort((x, y) => x[1].f - y[1].f);
+      if (cs.some(([, r], i) => i && r.f < cs[i - 1][1].t)) continue;         // mixed up: says nothing
+      cs.forEach(([c, r], i) => out[c].ranges.push({ a, f: i ? r.f : 0, t: i < cs.length - 1 ? r.t : FAR }));
+    }
+    for (const n of names) if (rec.counties && rec.counties[n]) out[n] = { ranges: rec.counties[n], edited: true };
+    return out;
+  }
 
   // ── Breakouts of the project's AEBs ──
   function breakouts(contracts, rec) {
@@ -62,9 +97,18 @@
       }
       const aeb = aebRange(b);
       out.push({ key, no: String(b.no || ''), desc: b.description || '', type: b.constructionType || '', contract: c.contractNo || '', cid: c.id, from: b.fromStation || '', to: b.toStation || '',
-        items, aeb, edited: false, ranges: aeb.r });
+        items, aeb, edited: false, wide: false, ranges: aeb.r, counties: countiesIn(b.county || '') });
+      const n = out[out.length - 1]; if (!n.counties.length) n.counties = countiesIn(n.desc + ' ' + n.type);
     }
-    for (const b of out) { const r = find(ranges, b, out); if (r) { b.ranges = r; b.edited = true; } }
+    // stations that several breakouts share and that cover nearly the whole job are the project's limits, not the breakout's
+    const rs = out.filter(b => b.aeb.r.length).map(b => b.aeb.r[0]), len = Math.max(...rs.map(r => r.t)) - Math.min(...rs.map(r => r.f));
+    const wide = b => b.aeb.r.length && (b.aeb.r[0].t - b.aeb.r[0].f) >= 0.85 * len;
+    if (out.filter(wide).length > 1) out.forEach(b => { b.wide = !!wide(b); });
+    for (const b of out) {
+      const r = find(ranges, b, out), c = find((rec && rec.county) || {}, b, out);
+      if (r) { b.ranges = r; b.edited = true; b.wide = false; }
+      if (c) b.counties = c;
+    }
     return out;
   }
   // Something saved under a breakout's key; when the AEB was imported again as a new contract, the same number counts
@@ -98,7 +142,7 @@
       const from = r.struct ? '' : r.sta || (r.plan ? r.plan.sta : '');
       for (const k of Object.keys(r.q || {})) {
         const it = (L.items || []).find(i => i.key === k) || {}, ls = r.q[k] === 'LS';
-        out.push({ id: base + (n > 1 ? '#' + n : '') + '|' + k, src: 'struct', group: base + '#' + n, list: L.label, sheet: (r.src && r.src[k]) || r.sheet || '', name: r.struct || (r.sheet ? `Sheet ${r.sheet} \u00b7 ` : '') + 'Note ' + (r.note || '\u2013'),
+        out.push({ id: base + (n > 1 ? '#' + n : '') + '|' + k, src: 'struct', kindOf: L.kind, group: base + '#' + n, list: L.label, sheet: (r.src && r.src[k]) || r.sheet || '', name: r.struct || (r.sheet ? `Sheet ${r.sheet} \u00b7 ` : '') + 'Note ' + (r.note || '\u2013'),
           number: r.note || '', struct: r.struct || '', county: r.county || '', grp: r.group || '', desc: r.desc || '', sta: from, off: r.struct ? '' : S().offText(loc), at,
           bid: bidKey(k), bidDesc: it.desc || '', unit: it.unit || (ls ? 'LS' : ''), qty: ls ? 1 : +r.q[k] || 0, ls });
       }
@@ -147,41 +191,75 @@
     return at.pts.filter(p => ranges.some(r => ok(r, p.a) && p.sta >= r.f - tol && p.sta <= r.t + tol)).length / at.pts.length;
   }
   const names = l => l.map(b => b.no).join(l.length === 2 ? ' and ' : ', ');
-  // The breakout for a line, from its bid item and its stations:
-  //   { b: key or null, check: '' or what to look at, why: why none was picked, cands: [breakout], split: [{ b, share }] or null }
-  function propose(line, all) {
-    const none = (why, cands, split) => ({ b: null, check: '', why, cands: cands || [], split: split || null });
+  // The county a line is in: { c: 'LYON' or '', cross: [{ c, f }] or null }
+  function countyOf(line, counties) {
+    const all = Object.keys(counties || {}); if (all.length < 2) return { c: '', cross: null };
+    const own = countiesIn(line.county)[0]; if (all.includes(own)) return { c: own, cross: null };
+    if (!line.at) return { c: '', cross: null };
+    const fit = all.map(c => ({ c, f: counties[c].ranges.length ? inside(line.at, counties[c].ranges) : 0 })).filter(x => x.f > 0.02).sort((a, b) => b.f - a.f);
+    if (fit.length === 1 && fit[0].f >= 0.98) return { c: fit[0].c, cross: null };
+    return { c: '', cross: fit.length > 1 && fit.reduce((s, x) => s + x.f, 0) > 0.9 ? fit : null };
+  }
+  // Same bid item, same place: the breakout for this type of work, if there is just one
+  function byWork(line, set) {
+    const w = lineWork(line), same = w ? set.filter(b => workOf(b.desc + ' ' + b.type) === w) : [];
+    return same.length === 1 ? same[0] : null;
+  }
+  // The breakout for a line, from its bid item, county, stations and type of work, in that order:
+  //   { b: key or null, check: '' or what to look at, note: how it was told apart, why: why none was picked, cands: [breakout], split: [{ b, share }] or null }
+  function propose(line, all, counties) {
+    const cands = line.bid ? all.filter(b => b.items.has(line.bid)) : [];
+    const none = (why, split) => ({ b: null, check: '', note: '', why, cands, split: split || null });
+    const pick = (b, check, note) => ({ b: b.key, check: check || '', note: note || '', why: '', cands, split: null });
     if (!line.bid) return none('No bid item number yet');
-    const cands = all.filter(b => b.items.has(line.bid));
     if (!cands.length) return none('Bid item is not in the AEB');
-    const pick = (b, check) => ({ b: b.key, check: check || '', why: '', cands, split: null });
+    const cty = countyOf(line, counties), sta = b => b.wide ? [] : b.ranges, inCounty = (b, c) => !b.counties.length || b.counties.includes(c);
     if (cands.length === 1) {
-      const b = cands[0], f = line.at && b.ranges.length ? inside(line.at, b.ranges) : 1;
+      const b = cands[0], f = line.at && sta(b).length ? inside(line.at, sta(b)) : 1;
+      if (cty.c && !inCounty(b, cty.c)) return pick(b, `Only ${b.no} (${b.counties.join(', ')}) has this bid item, but this is in ${cty.c}`);
       return pick(b, f >= 0.98 ? '' : `Only ${b.no} has this bid item, but ${f > 0.02 ? 'part of this is' : 'this is'} outside its stations`);
     }
     if (line.struct) {               // a bridge: the breakout whose description names it
       const n = (line.struct.match(/\d{2,}[A-Z]*/) || [''])[0], hit = n ? cands.filter(b => new RegExp('(^|[^0-9])' + n + '(?![0-9])', 'i').test(b.desc + ' ' + b.type)) : [];
       if (hit.length === 1) return pick(hit[0]);
     }
-    if (!line.at) return none(`No station on the plans, and ${names(cands)} have this bid item`, cands);
-    const withSta = cands.filter(b => b.ranges.length), open = cands.filter(b => !b.ranges.length);
-    if (!withSta.length) return none(`${names(cands)} have this bid item and none has stations`, cands);
-    const fit = withSta.map(b => ({ b, f: inside(line.at, b.ranges) })), full = fit.filter(x => x.f >= 0.98), part = fit.filter(x => x.f > 0.02 && x.f < 0.98);
-    if (full.length === 1) return pick(full[0].b, open.length ? `${names(open)} also ha${open.length > 1 ? 've' : 's'} this bid item and ${open.length > 1 ? 'have' : 'has'} no stations` : '');
-    if (full.length > 1) return none(`Inside the stations of ${names(full.map(x => x.b))}`, cands);
-    if (part.length > 1) {
-      part.forEach(x => { x.f = inside(line.at, x.b.ranges, 0); });
-      const sum = part.reduce((s, x) => s + x.f, 0) || 1;
-      return none(`Crosses ${names(part.map(x => x.b))}: pick one or split it`, cands, part.map(x => ({ b: x.b.key, share: x.f / sum })));
+    if (cty.cross) {
+      const per = cty.cross.map(x => { const s = cands.filter(b => inCounty(b, x.c)); return { b: s.length === 1 ? s[0] : byWork(line, s), f: x.f }; });
+      if (per.every(x => x.b && x.b === per[0].b)) return pick(per[0].b);
+      const sum = per.reduce((s, x) => s + x.f, 0);
+      return none(`Crosses from ${cty.cross.map(x => x.c).join(' to ')}: pick one${line.at.range ? ' or split it' : ''}`, line.at.range && per.every(x => x.b) ? per.map(x => ({ b: x.b.key, share: x.f / sum })) : null);
     }
-    if (part.length === 1) return open.length ? none(`Partly inside ${part[0].b.no}; ${names(open)} ha${open.length > 1 ? 've' : 's'} no stations`, cands) : pick(part[0].b, `Only ${Math.round(part[0].f * 100)}% of this is inside the stations of ${part[0].b.no}`);
-    if (open.length === 1) return pick(open[0], `Outside the stations of ${names(withSta)}; ${open[0].no} has no stations`);
-    return none(`Outside the stations of ${names(withSta)}`, cands);
+    const set = cty.c ? cands.filter(b => inCounty(b, cty.c)) : cands;
+    if (!set.length) return none(`This is in ${cty.c}, but ${names(cands)} are not`);
+    if (set.length === 1) return pick(set[0], '', cty.c);
+    // stations, when they say something
+    let left = set;
+    const withSta = set.filter(b => sta(b).length), open = set.filter(b => !sta(b).length);
+    if (withSta.length && line.at) {
+      const fit = withSta.map(b => ({ b, f: inside(line.at, sta(b)) })), full = fit.filter(x => x.f >= 0.98), part = fit.filter(x => x.f > 0.02 && x.f < 0.98);
+      if (full.length === 1) return pick(full[0].b, open.length ? `${names(open)} also ha${open.length > 1 ? 've' : 's'} this bid item and ${open.length > 1 ? 'have' : 'has'} no stations` : '');
+      if (full.length) left = full.map(x => x.b);
+      else if (part.length > 1 && part.reduce((s, x) => s + x.f, 0) < 1.05) {
+        part.forEach(x => { x.f = inside(line.at, x.b.ranges, 0); });
+        const sum = part.reduce((s, x) => s + x.f, 0) || 1;
+        return none(`Crosses ${names(part.map(x => x.b))}: pick one${line.at.range ? ' or split it' : ''}`, line.at.range ? part.map(x => ({ b: x.b.key, share: x.f / sum })) : null);
+      }
+      else if (part.length > 1) left = part.map(x => x.b);
+      else if (part.length === 1) return open.length ? none(`Partly inside ${part[0].b.no}; ${names(open)} ha${open.length > 1 ? 've' : 's'} no stations`) : pick(part[0].b, `Only ${Math.round(part[0].f * 100)}% of this is inside the stations of ${part[0].b.no}`);
+      else if (open.length === 1) return pick(open[0], `Outside the stations of ${names(withSta)}; ${open[0].no} has no stations`);
+      else if (!open.length) return none(`Outside the stations of ${names(withSta)}`);
+      else left = open;
+    }
+    const w = byWork(line, left);
+    if (w) return pick(w, '', 'type of work');
+    if (!cty.c && Object.keys(counties || {}).length > 1 && new Set(left.map(b => b.counties.join())).size > 1) return none(`Fits ${names(left)}: ${line.at ? 'the plans don\u2019t say which county this station is in' : 'no station or county on the plans'}`);
+    if (!line.at && withSta.length) return none(`No station on the plans, and ${names(left)} have this bid item`);
+    return none(`Fits ${names(left)}: same bid item${cty.c ? ', same county' : ''}${withSta.length ? ', same stations' : ''}`);
   }
 
   // What a line is assigned to now: { parts: [{ b: breakout, q }], how: 'hand' | 'auto' | '', notPaid, check, p: proposal }
   function resolve(line, ctx) {
-    const p = propose(line, ctx.breakouts), saved = ctx.rec.set[line.id];
+    const p = propose(line, ctx.breakouts, ctx.counties), saved = ctx.rec.set[line.id];
     if (saved) {
       const parts = saved.map(s => ({ b: byKey(ctx.breakouts, s.b), q: s.q }));
       if (parts.every(x => x.b)) {
@@ -203,7 +281,7 @@
     const [rec0, contracts, sl, items, conf] = await Promise.all([root.ftGetBreakouts(projectId), root.ftGetBidContractsForProject(projectId).catch(() => []), root.ftGetStructureLists(projectId).catch(() => null),
       root.ftGetScheduleItems(projectId).catch(() => []), root.ftGetSetting('ftSliExport', null)]);
     const rec = Object.assign({ projectId, mode: 'auto' }, rec0, { projectId });
-    rec.ranges = rec.ranges || {}; rec.set = rec.set || {}; if (!MODES.includes(rec.mode)) rec.mode = 'auto';
+    rec.ranges = rec.ranges || {}; rec.county = rec.county || {}; rec.counties = rec.counties || {}; rec.set = rec.set || {}; if (!MODES.includes(rec.mode)) rec.mode = 'auto';
     const ctx = { projectId, rec, contracts, items, conf: conf || {}, lists: (sl && sl.lists) || [], bidItems: X().bidItemsOf(contracts) };
     return rebuild(ctx);
   }
@@ -211,6 +289,8 @@
     ctx.breakouts = breakouts(ctx.contracts, ctx.rec);
     const skip = (ctx.conf.dd || {})[ctx.projectId] === false ? ['DIRECTIONAL DRILL'] : [];
     ctx.lines = structLines(ctx.lists).concat(schedLines(ctx.items, (c, u) => X().bidFor(c, u, ctx.bidItems, ctx.conf, ctx.projectId), skip));
+    ctx.counties = countyRanges(ctx.breakouts, ctx.lines, ctx.rec);
+    for (const l of ctx.lines) l.cty = countiesIn(l.county)[0] || countyOf(l, ctx.counties).c;
     resolveAll(ctx); return ctx;
   }
   const assign = (ctx, ids, parts) => { for (const id of ids) { if (parts) ctx.rec.set[id] = parts; else delete ctx.rec.set[id]; } resolveAll(ctx); };
@@ -226,9 +306,9 @@
   // ── Excel export ──
   // One flat table per tab, headers in row 1, the same columns every time (new ones only at the end). See the export guide.
   const COLS = {
-    breakouts: ['Contract', 'Breakout', 'Breakout Description', 'Construction Type', 'AEB From Station', 'AEB To Station', 'Alignment', 'From Station', 'To Station', 'From (ft)', 'To (ft)', 'Stations Edited'],
+    breakouts: ['Contract', 'Breakout', 'Breakout Description', 'Construction Type', 'AEB From Station', 'AEB To Station', 'Alignment', 'From Station', 'To Station', 'From (ft)', 'To (ft)', 'Stations Edited', 'County'],
     struct: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'Quantity', 'Assigned By', 'Check', 'Split', 'List', 'County', 'Plan Sheet', 'Group', 'Note', 'Description', 'Station', 'Offset', 'Alignment', 'From (ft)', 'To (ft)', 'Line ID'],
-    sched: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'Quantity', 'Assigned By', 'Check', 'Split', 'Discipline', 'Schedule', 'Kind', 'Plan Sheet', 'Number', 'Parent Number', 'Component', 'Count', 'Length (LF)', 'Type', 'From', 'To', 'Station', 'Offset', 'Alignment', 'From (ft)', 'To (ft)', 'Line ID'],
+    sched: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'Quantity', 'Assigned By', 'Check', 'Split', 'Discipline', 'Schedule', 'Kind', 'Plan Sheet', 'Number', 'Parent Number', 'Component', 'Count', 'Length (LF)', 'Type', 'From', 'To', 'Station', 'Offset', 'Alignment', 'From (ft)', 'To (ft)', 'County', 'Line ID'],
     totals: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'AEB Quantity', 'Structure List Quantity', 'Schedule Quantity'],
   };
   const NO_BREAKOUT = '#fef3c7';
@@ -248,16 +328,16 @@
           const check = r.how ? r.check : r.p.why;
           const lead = [p.b ? p.b.contract : '', p.b ? { v: p.b.no, bold: true } : r.notPaid ? '' : { v: '', fill: NO_BREAKOUT }, p.b ? p.b.desc : '', num(l.bid), it.desc || l.bidDesc, l.unit || it.unit || '', p.q ?? '', how,
             check ? { v: check, fill: NO_BREAKOUT } : '', parts.length > 1 ? `${i + 1} of ${parts.length}` : ''];
-          out.push(lead.concat(tail(l), [as, st.length ? Math.min(...st) : '', st.length ? Math.max(...st) : '', l.id]));
+          out.push(lead.concat(tail(l), [as, st.length ? Math.min(...st) : '', st.length ? Math.max(...st) : ''], src === 'sched' ? [l.cty] : [], [l.id]));
         });
       }
       return out;
     };
-    const st = rowsOf('struct', l => [l.list, l.county, l.sheet, l.grp, l.struct || l.number, l.desc, l.sta, l.off]);
+    const st = rowsOf('struct', l => [l.list, l.cty || l.county, l.sheet, l.grp, l.struct || l.number, l.desc, l.sta, l.off]);
     const sc = rowsOf('sched', l => [l.list, l.tab, l.kind, l.sheet, l.number, l.parent, l.component, l.count, l.length ?? '', l.from || l.to ? '' : l.desc, l.from, l.to, l.sta, l.off]);
     const bk = [];
     for (const b of ctx.breakouts) for (const r of b.ranges.length ? b.ranges : [null])
-      bk.push([b.contract, { v: b.no, bold: true }, b.desc, b.type, b.from, b.to, r ? r.a : '', r ? fmtSta(r.f) : '', r ? fmtSta(r.t) : '', r ? r.f : '', r ? r.t : '', b.edited ? 'X' : '']);
+      bk.push([b.contract, { v: b.no, bold: true }, b.desc, b.type, b.from, b.to, r ? r.a : '', r ? fmtSta(r.f) : '', r ? fmtSta(r.t) : '', r ? r.f : '', r ? r.t : '', b.edited ? 'X' : '', b.counties.join(', ')]);
     const tot = totals(ctx).map(t => [t.b.contract, { v: t.b.no, bold: true }, t.b.desc, num(t.key), t.desc, t.unit, t.aeb ?? '', t.struct ?? '', t.sched ?? '']);
     const c = count(ctx);
     const info = [['Field', 'Value'], ['Format', FORMAT], ['Project', (meta && meta.project) || ''], ['Contract No.', (meta && meta.contractNo) || ''], ['NDOT EA', (meta && meta.ea) || ''], ['Exported', (meta && meta.at) || new Date().toLocaleString()],
@@ -265,9 +345,9 @@
       ['Tabs', 'INFO, BREAKOUTS, STRUCTURE LISTS, SCHEDULES, TOTALS']];
     return [
       { name: 'INFO', rows: info, widths: [28, 50] },
-      { name: 'BREAKOUTS', rows: [COLS.breakouts].concat(bk), widths: [11, 10, 40, 20, 18, 18, 11, 12, 12, 11, 11, 10] },
+      { name: 'BREAKOUTS', rows: [COLS.breakouts].concat(bk), widths: [11, 10, 40, 20, 18, 18, 11, 12, 12, 11, 11, 10, 14] },
       { name: 'STRUCTURE LISTS', rows: [COLS.struct].concat(st), widths: [11, 10, 30, 11, 38, 8, 11, 10, 34, 8, 26, 14, 8, 12, 9, 45, 30, 16, 11, 11, 11, 40] },
-      { name: 'SCHEDULES', rows: [COLS.sched].concat(sc), widths: [11, 10, 30, 11, 38, 8, 11, 10, 34, 8, 11, 28, 15, 8, 11, 10, 26, 8, 10, 18, 20, 20, 26, 12, 11, 11, 11, 40] },
+      { name: 'SCHEDULES', rows: [COLS.sched].concat(sc), widths: [11, 10, 30, 11, 38, 8, 11, 10, 34, 8, 11, 28, 15, 8, 11, 10, 26, 8, 10, 18, 20, 20, 26, 12, 11, 11, 11, 12, 40] },
       { name: 'TOTALS', rows: [COLS.totals].concat(tot), widths: [11, 10, 34, 11, 42, 8, 13, 13, 13] },
     ];
   }
@@ -288,5 +368,5 @@
   // For the SLI export: the breakouts of one schedule item component -> [{ no, desc, q }] ([] when it has none)
   function partsOf(ctx, it, c) { const r = ctx.res.get(lineId(it, c)); return r ? r.parts.map(p => ({ no: p.b.no, desc: p.b.desc, q: p.q })) : []; }
 
-  root.FTBreak = { FORMAT, MODES, COLS, parseStation, aebRange, rangeText, fmtSta, breakouts, structLines, schedLines, inside, propose, resolve, resolveAll, load, rebuild, assign, lock, rangeFromLines, sheets, totals, count, partsOf, placeText, natCmp, bidKey };
+  root.FTBreak = { FORMAT, MODES, COLS, parseStation, aebRange, rangeText, fmtSta, breakouts, structLines, schedLines, inside, propose, resolve, resolveAll, countiesIn, workOf, FAR, load, rebuild, assign, lock, rangeFromLines, sheets, totals, count, partsOf, placeText, natCmp, bidKey };
 })(typeof window !== 'undefined' ? window : globalThis);

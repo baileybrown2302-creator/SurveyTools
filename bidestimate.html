@@ -1481,7 +1481,10 @@ function parseAgreementEstimate(items, { fileName = '', usedOCR = false } = {}) 
     if (bk && bk.no === no) return;            // same breakout continued on a new page
     bk = { no, description: '', constructionType: '', fromStation: '', toStation: '', note: '', items: [], subTotal: null, subTotalAt: null, contingency: null, total: null, done: false };
     contract.breakouts.push(bk);
-    bk.description = val(phs, /^BREAKOUT\s*DESCRIPTION\s*:?$/i, { nearY })
+    // three or more description lines spread above and below the label: reach out as far as the next label allows
+    const dl = findLabel(phs, /^BREAKOUT\s*DESCRIPTION\s*:?$/i, nearY);
+    const next = dl ? Math.min(...phs.filter(p => p !== dl && isLabel(p.str) && Math.abs(p.x0 - dl.x0) < 8).map(p => Math.abs(p.y - dl.y)), 40) : 0;
+    bk.description = (dl ? labelValue(phs, dl, { window: Math.max(6, Math.min(14, next * 0.55)) }) : '')
       .replace(/^(\d)(\d{4})(\s|$)/, '$1-$2$3').replace(/^(\d)\d(\d{4})(\s|$)/, '$1-$2$3');   // OCR lost the dash in "1-1088"
     bk.constructionType = val(phs, /^(WORK\s*TYPE|CONSTRUCTION\s*TYPE\s*CODE)\s*:?$/i, { nearY });
     bk.fromStation = fixStation(val(phs, /^(BEGIN\s*STATIONING|FROM\s*STATION)\s*:?$/i, { window: 3.5, nearY }));
@@ -1515,6 +1518,14 @@ function parseAgreementEstimate(items, { fileName = '', usedOCR = false } = {}) 
       prev.description = fixDescription(prev.description + ' ' + line.items.map(i => i.str).join(' ')); lastItemLine = line;
       const b2 = lineBox(line); if (prev.src && b2) prev.src = { ...prev.src, x0: Math.min(prev.src.x0, b2.x0), x1: Math.max(prev.src.x1, b2.x1), y1: Math.max(prev.src.y1, b2.y1) };
     }
+  }
+
+  // ── County of each breakout: the summary table ("7 I000 ROADWAY Mineral County 1,000.00 ...") ──
+  const CO = /\b(?:(?:Churchill|Clark|Douglas|Elko|Esmeralda|Eureka|Humboldt|Lander|Lincoln|Lyon|Mineral|Nye|Pershing|Storey|Washoe|White Pine) County|Carson City)\b/gi;
+  for (const line of lines) {
+    const m = line.text.match(/^(\d{1,3}|[A-Z]\d)\s+[A-Z][A-Z0-9]{3}\s/), co = m && /\d[.,]\d{2}\b/.test(line.text) && line.text.match(CO); if (!co) continue;
+    const no = /^\d+$/.test(m[1]) ? m[1].padStart(2, '0') : m[1], b = contract.breakouts.find(x => x.no === no);
+    if (b && !b.county) b.county = [...new Set(co)].join(', ');
   }
 
   // ── Checks ──
@@ -1613,7 +1624,7 @@ function cancelImport() {
 
 function importedBreakouts(p) {
   return p.breakouts.map(b => ({ no: b.no, description: b.description, constructionType: b.constructionType,
-    fromStation: b.fromStation, toStation: b.toStation, note: '', total: b.total, ...(b.contingency ? { contingency: b.contingency } : {}),
+    fromStation: b.fromStation, toStation: b.toStation, ...(b.county ? { county: b.county } : {}), note: '', total: b.total, ...(b.contingency ? { contingency: b.contingency } : {}),
     items: b.items.map(i => ({ id: i.id, bidItem: i.bidItem, unitMeas: i.unitMeas, description: i.description, quantity: i.quantity,
       unitPrice: i.unitPrice, itemCost: i.itemCost, note: '', ...((i.check === 'mismatch' || i.check === 'incomplete') ? { importFlag: i.importFlag } : {}) })) }));
 }

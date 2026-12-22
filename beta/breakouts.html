@@ -126,8 +126,8 @@
       <div class="row" style="margin-top:8px" id="modeBtns"></div>
     </div>
     <div class="panel shut" id="bkPanel">
-      <button class="fold" id="bkFold"><h2>Breakouts and their stations</h2><span class="muted" id="bkSum"></span><span class="chev">&#9662;</span></button>
-      <div class="body"><p class="muted" style="margin:6px 0">Tap a breakout to correct its stations. The AEB itself is not changed.</p><div class="bks" id="bks"></div></div>
+      <button class="fold" id="bkFold"><h2>Breakouts, counties and stations</h2><span class="muted" id="bkSum"></span><span class="chev">&#9662;</span></button>
+      <div class="body"><p class="muted" style="margin:6px 0">Tap a breakout to correct its county or stations. The AEB itself is not changed.</p><div id="cos"></div><div class="bks" id="bks"></div></div>
     </div>
     <div class="chips" id="show"></div>
     <div class="filters">
@@ -149,12 +149,13 @@
 const B = FTBreak, X = FTSli, $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let _tt; function toast(m, ms = 2600) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), ms); }
+const title = s => s.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const fmtQ = v => v == null ? '?' : (Math.round(v * 1000) / 1000).toLocaleString('en-US');
 const fmtBid = k => k.length === 7 ? k.slice(0, 3) + ' ' + k.slice(3) : k;
 let projects = [], projId = '', ctx = null, show = 'all', src = 'all', bkF = '', by = 'bid', open = new Set(), sel = new Set(), limit = new Map();
 const MODE_TXT = {
-  auto: 'Every line goes to the breakout that has its bid item and covers its station. You can change any of them, and your changes stay. Lines that fit more than one breakout are left for you to pick.',
+  auto: 'Every line goes to the breakout that has its bid item and matches its county, station and type of work. You can change any of them, and your changes stay. Lines that fit more than one breakout are left for you to pick.',
   suggest: 'Each line shows the breakouts that have its bid item, the best match first. Nothing is assigned until you tap one.',
   manual: 'Pick the breakout for each line yourself, from the full list.',
 };
@@ -209,23 +210,32 @@ function renderBreakouts() {
   const labels = new Set(ctx.lines.flatMap(l => l.at ? l.at.pts.map(p => p.a) : []).filter(Boolean)), n = new Map(), out = new Map();
   for (const l of ctx.lines) for (const p of ctx.res.get(l.id).parts) {
     n.set(p.b.key, (n.get(p.b.key) || 0) + 1);
-    if (l.at && p.b.ranges.length && B.inside(l.at, p.b.ranges) < 0.98) out.set(p.b.key, (out.get(p.b.key) || 0) + 1);
+    if (l.at && p.b.ranges.length && !p.b.wide && B.inside(l.at, p.b.ranges) < 0.98) out.set(p.b.key, (out.get(p.b.key) || 0) + 1);
   }
-  const same = b => b.ranges.length ? ctx.breakouts.filter(o => o !== b && B.rangeText(o.ranges) === B.rangeText(b.ranges) && [...b.items.keys()].some(k => o.items.has(k))) : [];
-  const noSta = ctx.breakouts.filter(b => !b.ranges.length).length;
-  $('bkSum').textContent = noSta ? `${noSta} without stations` : '';
+  const same = b => b.ranges.length && !b.wide ? ctx.breakouts.filter(o => o !== b && !o.wide && o.counties.join() === b.counties.join() && B.rangeText(o.ranges) === B.rangeText(b.ranges) && [...b.items.keys()].some(k => o.items.has(k))) : [];
+  const noSta = ctx.breakouts.filter(b => !b.ranges.length).length, cos = Object.entries(ctx.counties), nWide = ctx.breakouts.filter(b => b.wide).length;
+  $('bkSum').textContent = cos.length ? cos.map(([c]) => title(c)).join(', ') : noSta ? `${noSta} without stations` : '';
+  // the stretch between two counties that the plans' headings leave open
+  const gaps = []; if (cos.length && !cos.some(([, c]) => c.edited)) for (const [c, o] of cos) for (const x of o.ranges) if (x.t < B.FAR) {
+    const n = cos.flatMap(([d, q]) => q.ranges.filter(y => d !== c && y.a === x.a && y.f >= x.t).map(y => ({ d, f: y.f }))).sort((a, b) => a.f - b.f)[0];
+    if (n && n.f > x.t) gaps.push(`The ${title(c)} / ${title(n.d)} line is somewhere between "${x.a}" ${B.fmtSta(x.t)} and ${B.fmtSta(n.f)}. Tap each county and type the exact station.`); }
+  const lost = new Map(); if (cos.length) for (const l of ctx.lines) if (!l.cty && l.at) for (const x of new Set(l.at.pts.map(p => p.a))) if (x && !cos.some(([, o]) => o.ranges.some(r => r.a === x || !r.a))) lost.set(x, (lost.get(x) || 0) + 1);
+  if (lost.size) gaps.push(`${[...lost].map(([x, k]) => `Alignment "${x}" (${plural(k, 'line')})`).join(', ')} isn\u2019t tied to a county. Tap its county and add the alignment there, with no stations if all of it is in that county.`);
+  $('cos').innerHTML = (nWide && cos.length ? '<p class="muted" style="margin:6px 0">This AEB gives the whole project\u2019s stations to most breakouts, so the county and the type of work decide.</p>' : '') +
+    cos.map(([c, o]) => `<button class="bk" data-co="${esc(c)}"><span class="m"><span class="d">${esc(title(c))}${/CITY/.test(c) ? '' : ' County'}</span><div class="muted">${o.ranges.length ? esc(B.rangeText(o.ranges)) : 'Where it is on the plans is not known'} <span class="tag">${o.edited ? 'edited' : 'from the structure lists'}</span></div></span><span class="muted">Edit</span></button>`).join('') +
+    gaps.map(g => `<div class="box">${esc(g)}</div>`).join('');
   $('bks').innerHTML = ctx.breakouts.map(b => {
     const w = [], s = same(b), odd = b.ranges.filter(r => r.a && labels.size && !labels.has(r.a)).map(r => r.a);
-    if (!b.ranges.length && !b.edited) w.push(WHY[b.aeb.why] + (b.from || b.to ? `: ${b.from} ${b.to}`.trimEnd() : ''));
+    if (!b.ranges.length && !b.edited && !/^C\d/.test(b.no)) w.push(WHY[b.aeb.why] + (b.from || b.to ? `: ${b.from} ${b.to}`.trimEnd() : ''));
     if (s.length) w.push(`Same stations as ${s.map(o => o.no).join(', ')}, so stations can\u2019t tell them apart`);
     if (odd.length) w.push(`Nothing on the plans is on alignment ${odd.join(', ')}`);
     if (out.get(b.key)) w.push(`${plural(out.get(b.key), 'line')} assigned here ${out.get(b.key) === 1 ? 'is' : 'are'} outside its stations`);
     return `<button class="bk" data-bk="${esc(b.key)}"><span class="no">${esc(b.no)}</span><span class="m"><span class="d">${esc(b.desc)}</span>${multi() ? ` <span class="muted">${esc(b.contract)}</span>` : ''}
-      <div class="muted">${b.ranges.length ? esc(B.rangeText(b.ranges)) : 'No stations'}${b.edited ? ' <span class="tag">edited</span>' : ''} \u00b7 ${plural(n.get(b.key) || 0, 'line')}</div>
+      <div class="muted">${b.counties.length ? esc(b.counties.map(title).join(', ')) + ' \u00b7 ' : ''}${b.wide ? 'Whole project' : b.ranges.length ? esc(B.rangeText(b.ranges)) : 'No stations'}${b.edited ? ' <span class="tag">edited</span>' : ''} \u00b7 ${plural(n.get(b.key) || 0, 'line')}</div>
       ${w.map(x => `<div class="muted warn">${esc(x)}</div>`).join('')}</span><span class="muted">Edit</span></button>`; }).join('');
 }
 
-const hay = l => [l.name, l.bid, fmtBid(l.bid), l.bidDesc, l.desc, l.sta, l.component, l.list, l.county, l.tab].join(' ').toUpperCase();
+const hay = l => [l.name, l.bid, fmtBid(l.bid), l.bidDesc, l.desc, l.sta, l.component, l.list, l.cty || l.county, l.tab].join(' ').toUpperCase();
 function filtered() {
   const q = $('q').value.trim().toUpperCase().split(/\s+/).filter(Boolean);
   return ctx.lines.filter(l => {
@@ -274,8 +284,8 @@ function compareHtml(l) {
   if (!l.bid) return bidPickHtml(l);
   const ts = B.totals(ctx).filter(t => t.key === l.bid), hs = ts.some(t => t.struct != null), hc = ts.some(t => t.sched != null);
   if (!ts.length) return `<div class="cmp warn">This bid item is not in the project\u2019s AEB.</div>${l.src === 'sched' ? bidPickHtml(l) : ''}`;
-  return `<div class="cmp"><table><tr><th>Breakout</th><th>Stations</th><th>AEB</th>${hs ? '<th>Structure lists</th>' : ''}${hc ? '<th>Schedules</th>' : ''}</tr>` +
-    ts.map(t => `<tr><td><b>${esc(t.b.no)}</b> ${esc(t.b.desc)}</td><td>${esc(B.rangeText(t.b.ranges) || 'none')}</td><td>${t.aeb == null ? 'not in it' : fmtQ(t.aeb)} ${esc(t.unit)}</td>${hs ? `<td>${t.struct == null ? '' : fmtQ(t.struct)}</td>` : ''}${hc ? `<td>${t.sched == null ? '' : fmtQ(t.sched)}</td>` : ''}</tr>`).join('') + '</table></div>';
+  return `<div class="cmp"><table><tr><th>Breakout</th><th>Where</th><th>AEB</th>${hs ? '<th>Structure lists</th>' : ''}${hc ? '<th>Schedules</th>' : ''}</tr>` +
+    ts.map(t => `<tr><td><b>${esc(t.b.no)}</b> ${esc(t.b.desc)}</td><td>${esc([t.b.counties.map(title).join(', '), t.b.wide ? 'whole project' : B.rangeText(t.b.ranges)].filter(Boolean).join(' \u00b7 ') || 'none')}</td><td>${t.aeb == null ? 'not in it' : fmtQ(t.aeb)} ${esc(t.unit)}</td>${hs ? `<td>${t.struct == null ? '' : fmtQ(t.struct)}</td>` : ''}${hc ? `<td>${t.sched == null ? '' : fmtQ(t.sched)}</td>` : ''}</tr>`).join('') + '</table></div>';
 }
 function bidPickHtml(l) {
   const cs = X.candidates(l.component, l.unit, ctx.bidItems, 4);
@@ -290,7 +300,7 @@ function lineHtml(l) {
   const best = p.b && cs.find(b => b.key === p.b), sug = mode === 'suggest' && !r.how ? (best ? [best, ...cs.filter(b => b !== best)] : cs).slice(0, 4) : [];
   const why = r.how ? r.check : mode === 'manual' ? '' : sug.length && best ? p.check : p.why;
   const title = by === 'item' ? (l.bid ? `${fmtBid(l.bid)} ${l.bidDesc}` : l.component) : `${l.name}${l.src === 'sched' ? ' \u00b7 ' + l.list : ''}`;
-  const sub = by === 'item' ? (l.src === 'sched' && l.bid ? l.component : '') : [l.desc, l.sta && l.sta !== l.desc ? 'Sta. ' + l.sta : ''].filter(Boolean).join(' \u00b7 ');
+  const sub = by === 'item' ? (l.src === 'sched' && l.bid ? l.component : '') : [l.desc, l.sta && l.sta !== l.desc ? 'Sta. ' + l.sta : '', l.cty ? title(l.cty) : ''].filter(Boolean).join(' \u00b7 ');
   return `<div class="ln" data-id="${esc(l.id)}"><input type="checkbox" data-sel${sel.has(l.id) ? ' checked' : ''} aria-label="Select">
     <div><div class="t">${esc(title)}</div><div class="muted">${esc(sub)}</div></div>
     <div class="q">${l.ls ? 'LS' : fmtQ(l.qty) + ' ' + esc(l.unit)}</div>
@@ -348,37 +358,57 @@ $('bkFold').onclick = () => $('bkPanel').classList.toggle('shut');
 const closeModal = () => $('modal').classList.add('hidden');
 $('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
 $('bks').onclick = e => { const b = e.target.closest('[data-bk]'); if (b) openRanges(b.dataset.bk); };
-function openRanges(key) {
-  const b = ctx.breakouts.find(x => x.key === key), aeb = `${b.from} to ${b.to}`.replace(/^ to $/, '').trim(), cover = B.rangeFromLines(ctx, key);
-  const rowHtml = r => `<div class="rg"><input class="input" data-a value="${esc(r.a)}" placeholder="any" aria-label="Alignment"><input class="input" data-f value="${r.f == null ? '' : B.fmtSta(r.f)}" placeholder="10+00" aria-label="From station"><input class="input" data-t value="${r.t == null ? '' : B.fmtSta(r.t)}" placeholder="24+50" aria-label="To station"><button class="btn btn-secondary" data-del aria-label="Remove">\u2715</button></div>`;
+$('cos').onclick = e => { const b = e.target.closest('[data-co]'); if (b) openCounty(b.dataset.co); };
+// The station ranges form: { head, ranges, cover, back (text of the undo button, '' for none), extra, save(ranges), undo() }
+function rangeForm(o) {
+  const st = (v, end) => v == null || (end ? v >= B.FAR : v === 0) ? '' : B.fmtSta(v);
+  const rowHtml = r => `<div class="rg"><input class="input" data-a value="${esc(r.a)}" placeholder="any" aria-label="Alignment"><input class="input" data-f value="${st(r.f)}" placeholder="start" aria-label="From station"><input class="input" data-t value="${st(r.t, true)}" placeholder="end" aria-label="To station"><button class="btn btn-secondary" data-del aria-label="Remove">\u2715</button></div>`;
   const fill = rs => { $('rgs').innerHTML = (rs.length ? rs : [{ a: '' }]).map(rowHtml).join(''); };
-  $('sheet').innerHTML = `<h3>Breakout ${esc(b.no)}: ${esc(b.desc)}</h3><p class="muted">AEB stations: ${esc(aeb || 'none')}</p>
+  $('sheet').innerHTML = `${o.head}
     <div class="rg" style="margin-top:10px"><span class="l">Alignment</span><span class="l">From</span><span class="l">To</span><span></span></div><div id="rgs"></div>
-    <div class="row"><button class="btn btn-secondary" id="rgAdd">+ Another range</button>${cover.length ? '<button class="btn btn-secondary" id="rgCover">Use the stations of its lines</button>' : ''}${b.edited ? '<button class="btn btn-secondary" id="rgAeb">Back to the AEB</button>' : ''}</div>
-    <p class="muted" style="margin-top:8px">Leave the alignment empty to match any. Leave the stations empty if this breakout has none.</p><div id="rgErr" class="box hidden"></div>
+    <div class="row"><button class="btn btn-secondary" id="rgAdd">+ Another range</button>${o.cover && o.cover.length ? '<button class="btn btn-secondary" id="rgCover">Use the stations of its lines</button>' : ''}${o.back ? `<button class="btn btn-secondary" id="rgBack">${esc(o.back)}</button>` : ''}</div>
+    <p class="muted" style="margin-top:8px">Leave From or To empty for the start or end of the alignment, and the alignment empty to match any. A row left empty is ignored.</p><div id="rgErr" class="box hidden"></div>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-secondary" id="rgCancel">Cancel</button><button class="btn btn-primary" id="rgSave">Save</button></div>`;
-  fill(b.ranges); $('modal').classList.remove('hidden');
+  fill(o.ranges); $('modal').classList.remove('hidden');
   $('rgAdd').onclick = () => $('rgs').insertAdjacentHTML('beforeend', rowHtml({ a: '' }));
   $('rgs').onclick = e => { if (e.target.dataset.del !== undefined) e.target.closest('.rg').remove(); };
-  if ($('rgCover')) $('rgCover').onclick = () => fill(cover);
-  const done = async () => { closeModal(); B.rebuild(ctx); render(); await save(); const c = B.count(ctx); toast(`Stations saved. ${c.none ? plural(c.none, 'line') + ' still need a breakout' : 'Every line has a breakout'}`); };
-  // drop what was saved under this breakout's older key too (the AEB imported again)
-  const drop = () => { const ids = new Set(ctx.breakouts.map(x => x.key)); for (const k of Object.keys(ctx.rec.ranges)) if (k === key || (!ids.has(k) && k.endsWith('|' + b.no))) delete ctx.rec.ranges[k]; };
-  if ($('rgAeb')) $('rgAeb').onclick = async () => { drop(); await done(); };
+  if ($('rgCover')) $('rgCover').onclick = () => fill(o.cover);
+  const done = async () => { closeModal(); B.rebuild(ctx); render(); await save(); const c = B.count(ctx); toast(`Saved. ${c.none ? plural(c.none, 'line') + ' still need a breakout' : 'Every line has a breakout'}`); };
+  if ($('rgBack')) $('rgBack').onclick = async () => { o.undo(); await done(); };
   $('rgCancel').onclick = closeModal;
   $('rgSave').onclick = async () => {
     const out = []; let bad = '';
     for (const d of $('rgs').children) {
       const [a, f, t] = ['a', 'f', 't'].map(k => d.querySelector(`[data-${k}]`).value.trim());
-      if (!f && !t) continue;
-      const F1 = B.parseStation(f, true), T1 = B.parseStation(t, true);
-      if (!F1 || !T1) { bad = `Type both stations like 10+00 (${f || 'empty'} to ${t || 'empty'})`; break; }
+      if (!a && !f && !t) continue;
+      const F1 = f ? B.parseStation(f, true) : { a: '', sta: 0 }, T1 = t ? B.parseStation(t, true) : { a: '', sta: B.FAR };
+      if (!F1 || !T1) { bad = `Type stations like 10+00 (${f || 'start'} to ${t || 'end'})`; break; }
       out.push({ a: a.toUpperCase().replace(/[^A-Z0-9]/g, '') || F1.a || T1.a, f: Math.min(F1.sta, T1.sta), t: Math.max(F1.sta, T1.sta) });
     }
     if (bad) { $('rgErr').textContent = bad; $('rgErr').classList.remove('hidden'); return; }
-    drop(); if (B.rangeText(out) !== B.rangeText(b.aeb.r)) ctx.rec.ranges[key] = out;
-    await done();
+    o.save(out); await done();
   };
+}
+function openRanges(key) {
+  const b = ctx.breakouts.find(x => x.key === key), aeb = `${b.from} to ${b.to}`.replace(/^ to $/, '').trim(), ids = new Set(ctx.breakouts.map(x => x.key));
+  // drop what was saved under this breakout's older key too (the AEB imported again)
+  const drop = m => { for (const k of Object.keys(m)) if (k === key || (!ids.has(k) && k.endsWith('|' + b.no))) delete m[k]; };
+  const cs = [...new Set([...Object.keys(ctx.counties), ...b.counties])], was = b.counties.join(','), hand = Object.keys(ctx.rec.county).some(k => k.endsWith('|' + b.no));
+  const co = cs.length ? `<p class="muted" style="margin:10px 0 4px"><b>County</b></p><select class="input" id="rgCo" aria-label="County"><option value="">Any county</option>${cs.map(c => `<option value="${esc(c)}"${was === c ? ' selected' : ''}>${esc(title(c))}</option>`).join('')}${b.counties.length > 1 ? `<option value="${esc(was)}" selected>${esc(b.counties.map(title).join(' and '))}</option>` : ''}</select>` : '';
+  rangeForm({
+    head: `<h3>Breakout ${esc(b.no)}: ${esc(b.desc)}</h3><p class="muted">AEB stations: ${esc(aeb || 'none')}${b.wide ? ' (the whole project, so they are not used to pick)' : ''}</p>${co}`,
+    ranges: b.ranges, cover: B.rangeFromLines(ctx, key), back: b.edited || hand ? 'Back to the AEB' : '',
+    undo: () => { drop(ctx.rec.ranges); drop(ctx.rec.county); },
+    save: out => {
+      drop(ctx.rec.ranges); if (B.rangeText(out) !== B.rangeText(b.aeb.r)) ctx.rec.ranges[key] = out;
+      const v = $('rgCo') ? $('rgCo').value : was; if (v !== was) { drop(ctx.rec.county); ctx.rec.county[key] = v ? v.split(',') : []; }
+    },
+  });
+}
+function openCounty(c) {
+  const o = ctx.counties[c];
+  rangeForm({ head: `<h3>Where ${esc(title(c))}${/CITY/.test(c) ? '' : ' County'} is</h3><p class="muted">Notes and schedule items inside these stations are taken to be in this county. A note under a county heading keeps its own.</p>`,
+    ranges: o.ranges, back: o.edited ? 'Back to the structure lists' : '', undo: () => { delete ctx.rec.counties[c]; }, save: out => { ctx.rec.counties[c] = out; } });
 }
 
 // ── Split one line between breakouts ──

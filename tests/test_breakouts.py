@@ -190,3 +190,54 @@ def test_sli_export_carries_the_breakout(new_page):
     ws = [[c for c in r] for r in wb['COND SCHED WORKSHEET'].iter_rows(values_only=True)]
     h = next(r for r in ws if 'FT NUMBER' in r); n, b = h.index('FT NUMBER'), h.index('FT BREAKOUT')
     assert {r[n]: r[b] for r in ws[ws.index(h) + 1:]} == {'0101': '01', '0102': '01, 02'}
+
+
+COUNTY = """async P => {
+  await ftSaveProject({ id: P, name: 'Two counties', contractNumber: '3997', created: '2026-12-01' });
+  const it = (bidItem, quantity) => ({ id: 'b' + bidItem + Math.random(), bidItem, description: 'ITEM ' + bidItem, unitMeas: 'EACH', quantity });
+  const b = (no, description, county, items) => ({ no, description, constructionType: '', fromStation: '100+00.00', toStation: '900+00.00', ...(county ? { county } : {}), items });
+  await ftSaveBidContract({ id: 'k1', contractNo: '3997', breakouts: [
+    b('01', 'HYDRAULICS SR-999 LYON', '', [it('2020285', 3)]), b('02', 'HYDRAULICS SR-999 MINERAL', '', [it('2020285', 2)]),
+    b('03', 'ROADWAY', 'Lyon County', [it('2020285', 1), it('2030140', 5), it('6231820', 9)]), b('04', 'SLI', 'Mineral County', [it('6231820', 9)]), b('05', 'SLI', 'Lyon County', [it('6231820', 9)]),
+    { ...b('06', 'TRAINING', 'Lyon County, Mineral County', [it('6280120', 1)]), fromStation: '10+00.00' }] });
+  const row = (n, note, sta, county, q) => ({ id: 'r' + n, sheet: '3', county, group: '', note, desc: '', sta, q });
+  const L = (kind, label, key, rows) => ({ kind, label, items: [{ key, no: key, desc: '', unit: 'EACH' }], rows });
+  await ftSaveStructureLists({ projectId: P, lists: [
+    L('drainage', 'Drainage Structure List', '2020285', [row(1, 'D1', '"LE" 120+00', 'LYON', { '2020285': 1 }), row(2, 'D2', '"X" 200+00', 'LYON', { '2020285': 2 }), row(3, 'D3', '"X" 400+00', 'MINERAL', { '2020285': 2 })]),
+    L('lighting', 'Lighting & ITS Structure List', '6231820', [row(4, 'L1', '"X" 500+00', '', { '6231820': 1 }), row(5, 'L2', '"X" 300+00', '', { '6231820': 1 }), row(6, 'L3', '"X" 180+00 TO "X" 190+00', '', { '6231820': 1 }), row(7, 'L4', '"CA" 99+50', '', { '6231820': 1 })])] });
+}"""
+
+
+def test_whole_project_stations_go_by_county_and_type_of_work(new_page):
+    pg = new_page(); open_beta_with_sample(pg); pg.evaluate(COUNTY, P); open_page(pg)
+    assert pg.evaluate("ctx.breakouts.map(b => b.wide)") == [True] * 6
+    n = lambda k, bid: got(pg)[f'Sheet 3 · Note {k} / {bid}']
+    assert [n(k, '2020285')[:3] for k in ('D1', 'D2', 'D3')] == [['01', 'auto', ''], ['01', 'auto', ''], ['02', 'auto', '']]   # 03 has it too, but isn't the hydraulics breakout
+    assert n('L1', '6231820')[0] == '04' and n('L3', '6231820')[0] == '05'
+    assert 'which county' in n('L2', '6231820')[3] and 'which county' in n('L4', '6231820')[3]
+    # the stretch between the last Lyon note and the first Mineral one is asked for, and so is the alignment with no county
+    pg.click('#bkFold'); txt = pg.inner_text('#cos')
+    assert '"X" 200+00 and 400+00' in txt and 'Alignment "CA" (1 line)' in txt
+    pg.click('[data-co="LYON"]')
+    assert [[i.input_value() for i in r.locator('input').all()] for r in pg.locator('#rgs .rg').all()] == [['LE', '', ''], ['X', '', '200+00']]
+    pg.locator('#rgs .rg').nth(1).locator('[data-t]').fill('349+46.85'); pg.click('#rgAdd'); pg.locator('#rgs [data-a]').last.fill('ca'); pg.click('#rgSave')
+    pg.wait_for_selector('#modal', state='hidden')
+    assert n('L2', '6231820')[0] == '05' and n('L4', '6231820')[0] == '05'
+    # a breakout's county can be corrected
+    pg.locator('.bk', has_text='HYDRAULICS SR-999 LYON').click(); pg.select_option('#rgCo', 'MINERAL'); pg.click('#rgSave')
+    pg.wait_for_selector('#modal', state='hidden')
+    assert n('D1', '2020285')[0] == '03'
+    open_page(pg)
+    assert n('D1', '2020285')[0] == '03' and n('L4', '6231820')[0] == '05'
+
+
+def test_aeb_import_reads_long_descriptions_and_county(new_page):
+    """Descriptions of three lines sit above and below their label; the county is in the summary table (made-up AEB text)."""
+    pg = new_page(); pg.goto(pg.base + 'bidestimate.html')
+    r = pg.evaluate("""() => { const out = [], put = (x, y, s, page = 1) => { let at = x; for (const w of s.split(' ')) { out.push({ str: w, x0: at, x1: at + w.length * 4.4, y, h: 7.4, page }); at += w.length * 4.4 + 2.2; } };
+      put(30, 100, 'CONTRACT # :'); put(178, 100, '3997'); put(30, 131, 'BREAKOUT NO. :'); put(178, 131, '7');
+      put(178, 147, 'ROADWAY WITH OPEN GRADE'); put(30, 156, 'BREAKOUT DESCRIPTION :'); put(178, 156, 'SAFETY'); put(178, 165, 'SR-999 MINERAL'); put(545, 156, 'BEGIN STATIONING :'); put(650, 156, '100+00.00');
+      put(30, 181, 'PHASE :'); put(178, 181, 'C2C'); put(545, 181, 'END STATIONING :'); put(650, 181, '900+00.00');
+      put(80, 100, '7 I000 ROADWAY Mineral County 1,000.00', 2);
+      const b = importedBreakouts(parseAgreementEstimate(out))[0]; return [b.no, b.description, b.county, b.fromStation, b.toStation]; }""")
+    assert r == ['07', 'ROADWAY WITH OPEN GRADE SAFETY SR-999 MINERAL', 'Mineral County', '100+00.00', '900+00.00']
