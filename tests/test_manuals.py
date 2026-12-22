@@ -69,6 +69,7 @@ def test_links_and_escaping(new_page):
         assert a[0].startswith('https://') and a[1:] == ['_blank', 'noopener']
     assert all(l['url'].startswith('https://') and l['year'].isdigit() for l in pg.evaluate('FTManuals.DOCS.flatMap(d => d.editions)'))
     assert '&lt;b&gt;' in pg.evaluate("FTManuals.rowsHtml([{ year: '2024', title: '<b>x</b>', kind: '' }])")
+    assert pg.evaluate("FTManuals.linkFor({ year: '2014', kind: 'stdspecs' })")['exact']
     # an edition with no PDF of its own goes to NDOT's page and says so
     l = pg.evaluate("FTManuals.linkFor({ year: '1901', kind: 'stdplans' })")
     assert not l['exact'] and 'standard-specifications-and-plans' in l['url']
