@@ -21,6 +21,11 @@ BETA_DIFFERS = {'index.html', 'project_manager.html', 'sw.js', 'manifest.json', 
 # One entry per line, so parallel branches don't conflict here.
 BETA_FIRST = set((
     'sync.html',
+    # signs and striping (lib/signsheets.js)
+    'planset.html',
+    'structures.html',
+    'quantities.html',
+    'export.html',
 ))
 BETA_DIFFERS = BETA_DIFFERS | BETA_FIRST
 BETA_ONLY = {'lib/betaseed.js', 'lib/sample_alignment.xml'}

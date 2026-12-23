@@ -254,11 +254,17 @@
       for (const t of tot.values()) {
         const rows = L.rows.filter(r => r.q[t.key] !== undefined && (!t.county || r.county.toUpperCase() === t.county)), got = rows.reduce((s, r) => s + num(r.q[t.key]), 0);
         const dec = (String(t.v).split('.')[1] || '').length, it = L.items.find(i => i.key === t.key) || {};
-        L.totals.push({ label: (t.county ? t.county + ' COUNTY ' : 'PROJECT ') + 'TOTAL', county: t.county, page: t.page, q: { [t.key]: t.v } });
+        const id = t.county + '|' + t.page; let T = L.totals.find(x => x.id === id);
+        if (!T) L.totals.push(T = { id, label: (t.county ? t.county + ' COUNTY ' : 'PROJECT ') + 'TOTAL', county: t.county, scope: t.county, page: t.page, sheet: (pgs.find(g => g.page === t.page) || {}).sheet || '', q: {} });
+        T.q[t.key] = t.v;
         // every panel's area is rounded by itself, so many of them can be a few hundredths off
         if (Math.abs(got - t.v) <= Math.max(0.011, Math.min(0.1, rows.length * 0.005), 0.5 * Math.pow(10, -dec)) + 1e-9) L.ok++;
-        else L.warnings.push(`${t.county ? t.county + ' County total' : 'Project total'} (page ${t.page}): ${it.no || t.key} shows ${t.v}, the ${kind === 'sign' ? 'signs' : 'counties'} read add up to ${+got.toFixed(3)}`);
+        else {
+          (T.off = T.off || {})[t.key] = +got.toFixed(3);
+          L.warnings.push(`${t.county ? t.county + ' County total' : 'Project total'} (page ${t.page}): ${it.no || t.key} shows ${t.v}, the ${kind === 'sign' ? 'signs' : 'counties'} read add up to ${+got.toFixed(3)}`);
+        }
       }
+      L.totals.forEach(t => delete t.id);
       if (noArea) L.notes.push(`${noArea} sign panel${noArea === 1 ? ' has' : 's have'} a bid item but no area on the sheet, so nothing is added for ${noArea === 1 ? 'it' : 'them'}`);
       if (!L.notes.length) delete L.notes;
       if (kind === 'striping') { const cs = [...new Set(L.rows.map(r => r.county))]; L.rows.sort((a, b) => cs.indexOf(a.county) - cs.indexOf(b.county)); }

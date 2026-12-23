@@ -329,7 +329,7 @@ function noteCard(L, r) {
     <div class="note-header" onclick="${selectMode ? 'toggleSel(this.parentElement.dataset.key)' : 'toggleCard(this)'}">
       ${selectMode ? `<input type="checkbox" class="sel" aria-label="Select" ${selected.has(key) ? 'checked' : ''} onclick="event.stopPropagation();toggleSel(this.closest('.note-card').dataset.key)">` : ''}
       <span class="note-badge badge-${escHtml(L.kind)}">${escHtml(badge)}</span>
-      <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? groupName(r.group) : '(no description)'))}</div>${r.struct ? `<div class="note-sta">Sheets ${escHtml(r.sheets || r.sheet)}</div>` : staLine(r)}</div>
+      <div class="note-info"><div class="note-title">${escHtml(L.kind === 'sign' ? signTitle(r) : r.desc || (r.group ? groupName(r.group) : '(no description)'))}</div>${r.struct ? `<div class="note-sta">Sheets ${escHtml(r.sheets || r.sheet)}</div>` : staLine(r)}</div>
       <div class="note-side">${pill(key)}<span class="note-count">${L.kind === 'sign' ? plural(r.panels.length, 'panel') : L.kind === 'striping' ? keys.map(k => `${fmtQ(r.q[k])} ${escHtml((items.get(k) || {}).unit || '')}`).join('') : plural(keys.length, 'item')}${photoCount(key) ? ` \u00b7 ${plural(photoCount(key), 'photo')}` : ''}</span></div><span class="chev">▾</span>
     </div>
     <div class="note-body">${fieldRow(key)}${keys.map(k => { const it = items.get(k) || {}; const v = r.q[k];
@@ -340,6 +340,7 @@ function noteCard(L, r) {
       ${wideNote(r) ? '<div class="item-row muted">Project-wide note: hidden on the map unless turned on in the map filter.</div>' : ''}
     </div></div>`;
 }
+const signTitle = r => { const m = [...new Set(r.panels.map(x => x.msg).filter(Boolean))]; return m.slice(0, 3).join('; ') + (m.length > 3 ? ` and ${m.length - 3} more` : ''); };
 // The panels of a sign location, as on the sign summary: new ones, removals, and the posts under them
 function panelTable(r) {
   const cell = o => o ? `<td>${escHtml(o.size || '')}${o.area != null ? `<div class="dim">${fmtQ(o.area)} SQFT</div>` : o.bid ? '<div class="dim warn">no area on the sheet</div>' : ''}</td>` : '<td></td>', has = k => r.panels.some(x => x[k]);

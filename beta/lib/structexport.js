@@ -53,6 +53,7 @@ function smTable(L, q) {
 }
 function csvCell(v) { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 const ITEM_COLS = ['Bid Item', 'Description', 'Unit', 'Structure List Qty', 'Notes', 'Lists', 'AEB Qty', 'AEB Breakouts', 'Difference'];
+const itemCols = lists => lists.length && lists.every(isSign) ? ITEM_COLS.map(c => ({ 'Structure List Qty': 'Plan Qty', Notes: 'Rows' })[c] || c) : ITEM_COLS;
 // One row per bid item (totals of the given lists), with the AEB quantity and the difference
 function itemRows(lists, q) {
   const out = [];
@@ -147,8 +148,8 @@ function file({ lists, sums, view, q, fmt }) {
     else data = ts.map(t => [t.head, ...t.rows, t.total].map(r => r.map(csvCell).join(',')).join('\r\n')).join('\r\n\r\n');
   } else if (view === 'item') {
     const rows = itemRows(lists, q); n = rows.length;
-    if (xl) data = FTXlsx.build([{ name: 'By bid item', rows: [ITEM_COLS, ...rows.map(r => r.map((v, i) => i === 0 ? { v, bold: true } : v))] }]);
-    else data = [ITEM_COLS, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
+    if (xl) data = FTXlsx.build([{ name: 'By bid item', rows: [itemCols(lists), ...rows.map(r => r.map((v, i) => i === 0 ? { v, bold: true } : v))] }]);
+    else data = [itemCols(lists), ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
   } else if (xl) {
     // A tab per list, laid out like the plan sheet, then the bid item totals of the lists exported
     const sheets = [];
@@ -169,7 +170,7 @@ function file({ lists, sums, view, q, fmt }) {
     // bridges: the items listed structure by structure, a tab right after the bridge table
     const sr = structRows(lists, q);
     if (sr.length) sheets.push({ name: 'Items by structure', rows: [STRUCT_COLS, ...sr.map((r, i) => i && sr[i - 1][0] === r[0] ? r : r.map((v, j) => j < 2 ? { v, bold: true } : v))], widths: [12, 45, 8, 11, 50, 8, 12] });
-    if (n) sheets.push({ name: 'Bid item totals', rows: [ITEM_COLS, ...itemRows(lists, q).map(r => r.map((v, i) => i === 0 ? { v, bold: true } : v))] });
+    if (n) sheets.push({ name: 'Bid item totals', rows: [itemCols(lists), ...itemRows(lists, q).map(r => r.map((v, i) => i === 0 ? { v, bold: true } : v))] });
     data = n ? FTXlsx.build(sheets) : null;
   } else if (lists.length === 1 && isSign(lists[0])) {
     const L = lists[0], rs = L.rows.filter(r => matches(L, r, q)), t = L.kind === 'sign' ? signTable(L, rs) : countyTable(L, rs); n = rs.length;

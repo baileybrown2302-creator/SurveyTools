@@ -55,7 +55,8 @@ what they do. What the names don't tell you:
   It takes several PDFs at once, the AEB included (`lib/aebread.js`, FTAeb, shared with `bidestimate.html`). It joins the plan sets into
   one page numbering while reading (`joinPlans`); use `pagesText` / `ownPages` for anything shown or saved. Leaving the page stops the
   reading, so while busy the other tools open in a frame over it (`openBg`); the Office shell keeps its frame loaded behind the others (`parkReading`).
-  Parsers: `lib/plansheets.js` (FTPlans, with OCR), `lib/schedules.js` (FTSched), `lib/structlists.js` (FTStruct).
+  Parsers: `lib/plansheets.js` (FTPlans, with OCR), `lib/schedules.js` (FTSched), `lib/structlists.js` (FTStruct),
+  `lib/signsheets.js` (FTSigns: sign summaries and striping quantities, saved as lists of kind `sign` / `striping` beside the structure lists; beta).
   `lib/ocrsnip.js` (FTSnip) shows the sheet picture for values the reader wasn't sure of.
 - **Quantities area:** `quantities.html` leads to Roadway and Structures (`structures.html?area=…`), SLI (`schedules.html` +
   `structures.html?area=sli`), Bid Items (`bidestimate.html` + `breakouts.html`, `?view=check`) and `export.html` (every Excel file;
