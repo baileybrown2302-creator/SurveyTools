@@ -21,7 +21,6 @@ BETA_DIFFERS = {'index.html', 'project_manager.html', 'sw.js', 'manifest.json', 
 # One entry per line, so parallel branches don't conflict here.
 BETA_FIRST = set((
     'structures.html',
-    'lib/stationmap.js',
     'sync.html',
 ))
 BETA_DIFFERS = BETA_DIFFERS | BETA_FIRST
