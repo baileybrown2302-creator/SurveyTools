@@ -60,7 +60,7 @@ what they do. What the names don't tell you:
 - **Quantities area:** `quantities.html` leads to Roadway and Structures (`structures.html?area=…`), SLI (`schedules.html` +
   `structures.html?area=sli`), Bid Items (`bidestimate.html` + `breakouts.html`, `?view=check`) and `export.html` (every Excel file;
   `sli_export.html` only redirects there: the tracker's macro opens `desktop/index.html#sli_export.html`, so keep it). `lib/qtynav.js` (FTQty) draws the tab strips that join them, `lib/structexport.js`
-  (FTStructX) builds the list files. The tracker's file formats (`FT-BREAKOUTS 1`, `FT-SLI 2`) are read by macros: don't change them.
+  (FTStructX) builds the list files. `rebar.html` + `lib/rebar.js` (FTRebar) hold the bridges' rebar lists (`rec.rebar` in the structure list record). The tracker's file formats (`FT-BREAKOUTS 1`, `FT-SLI 2`) are read by macros: don't change them.
 - `db.js` does all IndexedDB access and every page that stores data loads it. Look there before writing storage code.
 - `lib/ft-ui.css` + `ft-ui.js` are the shared look (themes, tokens, `FTUI.icon()`). Emoji in pages are swapped for icons.
 - `sw.js` / `beta/sw.js` are network-first (3 s, then cache). The manual PDFs (`ft-manual`) and OCR files (`ft-ocr`) have
