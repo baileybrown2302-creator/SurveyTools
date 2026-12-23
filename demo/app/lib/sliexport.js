@@ -440,6 +440,10 @@
     out.push({ name: 'INFO', rows: [['Field', 'Value'], ['Format', FORMAT], ['Discipline', discipline], ['Project', (meta && meta.project) || ''],
       ['Contract No.', (meta && meta.contractNo) || ''], ['NDOT EA', (meta && meta.ea) || ''], ['Exported', (meta && meta.at) || new Date().toLocaleString()],
       ['Items', n.length], ['Items still to check', chk], ['Layout', 'SLI Standard Schedule v4.1'], ['Tabs', TAB_ORDER.join(', ')]] });
+    // The SLI structure list (FTBreak.sliTabs) goes last, on tabs of its own: it holds much of the same work as the schedules
+    const list = (meta && meta.list) || [];
+    if (list.length) out[out.length - 1].rows.push(['Structure List Rows', list[0].rows.length - 1], ['Structure List Tabs', list.map(s => s.name).join(', ')], ['Structure List Note', 'Covers all SLI work and repeats the schedules. Do not add it to QUANTITIES.']);
+    out.push(...list);
     if (meta && meta.project) for (const s of out.slice(0, TAB_ORDER.length)) s.rows[3][1] = { v: meta.project, bold: true };
     return out;
   }

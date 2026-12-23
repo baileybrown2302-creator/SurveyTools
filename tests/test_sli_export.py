@@ -67,7 +67,7 @@ def test_lighting_file_layout_quantities_and_bid_items(new_page):
     wb, sh = sheets(dl.path())
     std = ['COND SCHED WORKSHEET', 'PULL BOX SCHEDULE', 'STREET LUMINAIRE SCHEDULE', 'POLE SCHEDULE', 'SIGNAL POLE SCHED WORKSHEET', 'CABINET SCHEDULE',
            'SERVICE PED SCHEDULE', 'CCTV SCHEDULE', 'DMS SCHEDULE', 'RWIS SCHEDULE', 'LOOP SCHEDULE']
-    assert list(sh) == std + ['QUANTITIES', 'INFO']          # every standard tab, even the empty ones
+    assert list(sh) == std + ['QUANTITIES', 'INFO', 'SLI STRUCTURE LIST', 'SLI SHEET TOTALS']          # every standard tab, even the empty ones
     # the SLI Standard Schedule's title and header rows, merged cells included
     pbws = wb['PULL BOX SCHEDULE']
     assert pbws['B5'].value == 'PULL BOX SCHEDULE' and pbws['B6'].value == 'NO.' and pbws['D6'].value == 'STATION' and pbws['J6'].value == 'PULL BOX TYPE'
