@@ -405,6 +405,7 @@
         </div>
         <div class="tree-wrap" id="selTreeWrap"><div class="tree-empty">Loading projects…</div></div>
         <label class="tree-item-row hidden" id="schedPhotosRow" style="margin-top:8px;"><input type="checkbox" id="schedPhotosCb"> <span>Include schedule photos (makes the file much bigger)</span></label>
+        <label class="tree-item-row hidden" id="planSheetsRow" style="margin-top:8px;"><input type="checkbox" id="planSheetsCb"> <span>Include plan sheets on the map <span id="planSheetsN"></span></span></label>
         <div class="modal-btn-row">
             <button class="btn btn-secondary" onclick="closeModal('backupExportModal')">Cancel</button>
             <button class="btn btn-primary" id="backupExportConfirmBtn" onclick="confirmBackupExport()">Download</button>
@@ -490,6 +491,8 @@ async function init() {
     }
     await renderProjectList();
     if (location.hash === '#restore') openBackupRestore();
+    // Opened from the search on the home page: #project=<id>
+    const hp = new URLSearchParams(location.hash.slice(1)).get('project'); if (hp) await openDetailView(hp);
 }
 
 // ---- Render project list ----
@@ -1174,6 +1177,7 @@ function buildProjectTreeHtml(proj, manifest, sfx = '') {
     html += buildCatHtml(projId, 'bidContracts', 'Bid Items', m.bidContracts, b => b.contractNo || b.id, null, sfx);
     html += buildCatHtml(projId, 'alignments', 'Alignments (LandXML)', m.alignments || [], a => a.name || 'Alignment', null, sfx);
     html += buildCatHtml(projId, 'scheduleItems', 'Schedules (lighting / signal / ITS)', m.scheduleItems || [], it => (it.itemNo || '') + ' · ' + (it.schedule || '') + ' ' + (it.kind || ''), null, sfx);
+    html += buildCatHtml(projId, 'planSheets', 'Plan sheets on the map', m.planSheets || [], s => (s.sheetNo ? 'Sheet ' + s.sheetNo : 'Page ' + s.page) + (s.part ? ' (' + s.part + ')' : '') + (s.file ? ' · ' + s.file : ''), null, sfx);
     return html + '</div></div>';
 }
 
@@ -1203,6 +1207,7 @@ async function buildSelectionTreeFromPkg(pkg) {
             bidContracts: pd.bidContracts || [],
             alignments: pd.alignments || [],
             scheduleItems: pd.scheduleItems || [],
+            planSheets: (pd.planSheets && pd.planSheets.sheets) || [],
         };
         html += buildProjectTreeHtml(pd.project, manifest, 'Restore');
     }
@@ -1266,7 +1271,7 @@ function getSelectionFromContainer(containerId) {
         const pid = projCb.dataset.pid;
         const checked = scope.querySelectorAll(`.tree-item-cb[data-pid="${pid}"]:checked`);
         if (checked.length === 0) return;
-        const sel = { projectId: pid, levelLoops: [], controlPoints: [], stakeSessions: [], materialIndices: [], compactionTests: [], soilTests: [], bidContracts: [], alignments: [], scheduleItems: [] };
+        const sel = { projectId: pid, levelLoops: [], controlPoints: [], stakeSessions: [], materialIndices: [], compactionTests: [], soilTests: [], bidContracts: [], alignments: [], scheduleItems: [], planSheets: [] };
         checked.forEach(cb => {
             const cat = cb.dataset.cat;
             const id = cb.dataset.id;
@@ -1284,6 +1289,11 @@ async function openBackupExport() {
     const allProjects = await ftGetAllProjects();
     allProjects.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
     await buildSelectionTree(allProjects.filter(p => !p.archived));
+    let nSheets = 0;
+    for (const p of allProjects) if (!p.archived) nSheets += await ftCountSheets(p.id);
+    document.getElementById('planSheetsCb').checked = false;
+    document.getElementById('planSheetsN').textContent = `(${nSheets} sheet${nSheets === 1 ? '' : 's'}, makes the file bigger)`;
+    document.getElementById('planSheetsRow').classList.toggle('hidden', !nSheets);
     document.getElementById('schedPhotosCb').checked = false;
     document.getElementById('schedPhotosRow').classList.toggle('hidden', !document.querySelector('#selTreeWrap .tree-item-cb[data-cat="scheduleItems"]'));
 }
@@ -1294,7 +1304,8 @@ async function confirmBackupExport() {
     const btn = document.getElementById('backupExportConfirmBtn');
     btn.disabled = true; btn.textContent = 'Exporting…';
     try {
-        const pkg = await ftExportSelected(sel, { schedulePhotos: document.getElementById('schedPhotosCb').checked });
+        const pkg = await ftExportSelected(sel, { schedulePhotos: document.getElementById('schedPhotosCb').checked,
+            planSheets: document.getElementById('planSheetsCb').checked, onStatus: t => { btn.textContent = t; } });
         const dateStr = new Date().toISOString().slice(0, 10);
         const saved = await ftSaveBackupFile(pkg, `surveytoolsbackup_${dateStr}.json`);
         if (saved === false) return;

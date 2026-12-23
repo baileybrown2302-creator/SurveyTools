@@ -101,6 +101,7 @@
     .photos .ph img{width:100%;height:100%;object-fit:cover;display:block;}
     .photos .ph button{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:50%;width:22px;height:22px;font-size:13px;}
     .photos .add{display:flex;align-items:center;justify-content:center;font-size:0.8em;font-weight:700;color:var(--accent-blue);border:1.5px dashed var(--border-secondary);border-radius:8px;width:84px;height:84px;cursor:pointer;text-align:center;}
+    .pv-split{border:0;background:none;color:var(--text-muted);font-size:15px;padding:2px 4px;cursor:pointer;vertical-align:middle}
     .flags{background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);border-radius:8px;padding:7px 9px;font-size:0.82em;margin-top:8px;}
     .status-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;}
     .status-grid .stbtn{padding:10px 6px;}
@@ -476,6 +477,7 @@ async function openItem(id) {
     ${parent ? `<div class="muted" style="margin-top:3px">On pole <a href="#" onclick="openItem('${escHtml(jsq(parent.id))}');return false">${escHtml(parent.itemNo)}</a></div>` : ''}
     ${flags.length ? `<div class="flags"><b>Check against the plans:</b> ${escHtml(flags.join('; '))}${FTSnip.pic(it.snip)}
       <div class="row" style="margin-top:6px">${(it.flags || []).length && it.kind !== 'head' ? `<button class="btn btn-primary btn-small" style="padding:3px 8px" onclick="reviewSaved(['${escHtml(jsq(it.id))}'])">Correct from the sheet</button>` : ''}<button class="btn btn-secondary btn-small" style="padding:3px 8px" onclick="clearFlags()">Checked, it\u2019s right</button></div></div>` : ''}
+    ${it.kind !== 'head' && !flags.length ? `<div style="margin-top:6px"><a href="#" class="muted" style="font-size:0.85em" onclick="reviewSaved(['${escHtml(jsq(it.id))}']);return false">Two rows on the sheet read as one? Split it</a></div>` : ''}
     <div class="row" style="margin-top:10px">
       ${it.sta != null ? `<button class="btn btn-primary btn-small" onclick="navigateTo()" ${al ? '' : 'disabled title="Set the alignment for this label first (Alignments)"'}>➤ Navigate / map</button>` : ''}
       ${it.sta != null && !al ? `<span class="muted">Set an alignment for "${escHtml(it.align || '?')}" (Alignments button) to navigate.</span>` : ''}
@@ -513,20 +515,35 @@ async function saveNote(v) { const it = cur(); if (!it) return; it.note = v.trim
 async function clearFlags() { const it = cur(); if (!it) return; it.flags = []; it.missing = false; it.checked = true; delete it.snip; await ftSaveScheduleItem(it); await reload(); openItem(it.id); }
 // Saved items that still need a check, one at a time with the sheet picture kept at import (ids: just these)
 function reviewSaved(ids) {
-  const rows = (ids ? ids.map(id => items.find(i => i.id === id)).filter(Boolean) : sorted(items.filter(i => i.kind !== 'head' && (i.flags || []).length))).filter(i => (i.flags || []).length);
+  const rows = ids ? ids.map(id => items.find(i => i.id === id)).filter(Boolean) : sorted(items.filter(i => i.kind !== 'head' && (i.flags || []).length));
   if (!rows.length) { showToast('Nothing left to check'); return; }
   const back = openId;
   FTSnip.review({
     title: 'Check against the plan sheet',
-    list: rows.map(it => ({ label: reviewLabel(it), why: it.flags.join('; '), saved: it.snip, fields: S.reviewFields(it) })),
+    list: rows.map(it => ({ label: reviewLabel(it), why: (it.flags || []).join('; '), saved: it.snip, fields: S.reviewFields(it), canSplit: it.kind !== 'head' })),
+    split: async (j, vals) => splitSaved(rows, j, vals),
     save: async (j, vals) => {
       const it = rows[j], r = S.applyReview(it, vals, items); if (typeof r === 'string') return r;
       delete it.snip; it.missing = false;
       await ftSaveScheduleItem(it);
       for (const h of items.filter(x => x.kind === 'head' && x.parentId === it.id)) await ftSaveScheduleItem(h);
     },
-    done: async n => { if (!n) return; await reload(); if (back && items.some(i => i.id === back)) openItem(back); showToast(`${n} item${n !== 1 ? 's' : ''} checked`); }
+    done: async n => { await reload(); const id = back && (openId || back); if (id && items.some(i => i.id === id)) openItem(id); if (n) showToast(`${n} item${n !== 1 ? 's' : ''} checked`); }
   });
+}
+// A saved item that is really two rows: the first keeps its status, notes and photos; the second is a new item
+async function splitSaved(rows, j, vals) {
+  const a = rows[j], oldId = a.id, c = JSON.parse(JSON.stringify(a)), b = S.splitRow(c, vals);
+  const aId = a.photos ? oldId : S.idOf(projId, c), bId = S.idOf(projId, b);
+  if (aId === bId || items.some(x => x.id === bId) || (aId !== oldId && items.some(x => x.id === aId))) return `There is already an item ${aId === bId || items.some(x => x.id === bId) ? b.itemNo : c.itemNo} in this schedule: type the two numbers in Number first (e.g. 0520), then Split.`;
+  Object.assign(a, c);
+  Object.assign(b, { id: bId, projectId: projId, status: 'not_started', history: [], note: '', photos: 0, source: a.source, snip: a.snip });
+  if (aId !== oldId) { a.id = aId; await ftDeleteScheduleItem(oldId); if (openId === oldId) openId = aId; }
+  await ftSaveScheduleItem(a); await ftSaveScheduleItem(b);
+  items.push(b);
+  rows.splice(j, 1, a, b);
+  const entry = it => ({ label: reviewLabel(it), why: it.flags.join('; '), saved: it.snip, fields: S.reviewFields(it), canSplit: true });
+  return [entry(a), entry(b)];
 }
 function alignFor(it) { const id = it.alignId || (schedProj.alignMap || {})[it.align || '']; return id && aligns.find(a => a.id === id); }
 function navigateTo() { const it = cur(); if (!it) return; location.href = `stationing.html?project=${encodeURIComponent(projId)}&tab=nav&sched=${encodeURIComponent(it.id)}`; }
@@ -836,7 +853,7 @@ function renderPreview() {
     if (g !== last) { h += `<tr><td class="g" colspan="10">${escHtml(g)}</td></tr>`; last = g; }
     const bad = badCells(it), inp = (k, v, w) => `<td class="${bad.has(k) ? 'bad' : ''}"><input type="text" style="width:${w}px" value="${escHtml(v ?? '')}" onchange="pvEdit(${it._i},'${k}',this.value)"></td>`;
     const heads = preview.filter(x => x.kind === 'head' && x.parentNo === it.itemNo && x.schedule === it.schedule).length;
-    h += `<tr class="${it.flags.length ? 'flag' : ''} ${it._on ? '' : 'off'}"><td><input type="checkbox" ${it._on ? 'checked' : ''} onchange="pvOn(${it._i},this.checked)"></td>
+    h += `<tr class="${it.flags.length ? 'flag' : ''} ${it._on ? '' : 'off'}"><td style="white-space:nowrap"><input type="checkbox" ${it._on ? 'checked' : ''} onchange="pvOn(${it._i},this.checked)"><button type="button" class="pv-split" title="Two rows on the sheet read as one? Split it" aria-label="Split" onclick="pvReview(${it._i})">\u2702</button></td>
       ${inp('itemNo', it.itemNo, 70)}<td>${escHtml(KINDS[it.kind]?.short || it.kind)}${heads ? ` <span class="muted">+${heads} heads</span>` : ''}</td>
       ${it.kind === 'conduit' || it.kind === 'loop' ? '<td></td><td></td><td></td><td></td>' : inp('align', it.align, 40) + inp('sta', fmtSta(it.sta), 70) + inp('off', it.offAbs, 44) + inp('side', it.side, 36)}
       <td><input type="checkbox" ${it.existing ? 'checked' : ''} onchange="pvEdit(${it._i},'existing',this.checked)"></td>
@@ -860,13 +877,22 @@ function pvReviewBtnRefresh() {
   $('pvReviewBtn').classList.toggle('hidden', !n);
 }
 function reviewLabel(it) { return `${it.itemNo} \u00b7 ${KINDS[it.kind] ? KINDS[it.kind].short || it.kind : it.kind} \u00b7 ${it.schedule}${it.sheet ? ' \u00b7 sheet ' + it.sheet : ''}${it.page ? ' \u00b7 PDF page ' + it.page : ''}`; }
-function pvReview() {
-  const rows = preview.filter(i => i._on && i.kind !== 'head' && i.flags.length);
-  if (!rows.length) return;
+// one = a preview index: just that row (the \u2702 button on any row, flagged or not)
+function pvReview(one) {
+  const rows = one != null ? [preview[one]] : preview.filter(i => i._on && i.kind !== 'head' && i.flags.length);
+  if (!rows.length || !rows[0]) return;
+  const entry = it => ({ label: reviewLabel(it), why: it.flags.join('; '), pdf: pdfDoc, src: S.snipOf(it), fields: S.reviewFields(it), canSplit: it.kind !== 'head' });
   FTSnip.review({
-    title: 'Check the rows the reader wasn\u2019t sure of',
-    list: rows.map(it => ({ label: reviewLabel(it), why: it.flags.join('; '), pdf: pdfDoc, src: S.snipOf(it), fields: S.reviewFields(it) })),
+    title: one != null ? 'Check this row against the sheet' : 'Check the rows the reader wasn\u2019t sure of',
+    list: rows.map(entry),
     save: (j, vals) => { const r = S.applyReview(rows[j], vals, preview); if (typeof r === 'string') return r; rows[j]._snip = true; },
+    split: (j, vals) => {
+      const a = rows[j], b = S.splitRow(a, vals);
+      b._on = a._on; a._snip = b._snip = true;
+      preview.splice(preview.indexOf(a) + 1, 0, b); preview.forEach((x, k) => { x._i = k; });
+      rows.splice(j, 1, a, b);
+      return [entry(a), entry(b)];
+    },
     done: n => { renderPreview(); renderPvAlignMap(); if (n) showToast(`${n} row${n !== 1 ? 's' : ''} checked`); }
   });
 }

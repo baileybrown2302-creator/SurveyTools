@@ -353,6 +353,13 @@
         try { await loadProjects(); } catch(e) {}   // pick up Project Manager titles for newly synced projects
         try { await migrateLegacyData(); } catch(e) { console.error('[init] migrateLegacyData', e); }
         try { await renderAll(); } catch(e) { console.error('[init] renderAll', e); }
+        // Opened from the search on the home page: #project=<id>&loop=<id>. Taken out of the address, so Back doesn't open the loop again
+        const hp = new URLSearchParams(location.hash.slice(1));
+        if (hp.get('loop')) {
+            history.replaceState(null, '', location.pathname + location.search);
+            await syncActiveLoopMeta();   // openLoop replaces the working copy, so save the loop that was open first
+            await openLoop(hp.get('project'), hp.get('loop'));
+        }
     }
 
     // ─── Theme ───────────────────────────────────────────────────────────

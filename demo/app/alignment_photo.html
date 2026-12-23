@@ -584,7 +584,12 @@ function onProjectChange() { if ($('nameExample')) nameExample(); selectMode = f
 
 initTabs(['live', 'photos', 'setup']);
 if (_qs.get('back')) { $('backLink').textContent = '‹ Navigate'; $('backLink').href = 'stationing.html?tab=nav'; }
-stationingInit().then(renderStampSettings);
+stationingInit().then(async () => {
+  renderStampSettings();
+  // Opened from the search on the home page: ?project=<id>#photo=<id>
+  const id = new URLSearchParams(location.hash.slice(1)).get('photo'); if (!id) return;
+  switchTab('photos'); await loadPhotos(); if (photos.some(p => p.id === id)) photoTap(id);
+});
 </script>
 </body>
 </html>

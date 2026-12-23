@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-beta-v72';
+const CACHE_NAME = 'survey-tool-beta-v74';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './leveling_home.html',
   './materials.html',
   './project_manager.html',
+  './sync.html',
   './soilcompaction.html',
   './thinlift.html',
   './leveling.html',
@@ -37,6 +38,7 @@ const ASSETS = [
   './lib/qrcode.min.js',
   './lib/peerjs.min.js',
   './lib/fttransfer.js',
+  './lib/sync.js',
   './lib/jsQR.js',
   './stationing.html',
   './alignment_photo.html',

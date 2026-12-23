@@ -2,6 +2,8 @@
    It looks in: the tools themselves, projects, control points, stakeout points, bid items (AEB), structure lists and 3-sheets,
    schedule items, compaction tests, level loops, station photos and materials, with the notes the crew typed on them.
    FTSearch.mount(boxEl, hideEl, tools)   draws the box in boxEl; hideEl gets the class ft-searching while there is a search
+                                          opts: { open(url) } opens a result itself and leaves the page's address alone (Office shell)
+                                          returns { refresh() }: read the data again
    FTSearch.load()                        reads everything into a list of entries { k, t, s, m, p, u }:
                                           kind, title, second line, more text (shown only when the search matches it), project id, link
    FTSearch.find(entries, text)           -> [{ k, hits }], best kind first
@@ -10,6 +12,7 @@
    (controlpoints.html#project=..&point=..), so the offline copy of a page is not stored once for every item opened. */
 (function () {
   'use strict';
+  const BASE = document.currentScript.src.replace(/[^\/]*$/, '');   // lib/, also from the Office shell
   const KINDS = {   // name, icon, in the order used when kinds match equally well
     tool: ['Tools', 'home'], project: ['Projects', 'folder'], cp: ['Control points', 'target'], stake: ['Stakeout points', 'compass'],
     bid: ['Bid items', 'clipboard'], struct: ['Structure lists & 3-sheets', 'road'], sched: ['Schedules', 'bolt'], test: ['Compaction tests', 'microscope'],
@@ -111,7 +114,7 @@
     },
     async sched({ ids }, out) {
       const all = (await ftGetAll('scheduleItems')).filter(i => ids.has(i.projectId)); if (!all.length) return;
-      if (!window.FTSched) await script('lib/schedules.js');   // names of the kinds and statuses
+      if (!window.FTSched) await script(BASE + 'schedules.js');   // names of the kinds and statuses
       const S = window.FTSched || { KINDS: {}, STATUSES: [] };
       for (const i of all) { const st = i.status && i.status !== 'not_started' && S.STATUSES.find(x => x.k === i.status);
         add(out, 'sched', i.projectId, `${(S.KINDS[i.kind] || { label: i.kind }).label} ${i.itemNo || ''}`.trim(), join([i.schedule, staT(i.sta), i.offAbs != null ? `${i.offAbs} ${i.side || ''}`.trim() : '', i.type, st && st.label]),
@@ -214,7 +217,7 @@
     .fs-more{display:block;width:100%;min-height:46px;border:0;background:none;color:var(--ui-ink);font:650 .85em var(--ui-font);cursor:pointer;} .fs-msg{margin:16px 4px;font-size:.86em;line-height:1.5;color:var(--ui-muted);}
     html.ftd .fs-box,html.ftd .fs-in{max-width:640px;} html.ftd .fs-out{max-width:860px;}`;
 
-  function mount(root, hideEl, tools) {
+  function mount(root, hideEl, tools, opts = {}) {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     root.classList.add('fs-root');
     root.innerHTML = `<div class="fs-box" role="search">${FTUI.icon('search')}<input id="homeSearch" type="search" placeholder="Search points, notes, tests\u2026" aria-label="Search everything" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button type="button" hidden aria-label="Clear search">${FTUI.icon('x')}</button></div><label class="fs-in" hidden>Search in <select id="homeSearchProj"></select></label><div class="fs-out" aria-live="polite"></div>`;
@@ -236,7 +239,7 @@
       const q = inp.value.trim(), ws = wordsOf(q), me = ++turn;
       clr.hidden = !inp.value; hideEl.classList.toggle('ft-searching', !!ws.length);
       // The search stays in the address, so coming back from a result shows the list again
-      try { const h = ws.length ? '#q=' + enc(q) : ''; if (location.hash !== h) history.replaceState(null, '', location.pathname + location.search + h); } catch (e) {}
+      if (!opts.open) try { const h = ws.length ? '#q=' + enc(q) : ''; if (location.hash !== h) history.replaceState(null, '', location.pathname + location.search + h); } catch (e) {}
       if (!ws.length) { out.innerHTML = ''; return; }
       if (!out.innerHTML) out.innerHTML = '<p class="fs-msg">Searching\u2026</p>';
       let list; try { list = await read(); } catch (e) { if (me === turn) out.innerHTML = `<p class="fs-msg">Could not read the saved data: ${esc(e.message || e)}</p>`; return; }
@@ -255,12 +258,14 @@
     inp.onfocus = () => { read().catch(() => {}); };
     inp.onkeydown = e => { if (e.key === 'Enter') { clearTimeout(timer); run(); inp.blur(); } else if (e.key === 'Escape') { inp.value = ''; run(); } };
     clr.onclick = () => { inp.value = ''; clearTimeout(timer); run(); inp.focus(); };
-    out.onclick = e => { if (e.target.closest('[data-all]')) { setProject(''); return; } const b = e.target.closest('[data-more]'); if (b) { all.add(b.dataset.more); run(); } };
+    out.onclick = e => { if (e.target.closest('[data-all]')) { setProject(''); return; } const a = opts.open && e.target.closest('.fs-hit'); if (a && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); opts.open(a.getAttribute('href')); return; } const b = e.target.closest('[data-more]'); if (b) { all.add(b.dataset.more); run(); } };
     const again = () => { cache = null; if (inp.value.trim()) run(); else fillProjects().catch(() => {}); };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
     window.addEventListener('pageshow', e => { if (e.persisted) again(); });
     fillProjects().catch(() => {});
+    if (opts.open) return { refresh: again };
     const q0 = new URLSearchParams(location.hash.slice(1)).get('q'); if (q0) { inp.value = q0; run(); }
+    return { refresh: again };
   }
   window.FTSearch = { mount, load, find };
 })();

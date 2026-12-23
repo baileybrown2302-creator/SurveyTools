@@ -1,5 +1,6 @@
-"""Home page search (beta/lib/search.js): one box over every project's points, bid items, plan notes, schedules, tests, level
-loops, photos and materials. Each result opens its item, Back returns to the results, archived projects are left out."""
+"""Home page search (lib/search.js): one box over every project's points, bid items, plan notes, schedules, tests, level
+loops, photos and materials. Each result opens its item, Back returns to the results, archived projects are left out.
+The Office dashboard has the same box."""
 import re
 from conftest import open_beta_with_sample
 from test_breakouts import P as P2, SEED
@@ -114,3 +115,22 @@ def test_search_in_one_project(new_page):
     pg.select_option('#homeSearchProj', P2); pg.wait_for_selector('.fs-msg:has-text("Nothing found")')
     pg.evaluate("async P => { const p = await ftGet('projects', P); p.archived = true; await ftSaveProject(p); }", P2)
     assert find(pg, 'wv-1', 'stake').count() == 1 and not pg.is_visible('#homeSearchProj')       # one project left: no picker
+
+
+def test_office_dashboard_search(new_page):
+    pg = new_page(1440); pg.goto(pg.base + 'desktop/index.html'); pg.evaluate(SEED, P2)
+    pg.evaluate("ftSaveControlPoint({ id: 'o1', projectId: 'bk_test', name: 'CP 501', status: 'missing' })")
+    pg.reload(); pg.fill('#homeSearch', 'cp 501'); pg.wait_for_selector('section[data-kind="cp"] .fs-hit')
+    assert not pg.is_visible('#list'); pg.click('section[data-kind="cp"] .fs-hit')
+    f = pg.frame_locator('#frame'); f.locator('#editorView:not(.hidden)').wait_for(); assert f.locator('#e_name').input_value() == 'CP 501'
+    assert '#controlpoints.html' in pg.url
+    # back on the dashboard the results are still there, with what changed since; schedule items get their names
+    pg.evaluate("ftSaveControlPoint({ id: 'o1', projectId: 'bk_test', name: 'CP 501', status: 'undisturbed' })")
+    pg.click('#nav a[data-page=""]'); pg.wait_for_selector('section[data-kind="cp"]:has-text("Undisturbed")')
+    pg.fill('#homeSearch', 'pull box 01c'); pg.wait_for_selector('section[data-kind="sched"] .fs-hit:has-text("Pull box 01c")')
+    pg.click('.fs-box button'); assert pg.is_visible('#list')
+
+
+def test_main_app_has_it_too(new_page):
+    pg = new_page(); pg.goto(pg.base + 'index.html'); pg.evaluate(SEED, P2); pg.reload()
+    pg.fill('#homeSearch', 'G-9002'); pg.click('section[data-kind="struct"] .fs-hit'); pg.wait_for_selector('.note-card:has-text("G-9002")')

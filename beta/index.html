@@ -12,6 +12,7 @@
     <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/png" href="./icon.png">
     <link rel="apple-touch-icon" href="./icon.png">
+    <script>window.FT_SYNC_APPLY = true;   // lib/sync.js: the crew's changes come in here</script>
     <script src="db.js"></script><script src="lib/betaseed.js"></script>
     <script src="lib/search.js"></script>
     <title>Field Tools</title>
@@ -154,6 +155,10 @@
             <div class="backup-text"><b id="backupTitle">Back up your data</b><span id="backupSub"></span></div>
             <button class="backup-btn" id="backupBtn" onclick="backupNow()">Back up now</button>
         </div>
+        <a class="backup-row hidden" id="syncRow" href="sync.html" style="text-decoration:none;color:inherit;">
+            <span class="b-dot"></span>
+            <div class="backup-text"><b id="syncTitle"></b><span id="syncSub"></span></div>
+        </a>
         <div class="home-groups" id="homeGroups"></div>
         <div class="manual-card" id="quickCard">
             <span class="trow-ic" id="quickIc"></span>
@@ -175,7 +180,7 @@
         <!-- Footer + changelog -->
         <div class="home-footer">
             <div>
-            <div class="footer-meta"><span>Last updated Dec 22, 2026</span></div>
+            <div class="footer-meta"><span>Last updated Dec 23, 2026</span></div>
             <div class="update-row">
                 <button class="update-btn" id="updBtn" onclick="checkForUpdates()">⟳ Check for updates</button>
                 <span class="update-ver" id="updVer"></span>
@@ -192,9 +197,21 @@
             <div class="changelog" id="changelog">
 
                 <div class="cl-entry">
+                    <div class="cl-date">Dec 23, 2026</div>
+                    <div class="cl-title">Search everything from the home page</div>
+                    <ul class="cl-items">
+                        <li>New <b>search box</b> at the top of the home page. Type a point name, bid item, station, note or test and it looks through all your projects at once, including the notes you typed. Tap a result to open it; go back to see the results again.</li>
+                        <li>More than one word narrows the search, and you can add part of the project name or contract number. <b>Search in</b> limits it to one project. Archived projects are not searched.</li>
+                        <li>Office version: the same search is at the top of the Projects dashboard.</li>
+                    </ul>
+                </div>
+
+                <div class="cl-entry">
                     <div class="cl-date">Dec 22, 2026</div>
                     <div class="cl-title">Quantities, AEB breakouts, NDOT Manuals</div>
                     <ul class="cl-items">
+                        <li><b>Plan sheets for the crew:</b> Send to crew in the Office version can now include the plan sheets on the map, so phones don&rsquo;t have to read the plan PDF. Restore the file as usual and the sheets are on the Station / Offset map. Backup and Transfer have a tick box for them too. Send them as a file (AirDrop, OneDrive, Teams): they are too big for a QR code.</li>
+                        <li>Beta: new <b>Crew Sync</b> keeps shared projects the same on every phone and the office by itself, whenever the app is open with signal. It needs a crew mailbox set up by the office first. Try it with made-up projects only for now.</li>
                         <li>The home screen is regrouped: <b>Project</b>, <b>Quantities</b>, <b>In the field</b>, <b>Testing &amp; calculators</b> and <b>Reference &amp; files</b>. The Office version&rsquo;s sidebar has the same groups.</li>
                         <li>New <b>Quantities</b> area: Roadway (structure list, drainage, 3-Sheets), SLI (the schedules and their structure list), Structures, Bid Items and Export in one place, with a search across all of it. Schedules, Structure Lists and Bid Items are now in here.</li>
                         <li><b>Breakouts</b> and <b>Check</b> are new tabs in Bid Items: every structure list note, 3-Sheet quantity and schedule item gets its AEB breakout, automatically or by hand, and the totals are compared with the AEB. If the AEB was imported before today, import it again and choose Update existing, so counties and full breakout descriptions are kept.</li>
@@ -206,6 +223,7 @@
                         <li>The How-To Manual has a new chapter 14 for all of this.</li>
                         <li><b>Plan sheets:</b> sheets are trimmed to their border, so where two sheets overlap you see both drawings instead of a blank strip of paper. A note that only mentions &ldquo;match&rdquo; no longer cuts a sheet short (sheet 12 was cut off at 222+50). Remove the sheets and pick the plan PDF again to get the new trim.</li>
                         <li><b>Plan sheets:</b> scanned plan sheets are read too (slower, with the built-in text reader), and a sheet drawn as two strips, like a planting or drainage plan, is placed as two parts. If a sheet lands on the wrong side of a station equation, open its layer and tap <b>Other place</b>.</li>
+                        <li>Schedules and Plan Set Import: two schedule rows read as one item (for example 0520 + 0521 as <b>052021</b>, or 0523 + 0524 as 052324) are now split automatically when the number is clearly two numbers in a row; both are marked &ldquo;check&rdquo;. Otherwise split it yourself: tap <b>&#9986;</b> next to the row in the import preview, or <b>Split: these are two rows on the sheet</b> in the check dialog, or <b>Split it</b> in a saved item&rsquo;s details (the first row keeps its status, notes and photos).</li>
                     </ul>
                 </div>
 
@@ -214,7 +232,7 @@
                     <div class="cl-title">Correct uncertain OCR reads from the sheet</div>
                     <ul class="cl-items">
                         <li>On a computer, drag a plan set PDF onto Plan Set Import, or onto Schedules (it opens the import), instead of using the file browser. Control Points and Bid Items already take a dragged PDF.</li>
-                        <li><b>Plan sheets on the map</b> in Station / Offset: tap the stacked-sheets button on the map and pick the plan set PDF. Every plan sheet with station labels at its tick marks (<code>125</code> or <code>125+00</code>) along one of the project&rsquo;s alignments is laid over the map in its place, cut at its match lines. Each sheet type (Roadway, Drainage, SLI, Signing, Site prep&hellip;) is a layer you can turn on and off and make see-through; tap &rsaquo; to turn single sheets on or off. Use <b>Adjust</b> to drag a sheet that sits a little off. Control, schedule, detail and section pages are left out, and scanned sets can&rsquo;t be read yet. The sheets stay on that phone or computer for now. How-To Manual, chapter 13.</li>
+                        <li><b>Plan sheets on the map</b> in Station / Offset: tap the stacked-sheets button on the map and pick the plan set PDF. Every plan sheet with station labels at its tick marks (<code>125</code> or <code>125+00</code>) along one of the project&rsquo;s alignments is laid over the map in its place, cut at its match lines. Each sheet type (Roadway, Drainage, SLI, Signing, Site prep&hellip;) is a layer you can turn on and off and make see-through; tap &rsaquo; to turn single sheets on or off. Use <b>Adjust</b> to drag a sheet that sits a little off. Control, schedule, detail and section pages are left out, and scanned sets can&rsquo;t be read yet. How-To Manual, chapter 13.</li>
                         <li>Plan Set Import, Schedules and Control Points imports have a <b>Check them one by one</b> button when the reader wasn&rsquo;t sure of some rows. It steps through them: the picture of that spot on the sheet, the values with the doubtful ones in orange, and the readings to pick from (for example &ldquo;12 or 21&rdquo;, or the station the coordinates fall at). Type or tap what the sheet says and press <b>Correct, next</b>, or <b>Skip</b> to leave it marked &ldquo;check&rdquo;.</li>
                         <li>Rows you skip keep that picture after saving. In Schedules, open an item marked &ldquo;check&rdquo; (or use <b>Check one by one</b> next to the item count); in Control Points, open a point marked &ldquo;&#9888; check&rdquo; (or <b>Check one by one</b> under the status tabs). Press <b>Correct from the sheet</b> to fix it, or <b>Checked, it&rsquo;s right</b>. See manual chapters 12 and 13.</li>
                         <li>Office version: new <b>SLI Schedule Export (Excel)</b> page in the sidebar. It makes one Excel file each for Lighting, Signal and ITS for the QT workbook&rsquo;s SLI importer, laid out like the <b>SLI Standard Schedule</b> (its sheet names and header rows, on every project), with the quantities worked out and bid item numbers matched from the AEB. Check the OCR reads one by one before exporting. Rows drawn green on the plans stay green in Excel. A <b>Map</b> tab on the same page shows the schedule items to check against the plans.</li>
@@ -636,11 +654,24 @@
         renderBackupRow();
         document.addEventListener('visibilitychange', () => { if (!document.hidden) renderBackupRow(); });
 
+        // ── Crew sync (lib/sync.js, loaded by db.js once this device has joined a crew) ──
+        async function renderSyncRow(busy) {
+            const cfg = await ftGetSetting('ftSyncCfg', null), row = document.getElementById('syncRow');
+            row.classList.toggle('hidden', !cfg); if (!cfg) return;
+            const st = (await ftGetSetting('ftSyncState', null)) || {}, min = st.last ? Math.round((Date.now() - st.last) / 60000) : null;
+            document.getElementById('syncTitle').textContent = cfg.name + ': ' + (busy ? 'syncing…' : st.error ? (st.offline ? 'waiting for signal' : 'not synced') : 'up to date');
+            document.getElementById('syncSub').textContent = (st.error && !st.offline ? st.error + ' ' : '') + (min === null ? '' : min < 1 ? 'Synced just now' : min < 60 ? `Synced ${min} min ago` : 'Synced ' + new Date(st.last).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
+            row.classList.toggle('due', !!st.error && !st.offline);
+        }
+        renderSyncRow();
+        window.addEventListener('ftsync', e => renderSyncRow(e.detail.busy));
+
         // ── Tools on the home screen ──
         const I = n => FTUI.icon(n);
         const groups = [
             { title: 'Project', wide: true, tools: [
                 { icon: 'folder', name: 'Project Manager', desc: 'View, export & import all project data', href: 'project_manager.html', featured: true },
+                { icon: 'refresh', name: 'Crew Sync', desc: 'Keep shared projects the same on every phone and the office', href: 'sync.html' },
                 { icon: 'file', name: 'Plan Set Import', desc: 'Plan sets and the AEB, all at once: control points, alignments & quantities', href: 'planset.html' },
             ]},
             { title: 'Quantities', wide: true, tools: [

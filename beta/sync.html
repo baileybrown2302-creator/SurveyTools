@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en" data-ftd-width="760">
+<head>
+<script src="lib/ft-ui.js"></script>
+<script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');
+window.FT_SYNC_PAGE = window.FT_SYNC_APPLY = true;</script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#1a1a2e">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" href="./icon.png">
+    <link rel="apple-touch-icon" href="./icon.png">
+    <title>Crew Sync — Field Tools</title>
+    <script src="db.js"></script><script src="lib/betaseed.js"></script>
+    <script src="lib/qrcode.min.js"></script>
+    <script src="lib/fttransfer.js"></script>
+    <script src="lib/sync.js"></script>
+    <style>
+        :root{--bg-primary:#f3f4f6;--bg-secondary:#fff;--bg-tertiary:#f9fafb;--text-primary:#111827;--text-secondary:#374151;--text-muted:#6b7280;--border-primary:#e5e7eb;--border-secondary:#d1d5db;--accent-blue:#3b82f6;--accent-green:#16a34a;--accent-red:#dc2626;--accent-orange:#c2410c;--input-bg:#fff;--input-border:#d1d5db;}
+        [data-theme="high-contrast"]{--bg-primary:#000;--bg-secondary:#0a0a0a;--bg-tertiary:#111;--text-primary:#fff;--text-secondary:#f0f0f0;--text-muted:#aaa;--border-primary:#333;--border-secondary:#444;--accent-blue:#60a5fa;--accent-green:#4ade80;--accent-red:#f87171;--accent-orange:#fb923c;--input-bg:#1a1a1a;--input-border:#555;}
+        *{box-sizing:border-box;margin:0;padding:0;}
+        body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;padding-bottom:60px;}
+        .top-nav{background:var(--bg-secondary);border-bottom:1.5px solid var(--border-primary);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50;}
+        .nav-back{color:var(--accent-blue);font-weight:700;font-size:.9em;text-decoration:none;}
+        .nav-title{font-weight:800;}
+        .page{padding:14px 16px;}
+        .card{background:var(--bg-secondary);border:1.5px solid var(--border-primary);border-radius:14px;padding:16px;margin-bottom:12px;}
+        .card h2{font-size:1em;font-weight:800;margin-bottom:6px;}
+        .card p{font-size:.85em;color:var(--text-secondary);line-height:1.5;margin-bottom:12px;}
+        .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 16px;border:none;border-radius:10px;font:700 .88em inherit;font-family:inherit;cursor:pointer;background:var(--bg-tertiary);color:var(--text-secondary);border:1.5px solid var(--border-secondary);}
+        .btn-primary{background:var(--accent-blue);color:#fff;border-color:transparent;}
+        .btn:disabled{opacity:.5;}
+        .row{display:flex;gap:8px;flex-wrap:wrap;} .row .btn{flex:1;min-width:130px;}
+        label.f{display:block;font-size:.8em;font-weight:700;margin-bottom:10px;}
+        input[type=text],textarea{width:100%;font:inherit;font-size:16px;font-weight:400;padding:10px;margin-top:4px;border:1.5px solid var(--input-border);border-radius:10px;background:var(--input-bg);color:var(--text-primary);}
+        .msg{font-size:.85em;color:var(--accent-red);min-height:1.2em;margin-top:8px;}
+        .hidden{display:none!important;}
+        .stat{display:flex;align-items:center;gap:10px;margin-bottom:12px;} .stat b{display:block;} .stat span{font-size:.82em;color:var(--text-muted);}
+        .dot{width:12px;height:12px;border-radius:50%;background:var(--accent-green);flex-shrink:0;} .dot.warn{background:var(--accent-orange);} .dot.busy{background:var(--accent-blue);}
+        .proj{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--border-primary);font-size:.9em;font-weight:650;cursor:pointer;}
+        .proj input{width:20px;height:20px;flex-shrink:0;} .proj small{display:block;font-weight:400;color:var(--text-muted);}
+        .proj .btn{margin-left:auto;min-height:36px;}
+        #qr{background:#fff;padding:14px;border-radius:12px;width:min(300px,80vw);margin:0 auto 12px;} #qr img,#qr canvas{width:100%!important;height:auto!important;display:block;}
+        video{width:100%;max-height:60vh;object-fit:cover;border-radius:12px;background:#000;margin-bottom:10px;}
+        select,input[type=date]{width:100%;font:inherit;font-size:16px;font-weight:400;padding:10px;margin-top:4px;border:1.5px solid var(--input-border);border-radius:10px;background:var(--input-bg);color:var(--text-primary);}
+        .ver{border-top:1px solid var(--border-primary);padding:10px 0;font-size:.88em;} .ver small,.vrow small{display:block;color:var(--text-muted);font-weight:400;}
+        .vbtn{display:block;width:100%;min-height:44px;text-align:left;background:none;border:none;font:inherit;color:inherit;cursor:pointer;}
+        .vrow{display:flex;align-items:center;gap:10px;padding:8px 0 8px 14px;border-left:3px solid var(--border-secondary);margin-top:6px;} .vrow span{flex:1;min-width:0;overflow-wrap:anywhere;} .vrow .btn{min-height:40px;flex-shrink:0;}
+        details summary{font-weight:700;font-size:.9em;cursor:pointer;padding:4px 0;} details[open] summary{margin-bottom:10px;}
+    </style>
+<link rel="stylesheet" href="lib/desktop.css">
+<script src="lib/desktop.js"></script>
+<link rel="stylesheet" href="lib/ft-ui.css">
+</head>
+<body>
+<nav class="top-nav"><a href="index.html" class="nav-back">&#8249; Menu</a><span class="nav-title">Crew Sync</span><span style="width:50px"></span></nav>
+<div class="page">
+
+  <!-- Not joined -->
+  <div id="out" class="hidden">
+    <div class="card">
+      <h2>Join your crew</h2>
+      <p>After this, shared projects stay up to date by themselves whenever the app is open with signal. The office shows you a join code to scan.</p>
+      <label class="f">Your name (shown on what you enter)<input type="text" id="joinName" maxlength="40" autocomplete="name"></label>
+      <div id="scanBox" class="hidden"><video id="video" playsinline muted autoplay></video><button class="btn" style="width:100%" onclick="stopScan()">Cancel</button></div>
+      <div class="row" id="joinBtns"><button class="btn btn-primary" onclick="startScan()">Scan join code</button><button class="btn" onclick="$('pasteBox').classList.toggle('hidden')">Paste join code</button></div>
+      <div id="pasteBox" class="hidden" style="margin-top:12px"><textarea id="codeIn" rows="4" aria-label="Join code" placeholder="FTCREW1&hellip;" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><button class="btn btn-primary" style="width:100%;margin-top:8px" onclick="joinWith($('codeIn').value)">Join</button></div>
+      <div class="msg" id="joinMsg" role="status"></div>
+    </div>
+    <div class="card"><details id="newBox"><summary>Set up a new crew mailbox</summary>
+      <p>Do this once, on the office computer. You need the web address of your crew&rsquo;s own mailbox on Cloudflare: see <a href="https://github.com/baileybrown2302-creator/SurveyTools/blob/main/crew-mailbox/README.md" target="_blank" rel="noopener">the set-up steps</a>.</p>
+      <label class="f">Crew name<input type="text" id="newName" maxlength="40" placeholder="Crew 905"></label>
+      <label class="f">Your name<input type="text" id="newPerson" maxlength="40" autocomplete="name"></label>
+      <label class="f">Mailbox address<input type="text" id="newUrl" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="https://field-tools-crew-mailbox.yourname.workers.dev"></label>
+      <button class="btn btn-primary" style="width:100%" id="newBtn" onclick="createCrew()">Create crew</button>
+      <div class="msg" id="newMsg" role="status"></div>
+    </details></div>
+  </div>
+
+  <!-- Joined -->
+  <div id="in" class="hidden">
+    <div class="card">
+      <div class="stat" role="status"><i class="dot" id="dot"></i><div><b id="statT"></b><span id="statS"></span></div></div>
+      <button class="btn btn-primary" style="width:100%" id="syncBtn" onclick="syncNow()">Sync now</button>
+    </div>
+    <div class="card hidden" id="keyCard"><h2>Save the office key</h2>
+      <p>If this computer is replaced or its browser data is cleared, the office key is the only way back in as the office. Keep the file somewhere only the office can open. Anyone who has it can change everything.</p>
+      <button class="btn btn-primary" style="width:100%" onclick="saveOfficeKey()">Save office key</button></div>
+    <div class="card hidden" id="backCard"><h2>Put back</h2>
+      <p>These were changed or deleted on this device, but only the office or the person who made them can do that. The original is back. Your copy is under Recent changes, in the older versions.</p>
+      <div id="backs"></div></div>
+    <div class="card">
+      <h2>Shared projects</h2>
+      <p id="projNote"></p>
+      <div id="projs"></div>
+    </div>
+    <div class="card"><details id="recentBox"><summary>Recent changes</summary>
+      <p>Tap one to see its older versions and bring one back. Older versions are kept for 90 days.</p><div id="recents"></div></details></div>
+    <div class="card office"><details id="dayBox"><summary>Go back to an earlier day</summary>
+      <p>Brings a project back to how it was at the end of a day. Anything added after that day stays. You see what would change first.</p>
+      <label class="f">Project<select id="dayProj"></select></label>
+      <label class="f">Day<input type="date" id="dayDate"></label>
+      <button class="btn" style="width:100%" id="dayBtn" onclick="checkDay()">See what would change</button>
+      <div id="dayOut" role="status"></div></details></div>
+    <div class="card office">
+      <h2>Add a phone or computer</h2>
+      <p>On the phone, open the app from its home screen icon, go to Crew Sync and scan this. One code works for the whole crew for 24 hours. Only show it to your crew.</p>
+      <div id="codeBox" class="hidden"><div id="qr"></div><textarea id="codeOut" rows="4" readonly aria-label="Join code as text"></textarea><p id="codeNote" style="margin-top:8px"></p></div>
+      <div class="row"><button class="btn" onclick="showCode('crew')">Crew phone</button><button class="btn" onclick="showCode('office')">Another office computer</button></div>
+      <div class="msg" id="codeMsg" role="status"></div>
+    </div>
+    <div class="card office"><details id="devBox"><summary>Phones and computers in the crew</summary>
+      <p><b>Cut off</b> a lost phone or someone who left. It can no longer read or send anything. What it already has stays on it.</p><div id="devs"></div></details></div>
+    <div class="card"><details><summary>Leave this crew</summary>
+      <p>Stops syncing on this device. Its projects stay on it.</p>
+      <button class="btn" style="width:100%" onclick="leaveCrew()">Leave</button></details></div>
+    <p style="font-size:.78em;color:var(--text-muted)">Crew phones can add to a shared project, and can change control point elevations and any status or note. The office&rsquo;s coordinates, bid items and plan imports can&rsquo;t be changed from them, and a test or level loop can only be changed by the phone that made it or the office. Station Photos pictures are not synced. Changes come in on the home page and on this page.</p>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+let scanner = null;
+
+const when = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+let CFG = null, titles = {};
+async function render() {
+  const cfg = CFG = await FTSync.getCfg();
+  $('out').classList.toggle('hidden', !!cfg); $('in').classList.toggle('hidden', !cfg);
+  if (!cfg) return;
+  const st = await FTSync.getState(), projs = await ftGetAllProjects(), office = cfg.role === 'office';
+  status(cfg, st);
+  document.querySelectorAll('.office').forEach(e => e.classList.toggle('hidden', !office));
+  $('keyCard').classList.toggle('hidden', !office || !!cfg.keySaved);
+  $('backCard').classList.toggle('hidden', !st.back.length);
+  $('backs').innerHTML = st.back.map(b => `<div class="ver"><b>${esc(FTSync.KIND_NAME[b.n.split('|')[1]] || '')} ${esc(b.l)}</b><small>${esc(when(b.at))}</small></div>`).join('') + '<button class="btn" style="margin-top:10px" onclick="clearBack()">OK</button>';
+  titles = Object.fromEntries(projs.map(p => [p.id, ftProjectTitle(p)]));
+  projs.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
+  const isOn = p => (st.share[p.id] || {}).on && !st.left[p.id];
+  $('projNote').textContent = office ? 'Tick a project to share it with the crew. Unticking takes it out of the mailbox; phones keep the copy they have.' : 'The office picks which projects are shared. Everything else on this phone stays private.';
+  $('projs').innerHTML = projs.filter(p => office ? !p.archived || isOn(p) : isOn(p)).map(p => office
+      ? `<label class="proj"><input type="checkbox" data-pid="${esc(p.id)}" ${isOn(p) ? 'checked' : ''} onchange="setShare(this)"><span>${esc(titles[p.id])}</span></label>`
+      : `<div class="proj"><span>${esc(titles[p.id])}</span></div>`).join('')
+    + Object.keys(st.left).filter(id => !titles[id] && (st.share[id] || {}).on).map(id => `<div class="proj"><span>A shared project you deleted here<small>The rest of the crew still has it.</small></span><button class="btn" data-pid="${esc(id)}" onclick="getBack(this)">Get it back</button></div>`).join('')
+    || `<p>${office ? 'No projects on this device yet.' : 'Nothing shared yet.'}</p>`;
+  const cur = $('dayProj').value; $('dayProj').innerHTML = projs.filter(isOn).map(p => `<option value="${esc(p.id)}">${esc(titles[p.id])}</option>`).join(''); if (cur) $('dayProj').value = cur;
+  if ($('recentBox').open) renderRecent();
+}
+
+// ── Recent changes and older versions ──
+let recents = [], vers = [], recentRun = 0;
+async function renderRecent() {
+  const n = ++recentRun, list = await FTSync.recent();
+  if (n !== recentRun) return;   // a newer list is on its way
+  recents = list;
+  $('recents').innerHTML = recents.map((r, i) => `<div class="ver"><button class="vbtn" onclick="showVersions(${i})" aria-expanded="false" id="rb${i}"><b>${esc(r.kind)} ${esc(r.label)}${r.del ? ' <i>deleted</i>' : ''}</b><small>${esc(when(r.at))}${r.who ? ' \u00b7 ' + esc(r.who) : ''} \u00b7 ${esc(titles[r.pid] || '')}</small></button><div id="rv${i}"></div></div>`).join('') || '<p>No changes yet.</p>';
+}
+$('recentBox').addEventListener('toggle', () => { if ($('recentBox').open) renderRecent(); });
+async function showVersions(i) {
+  const box = $('rv' + i), was = box.innerHTML;
+  $('recents').querySelectorAll('[id^=rv]').forEach(b => { b.innerHTML = ''; }); $('recents').querySelectorAll('.vbtn').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  if (was) return;
+  box.innerHTML = '<p>Loading\u2026</p>'; $('rb' + i).setAttribute('aria-expanded', 'true');
+  try {
+    const r = await FTSync.versions(recents[i].n); vers = r.list;
+    box.innerHTML = vers.map((v, j) => `<div class="vrow"><span>${esc(v.text || 'Saved')}<small>${esc(when(v.t))}${v.who ? ' \u00b7 ' + esc(v.who) : ''}${v.now ? ' \u00b7 current' : v.side ? ' \u00b7 not used' : ''}</small></span>${!v.now && !v.del && r.may ? `<button class="btn" onclick="bringBack(${i}, ${j})">Bring back</button>` : ''}</div>`).join('')
+      + (r.may ? '' : '<p>Only the office or the person who made this can bring back a version.</p>');
+  } catch (e) { box.innerHTML = `<p>${esc(e.message)}</p>`; }
+}
+async function bringBack(i, j) { await FTSync.bringBack(recents[i].n, vers[j]); await syncNow(); renderRecent(); }
+async function clearBack() { const st = await FTSync.getState(); st.back = []; await ftSetSetting('ftSyncState', st); render(); }
+
+// ── Go back to an earlier day ──
+let dayList = [];
+async function checkDay() {
+  const d = $('dayDate').value, pid = $('dayProj').value, out = $('dayOut');
+  if (!d || !pid) { out.innerHTML = '<p style="margin-top:10px">Pick a project and a day.</p>'; return; }
+  $('dayBtn').disabled = true;
+  try {
+    await syncNow();
+    dayList = await FTSync.asOf(pid, new Date(d + 'T23:59:59').getTime(), t => { out.innerHTML = `<p style="margin-top:10px">${esc(t)}</p>`; });
+    const n = {}; dayList.forEach(x => { n[x.kind] = (n[x.kind] || 0) + 1; });
+    out.innerHTML = !dayList.length ? '<p style="margin-top:10px">Nothing would change.</p>'
+      : `<p style="margin-top:10px"><b>${dayList.length} record${dayList.length === 1 ? '' : 's'} would go back:</b> ${Object.entries(n).map(([k, c]) => esc(`${k} (${c})`)).join(', ')}</p><button class="btn btn-primary" style="width:100%" onclick="goBack()">Go back to this day for the whole crew</button>`;
+  } catch (e) { out.innerHTML = `<p style="margin-top:10px">${esc(e.message)}</p>`; }
+  $('dayBtn').disabled = false;
+}
+async function goBack() {
+  if (!confirm('Bring these records back for the whole crew? What is there now is kept in the older versions.')) return;
+  for (const x of dayList) await FTSync.bringBack(x.n, x.v);
+  const n = dayList.length; dayList = []; await syncNow();
+  $('dayOut').innerHTML = `<p style="margin-top:10px">Done. ${n} record${n === 1 ? '' : 's'} brought back.</p>`;
+}
+
+// ── Devices ──
+async function renderDevs() {
+  $('devs').innerHTML = '<p>Loading\u2026</p>';
+  try {
+    $('devs').innerHTML = (await FTSync.devices()).map(d => `<div class="proj"><span>${esc(d.name)}${d.id === CFG.dev ? ' (this device)' : ''}<small>${d.role === 'office' ? 'Office' : 'Crew'} \u00b7 ${d.off ? 'cut off' : 'last seen ' + esc(when(d.seen))}</small></span>${d.off || d.id === CFG.dev ? '' : `<button class="btn" data-id="${esc(d.id)}" data-name="${esc(d.name)}" onclick="cutOff(this)">Cut off</button>`}</div>`).join('');
+  } catch (e) { $('devs').innerHTML = `<p>${esc(e.message)}</p>`; }
+}
+$('devBox').addEventListener('toggle', () => { if ($('devBox').open) renderDevs(); });
+async function cutOff(b) { if (!confirm(`Cut off ${b.dataset.name}? This can't be undone, but the phone can join again with a new code.`)) return; try { await FTSync.cutOff(b.dataset.id); } catch (e) { alert(e.message); } renderDevs(); }
+function status(cfg, st, busy) {
+  const ago = st.last ? Math.round((Date.now() - st.last) / 60000) : null, when = ago === null ? 'Not synced yet' : ago < 1 ? 'Synced just now' : ago < 60 ? `Synced ${ago} min ago` : 'Synced ' + new Date(st.last).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  $('dot').className = 'dot' + (busy ? ' busy' : st.error ? ' warn' : '');
+  $('statT').textContent = cfg.name + (busy ? ': syncing\u2026' : '');
+  $('statS').textContent = busy ? '' : (st.error ? st.error + ' ' : '') + when + (st.used ? ` \u00b7 ${Math.max(1, Math.round(st.used / 1e6))} MB of 900 MB used` : '')
+    + (st.tooBig.length ? ` \u00b7 ${st.tooBig.length} record${st.tooBig.length === 1 ? ' is' : 's are'} too big to sync` : '');
+}
+window.addEventListener('ftsync', async e => {
+  const cfg = await FTSync.getCfg(); if (!cfg) return;
+  $('syncBtn').disabled = e.detail.busy;
+  if (e.detail.busy) status(cfg, await FTSync.getState(), true); else render();
+});
+const syncNow = () => FTSync.run({ onStatus: t => { $('statS').textContent = t; } });
+async function setShare(cb) { await FTSync.share(cb.dataset.pid, cb.checked); syncNow(); }
+async function getBack(b) { await FTSync.getBack(b.dataset.pid); syncNow(); }
+
+async function createCrew() {
+  $('newMsg').textContent = ''; $('newBtn').disabled = true;
+  try { await FTSync.create($('newUrl').value, $('newName').value, $('newPerson').value); await render(); syncNow(); }
+  catch (e) { $('newMsg').textContent = e.offline ? 'Could not reach that address. Check it, and that this computer is online.' : e.message; }
+  $('newBtn').disabled = false;
+}
+async function joinWith(text) {
+  $('joinMsg').textContent = 'Joining\u2026';
+  try { await FTSync.join(text, $('joinName').value); $('joinMsg').textContent = ''; await render(); syncNow(); }
+  catch (e) { $('joinMsg').textContent = e.offline ? 'Could not reach the mailbox. Try again with signal.' : e.message; }
+}
+async function startScan() {
+  $('joinMsg').textContent = '';
+  if (!$('joinName').value.trim()) { $('joinMsg').textContent = 'Type your name first.'; $('joinName').focus(); return; }
+  try {
+    if (!window.jsQR && !('BarcodeDetector' in window)) await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'lib/jsQR.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+    $('scanBox').classList.remove('hidden'); $('joinBtns').classList.add('hidden');
+    scanner = new FTX.QRScanner($('video'), t => { if (!/FTCREW1\./.test(t)) { $('joinMsg').textContent = 'That isn\u2019t a Field Tools join code.'; return; } stopScan(); joinWith(t); });
+    await scanner.start();
+  } catch (e) { stopScan(); $('joinMsg').textContent = 'Could not use the camera: ' + (e.message || e) + ' Paste the code instead.'; }
+}
+function stopScan() { if (scanner) scanner.stop(); scanner = null; $('scanBox').classList.add('hidden'); $('joinBtns').classList.remove('hidden'); }
+let codeRole = '';
+async function showCode(role) {
+  $('codeMsg').textContent = ''; $('qr').innerHTML = ''; $('codeOut').value = '';
+  if (codeRole === role) { codeRole = ''; $('codeBox').classList.add('hidden'); return; }
+  try {
+    const { code, exp } = await FTSync.invite(role, 24); codeRole = role;
+    new QRCode($('qr'), { text: code, width: 600, height: 600, correctLevel: QRCode.CorrectLevel.L });
+    $('codeOut').value = code; $('codeNote').textContent = (role === 'office' ? 'For an office computer: it can change everything. ' : 'For crew phones. ') + 'Works until ' + when(exp) + '.';
+    $('codeBox').classList.remove('hidden');
+  } catch (e) { $('codeMsg').textContent = e.message; }
+}
+async function saveOfficeKey() {
+  try {
+    const { code } = await FTSync.invite('office', 0);
+    const ok = await ftSaveTextFile(`Field Tools office key for ${CFG.name}\r\nKeep this private. To use it: Crew Sync > Paste join code.\r\n\r\n${code}\r\n`, 'field-tools-office-key.txt', 'text/plain');
+    if (ok === false) return;
+    await ftSetSetting('ftSyncCfg', { ...CFG, keySaved: true }); render();
+  } catch (e) { alert(e.message); }
+}
+async function leaveCrew() { if (!confirm('Stop syncing on this device? The projects stay on it.')) return; await FTSync.leave(); render(); }
+render();
+</script>
+</body>
+</html>
