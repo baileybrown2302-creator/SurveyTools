@@ -6,6 +6,7 @@ const FT_IS_BETA = typeof location !== 'undefined' && /\/beta\//.test(location.p
 const FT_DB_NAME = FT_IS_BETA ? 'FieldToolsBetaDB' : 'FieldToolsDB';
 const FT_AP_DB_NAME = FT_IS_BETA ? 'FieldToolsBetaStationPhotos' : 'FieldToolsStationPhotos';
 const FT_BACKUP_LS = FT_IS_BETA ? 'ftLastBackupBeta' : 'ftLastBackup';
+const FT_SYNC_LS = FT_IS_BETA ? 'ftCrewSyncBeta' : 'ftCrewSync';   // set once this device joins a crew (lib/sync.js)
 const FT_DB_VERSION = 7;
 let _dbPromise = null;
 
@@ -374,6 +375,105 @@ function _ftPhotoFromJson(j) {
   return { ...rest, blob: new Blob([buf], { type: type || 'image/jpeg' }) };
 }
 
+// --- Plan sheets on the map (lib/sheetlayers.js), as part of an export ---
+// Setting 'ftSheetLayers:<projectId>' holds the sheets' places; 'ftSheetImg:<sheetId>' holds one picture each. A picture never
+// changes once it is saved (a sheet read again gets a new id), so a sheet that is already on a device only needs its place compared.
+const FT_SHEET_PX = 3000;   // long side of a sent picture, the size a phone makes itself
+async function ftGetSheetLayers(projectId) { return ftGetSetting('ftSheetLayers:' + projectId, null); }
+async function ftCountSheets(projectId) { const r = await ftGetSheetLayers(projectId); return r ? (r.sheets || []).length : 0; }
+// 16-gray PNG (a line drawing is about a sixth of the JPEG); gray: one value 0-15 per pixel
+async function _ftGrayPng(gray, w, h) {
+  const row = 1 + ((w + 1) >> 1), raw = new Uint8Array(row * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw[y * row + 1 + (x >> 1)] |= gray[y * w + x] << (x & 1 ? 0 : 4);
+  const z = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  const crcOf = u8 => { let c = -1; for (let i = 0; i < u8.length; i++) { c ^= u8[i]; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; } return (c ^ -1) >>> 0; };
+  const chunk = (name, data) => {
+    const b = new Uint8Array(12 + data.length), v = new DataView(b.buffer);
+    v.setUint32(0, data.length); for (let i = 0; i < 4; i++) b[4 + i] = name.charCodeAt(i);
+    b.set(data, 8); v.setUint32(8 + data.length, crcOf(b.subarray(4, 8 + data.length)));
+    return b;
+  };
+  const head = new Uint8Array(13), hv = new DataView(head.buffer);
+  hv.setUint32(0, w); hv.setUint32(4, h); head[8] = 4;   // 4 bits, gray
+  return new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', z), chunk('IEND', new Uint8Array(0))], { type: 'image/png' });
+}
+// A sheet picture made small enough to send → { blob, w, h }. A colored sheet stays a JPEG; one that came from another device goes as it is.
+async function ftSheetPicToSend(blob) {
+  const bmp = await createImageBitmap(blob), k = Math.min(1, FT_SHEET_PX / Math.max(bmp.width, bmp.height));
+  if (blob.type === 'image/png' && k === 1) { const r = { blob, w: bmp.width, h: bmp.height }; bmp.close(); return r; }
+  const c = document.createElement('canvas'), w = c.width = Math.round(bmp.width * k), h = c.height = Math.round(bmp.height * k);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high'; ctx.drawImage(bmp, 0, 0, w, h); bmp.close();
+  let out = null;
+  if (typeof CompressionStream !== 'undefined') {
+    const d = ctx.getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h);
+    let color = 0;
+    for (let i = 0, p = 0; p < gray.length; i += 4, p++) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 60) color++;
+      gray[p] = Math.min(15, Math.round((r * 0.3 + g * 0.59 + b * 0.11) / 242 * 15));   // near-white (JPEG specks) becomes white
+    }
+    if (color < gray.length * 0.02) out = await _ftGrayPng(gray, w, h);
+  }
+  if (!out) out = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.7));
+  c.width = c.height = 0;
+  return { blob: out, w, h };
+}
+// { updatedAt, file, look, types, sheets: [{ ...place, pic: { type, data } }], gone? }, or null when the project has no sheets
+async function _ftSheetsForExport(projectId, opts = {}) {
+  const r = await ftGetSheetLayers(projectId);
+  if (!r) return null;
+  const out = { updatedAt: r.updatedAt, file: r.file || '', look: r.look || 'auto', types: r.types || {}, sheets: [] }, all = r.sheets || [];
+  for (let i = 0; i < all.length; i++) {
+    if (opts.onStatus) opts.onStatus(`Preparing plan sheet ${i + 1} of ${all.length}\u2026`);
+    const blob = await ftGetSetting('ftSheetImg:' + all[i].id, null);
+    if (!blob) continue;
+    const p = await ftSheetPicToSend(blob), { data, type } = await _ftPhotoToJson({ blob: p.blob });
+    out.sheets.push({ ...all[i], imgW: p.w, imgH: p.h, pic: { type, data } });
+  }
+  // only the office's Send to crew passes on which sheets were taken off; a crew member's own clean-up stays on that phone
+  if (opts.planSheetsGone && r.gone && Object.keys(r.gone).length) out.gone = r.gone;
+  return out.sheets.length || out.gone ? out : null;
+}
+// Merge sheets into this device's. Newer place wins (sheet.at); what is shown and how see-through stays this device's own.
+// ids: only these sheets, null = all. Counts go into n.
+async function _ftImportSheets(projectId, inc, ids, n) {
+  if (ids && !ids.length && (inc.sheets || []).length) return;   // all unticked
+  const have = await ftGetSheetLayers(projectId), r = have || { projectId, updatedAt: 0, look: inc.look || 'auto', types: inc.types || {}, sheets: [] };
+  r.sheets = r.sheets || [];
+  const place = s => { const { on, pic, imgW, imgH, ...rest } = s; return _ftSameJson(rest); };
+  const savePic = s => ftSetSetting('ftSheetImg:' + s.id, _ftPhotoFromJson(s.pic).blob), dropPic = id => ftDelete('settings', 'ftSheetImg:' + id);
+  let changed = false;
+  for (const s of inc.sheets || []) {
+    if ((ids && !ids.includes(s.id)) || !s.pic) continue;
+    const { pic, ...meta } = s;
+    let i = r.sheets.findIndex(x => x.id === s.id);
+    if (i >= 0) {
+      const ex = r.sheets[i];
+      if (place(ex) === place(s)) { n.same++; continue; }
+      if ((s.at || 0) <= (ex.at || 0)) { n.kept++; continue; }
+      r.sheets[i] = { ...meta, on: ex.on, imgW: ex.imgW, imgH: ex.imgH };   // same picture, new place
+      n.updated++; changed = true; continue;
+    }
+    // the same page of the same plan file, read on this device or read again in the office: one of the two stays
+    i = s.file ? r.sheets.findIndex(x => x.file === s.file && x.page === s.page && (x.part || 0) === (s.part || 0)) : -1;
+    if (i >= 0 && (s.at || 0) <= (r.sheets[i].at || 0)) { n.kept++; continue; }
+    await savePic(s);
+    if (i >= 0) { const ex = r.sheets[i]; await dropPic(ex.id); r.sheets[i] = { ...meta, on: ex.on }; n.updated++; }
+    else { r.sheets.push(meta); n.added++; }
+    if (r.gone) delete r.gone[s.id];
+    changed = true;
+  }
+  for (const [id, at] of Object.entries(inc.gone || {})) {
+    const i = r.sheets.findIndex(x => x.id === id);
+    if (i < 0 || (r.sheets[i].at || 0) > at) continue;
+    r.sheets.splice(i, 1); await dropPic(id); n.updated++; changed = true;
+  }
+  if (!changed) return;
+  r.file = r.file || inc.file; r.updatedAt = Math.max(r.updatedAt || 0, inc.updatedAt || 0);
+  await ftSetSetting('ftSheetLayers:' + projectId, r);
+}
+
 // --- Stake session context (navigation) ---
 async function ftGetStakeContext() { return ftGet('stakeContext', 'active'); }
 async function ftSetStakeContext(ctx) { return ftPut('stakeContext', ctx, 'active'); }
@@ -465,6 +565,8 @@ async function ftGetProjectManifest(projectId) {
 //   soilTests: [id,...], bidContracts: [id,...], scheduleItems: [id,...] }]
 // Each array is the exact list of IDs (or material indices) to include.
 // opts.schedulePhotos: also include the photos of the selected schedule items (off by default: big files)
+// opts.planSheets: also include the plan sheets on the map, with their pictures (off by default: big files);
+// opts.planSheetsGone: and which ones were removed; opts.onStatus(text): progress while the pictures are prepared
 async function ftExportSelected(selProjects, opts = {}) {
   const allProjects = await ftGetAllProjects();
   const pick = (arr, ids) => arr.filter(r => ids.includes(r.id));
@@ -510,6 +612,7 @@ async function ftExportSelected(selProjects, opts = {}) {
     // structure lists travel with the project (they are set up in the office) unless the selection leaves them out
     if (sel.structureLists !== false) { const sl = await ftGetStructureLists(sel.projectId); if (sl) pd.structureLists = sl; }
     { const bk = await ftGetBreakouts(sel.projectId); if (bk) pd.breakouts = bk; }   // breakout ranges and picks go with them
+    if (opts.planSheets) { const ps = await _ftSheetsForExport(sel.projectId, opts); if (ps) pd.planSheets = ps; }
     if (schedItems.length) {
       pd.scheduleProject = m.scheduleProject;
       pd.scheduleItems = schedItems;
@@ -631,6 +734,7 @@ async function ftImportSelected(pkg, selProjects) {
       else if ((inc.updatedAt || 0) > (ex.updatedAt || 0)) { await ftSetSetting('ftBreakouts:' + projId, inc); n.updated++; }
       else n.kept++;
     }
+    if (pd.planSheets) await _ftImportSheets(projId, pd.planSheets, sel?.planSheets || null, n);
     if (schedIn.length && pd.scheduleProject) await merge('scheduleProjects', { ...pd.scheduleProject, projectId: projId }, await ftGetScheduleProject(projId));
     for (const it of schedIn) await merge('scheduleItems', it, await ftGetScheduleItem(it.id));
     if (schedIn.length && pd.schedulePhotos) {
@@ -720,3 +824,10 @@ ftOpenDB().then(() => ftRequestPersistentStorage()).catch(console.error);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').then(r => r.update().catch(() => {})).catch(() => {});
 }
+
+// --- Crew sync: once this device has joined a crew (sync.html, Beta), every page sends its changes ---
+try {
+  if (typeof document !== 'undefined' && localStorage.getItem(FT_SYNC_LS) && !window.FT_SYNC_PAGE) {
+    const s = document.createElement('script'); s.src = new URL('lib/sync.js', document.currentScript.src).href; document.head.appendChild(s);
+  }
+} catch (e) {}

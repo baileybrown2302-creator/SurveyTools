@@ -106,6 +106,14 @@ body.dragging #dash::after { content: 'Drop a Field Tools file to import it'; po
   .nav a { white-space: nowrap; }
   #dash { padding: 18px 16px 40px; }
 }
+.send-dlg { margin: auto; width: min(440px, 92vw); padding: 20px; border: 1px solid var(--border-primary); border-radius: 14px; background: var(--bg-secondary); color: var(--text-primary); }
+.send-dlg::backdrop { background: rgba(0,0,0,0.45); }
+.send-dlg h2 { font-size: 1.1em; margin-bottom: 12px; }
+.send-dlg label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.send-dlg small, .send-dlg p { display: block; color: var(--text-muted); font-size: 0.85em; margin-top: 4px; }
+.send-dlg p { margin: 12px 0 16px; }
+.send-row { display: flex; gap: 8px; align-items: center; }
+.send-row span { flex: 1; font-size: 0.85em; color: var(--text-muted); }
 </style>
 <link rel="stylesheet" href="../lib/ft-ui.css">
 <style>
@@ -125,6 +133,12 @@ html[data-ui] .side-foot .ft-theme-btn { background: none !important; border: 1p
 </style>
 </head>
 <body>
+<dialog id="sendDlg" class="send-dlg" aria-labelledby="sendTitle">
+  <h2 id="sendTitle">Send to crew</h2>
+  <label><input type="checkbox" id="sendSheets"> <span>Include the plan sheets on the map (<span id="sendN"></span>)<small id="sendNote"></small></span></label>
+  <p>Leave them out for a small file. The crew keeps the sheets they already have.</p>
+  <div class="send-row"><span id="sendStatus" role="status"></span><button class="btn" type="button" onclick="$('sendDlg').close()">Cancel</button><button class="btn btn-primary" type="button" id="sendGo">Save file</button></div>
+</dialog>
 <aside class="side">
   <div class="brand"><img src="app/icon.png" alt=""><div><b>Field Tools</b><span>OFFICE</span></div></div>
   <nav class="nav" id="nav"></nav>
@@ -380,7 +394,7 @@ function openMaterials(id) {
 }
 
 // ── Send to crew: the phone app's own Backup format (Project Manager › Restore on the phone) ──
-async function packageFor(ids) {
+async function packageFor(ids, opts = {}) {
   const sel = [];
   for (const id of ids) {
     const m = await ftGetProjectManifest(id), all = a => (a || []).map(r => r.id);
@@ -388,19 +402,45 @@ async function packageFor(ids) {
       materialIndices: m.materials ? (m.materials.materials || []).map((_, i) => i) : [], compactionTests: all(m.compactionTests),
       soilTests: all(m.soilTests), bidContracts: all(m.bidContracts), alignments: all(m.alignments), scheduleItems: all(m.scheduleItems) });
   }
-  const pkg = await ftExportSelected(sel);
+  const pkg = await ftExportSelected(sel, opts);
   // coordinate settings and stake lists go with the project even when it has no alignments yet (as in Back up everything)
   for (const pd of pkg.projects) if (!pd.stationingSettings) pd.stationingSettings = await ftGetStationingSettings(pd.project.id);
   return pkg;
 }
 const safe = s => String(s || 'project').replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'project';
+// Plan sheets on the map make the file bigger, so ask when there are any. Ticked unless the sheets already went out and haven't changed.
+const SENT = id => 'ftSheetsSent:' + id;   // this computer only: when Send to crew last included the project's sheets
 async function sendToCrew(ids) {
+  let n = 0, last = 0, isNew = false;
+  for (const id of ids) {
+    const r = await ftGetSheetLayers(id), sent = await ftGetSetting(SENT(id), 0), gone = Object.values((r && r.gone) || {});
+    if (!r || !((r.sheets || []).length || gone.length)) continue;
+    n += (r.sheets || []).length; last = Math.max(last, sent);
+    if (!sent || (r.sheets || []).some(s => (s.at || 0) > sent) || gone.some(t => t > sent)) isNew = true;
+  }
+  if (!n) return saveForCrew(ids, isNew);
+  const dlg = $('sendDlg');
+  $('sendN').textContent = `${n} sheet${n === 1 ? '' : 's'}`;
+  $('sendNote').textContent = !last ? 'Not sent to the crew yet.' : (isNew ? 'Changed since they were last sent on ' : 'No changes since they were last sent on ') + new Date(last).toLocaleDateString() + '.';
+  $('sendSheets').checked = isNew;
+  $('sendStatus').textContent = '';
+  $('sendGo').disabled = false;
+  $('sendGo').onclick = async () => {
+    $('sendGo').disabled = true;
+    await saveForCrew(ids, $('sendSheets').checked, t => { $('sendStatus').textContent = t; });
+    dlg.close();
+  };
+  dlg.showModal();
+}
+async function saveForCrew(ids, planSheets, onStatus) {
   try {
-    const pkg = await packageFor(ids);
+    const started = Date.now();
+    const pkg = await packageFor(ids, { planSheets, planSheetsGone: planSheets, onStatus });
     if (!pkg.projects.length) { toast('Nothing to send.'); return; }
     const date = new Date().toISOString().slice(0, 10);
     const label = pkg.projects.length === 1 ? safe(ftContractOf(pkg.projects[0].project) || pkg.projects[0].project.name) : pkg.projects.length + '_projects';
     await ftSaveTextFile(JSON.stringify(pkg, null, 1), `surveytoolsbackup_${label}_${date}.json`, 'application/json');
+    for (const pd of pkg.projects) if (pd.planSheets) await ftSetSetting(SENT(pd.project.id), started);
     toast(`Saved ${pkg.projects.length === 1 ? 'the project' : pkg.projects.length + ' projects'}. On the phone: Project Manager › Restore.`);
   } catch (e) { console.error(e); toast('Export failed: ' + e.message); }
 }

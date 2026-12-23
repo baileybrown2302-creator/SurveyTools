@@ -13,8 +13,8 @@ def start(pg):
 def test_home_page_leads_to_every_tool(new_page):
     pg = new_page(); open_beta_with_sample(pg)
     hrefs = pg.eval_on_selector_all('#homeGroups a', 'e => e.map(a => a.getAttribute("href"))')
-    assert len(hrefs) == len(set(hrefs)) == 17
-    assert {'quantities.html', 'planset.html', 'project_manager.html', 'schedules.html', 'structures.html?area=roadway', 'structures.html?area=structures'} <= set(hrefs)
+    assert len(hrefs) == len(set(hrefs)) == 18   # sync.html is beta only
+    assert {'sync.html', 'quantities.html', 'planset.html', 'project_manager.html', 'schedules.html', 'structures.html?area=roadway', 'structures.html?area=structures'} <= set(hrefs)
     for h in hrefs:
         assert pg.request.get(pg.base + 'beta/' + h).ok, h
     assert pg.locator('#guideList #manualCard').is_visible() and pg.locator('#guideList #quickCard').is_visible()
