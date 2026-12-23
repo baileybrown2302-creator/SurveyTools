@@ -49,6 +49,9 @@ def test_finds_reads_and_saves_structure_lists(new_page):
     assert [(r['sheet'], r['note'], r['county']) for r in dr['rows'][2:]] == [('6', 'D3', 'LYON'), ('D2', 'D1', 'MINERAL')]
     assert dr['items'][0]['desc'] == '18-INCH RCP, CLASS III'
     lt = lists['lighting']
+    # the sheet's Total and USE TOTAL rows, with the county they cover
+    assert [(t['label'], t['scope'], t['sheet'], t['q'], t['use']) for t in lt['totals']] == [('TOTAL', 'LYON', 'SL3', {'6230100': 4, '6231820': 405, '6240500': 1}, {'6230100': 4, '6231820': 446, '6240500': 1})]
+    assert [t['scope'] for t in lists['drainage']['totals']] == ['LYON', 'MINERAL', ''] and 'use' not in lists['drainage']['totals'][0]
     assert [(r['sheet'], r['group'], r['note'], r['desc']) for r in lt['rows']] == [('', 'LIGHTING', 'LT03', ''), ('', 'ITS', 'ITS05', '')]
     assert lt['rows'][1]['sta'] == "'S1' 20+00 to 'S1' 20+40" and lt['rows'][1]['county'] == 'LYON'
     assert not any(L['warnings'] for L in rec['lists'])

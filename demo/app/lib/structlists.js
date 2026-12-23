@@ -229,17 +229,22 @@
 
     // pass 2: rows
     const rows = [], totals = [];
-    let sheet = '', county = '', group = '', last = null, seq = 0, seen = false;
+    let sheet = '', county = '', group = '', last = null, lastTot = null, seq = 0, seen = false;
     for (const [xi, x] of prep.entries()) {
       const { q, rest, note } = x;
       let text = clean(x.text.map(w => w.s).join(' '));
       const T = clean(rest.map(w => w.s).join(' ')).toUpperCase(), nq = Object.keys(q).length;
       seq++;
       if (!nq && !T) continue;
+      // "USE TOTAL": the total to order and pay from, with the boost of the sheet's footnote. It belongs to the TOTAL row above it
+      if (/USE\s+TOTAL/.test(T) && nq) {
+        if (!lastTot) totals.push(lastTot = { label: 'USE TOTAL', county: '', q: {}, seq });
+        lastTot.use = mapQ(q, cols); lastTot = last = null; continue;
+      }
       if (/USE\s+TOTAL/.test(T) || /^\*/.test(T)) continue;
       const tm = T.match(/(?:\b[A-Z]+\s+COUNTY\s+(?:AND\s+[A-Z]+\s+COUNTY\s+)?)?\bTOTALS?\b.*$/);
       if (tm && nq) {
-        totals.push({ label: rest.map(w => w.s).join(' ').slice(T.indexOf(tm[0])).trim(), county: (tm[0].match(/^([A-Z]+)\s+COUNTY\b/) || [])[1] || '', q: mapQ(q, cols), seq });
+        totals.push(lastTot = { label: rest.map(w => w.s).join(' ').slice(T.indexOf(tm[0])).trim(), county: (tm[0].match(/^([A-Z]+)\s+COUNTY\b/) || [])[1] || '', q: mapQ(q, cols), seq });
         last = null; continue;
       }
       // a "... COUNTY TOTAL" label with no quantities: the rest of the line is ordinary text
@@ -266,7 +271,7 @@
       const desc = clean(dws.join(' ')), sta = clean(sws.join(' '));
       if (note || (desc && nq)) {
         last = { sheet, county, group, note, desc, sta, q: mapQ(q, cols), page: p, listSheet: sheetLabel, seq, ...(seen ? {} : { cont: true }) };
-        rows.push(last);
+        rows.push(last); lastTot = null;
       } else if (last) {
         if (desc) last.desc = clean(last.desc + ' ' + desc);
         // a second station line: "LE" 99+45 / "LE" 106+76 reads as "LE" 99+45 to "LE" 106+76
@@ -281,7 +286,7 @@
       page: p, sheet: sheetLabel, title, kind: k.kind, label: k.label,
       columns: cols.map((c, i) => ({ key: c.no ? bidKey(c.no) : `p${p}c${i}`, no: c.no, desc: c.desc, unit: c.unit })),
       rows: rows.map(r => ({ ...r, q: keyQ(r.q, cols, p) })),
-      totals: totals.map(t => ({ ...t, q: keyQ(t.q, cols, p) })),
+      totals: totals.map(t => ({ ...t, q: keyQ(t.q, cols, p), ...(t.use ? { use: keyQ(t.use, cols, p) } : {}) })),
     };
   }
   function mapQ(q, cols) { const o = {}; for (const i in q) o[i] = { s: q[i], v: qtyVal(q[i]) }; return o; }
@@ -521,7 +526,7 @@
         L.cur = { sheet: r.sheet, county: r.county, group: r.group };
         L.rows.push({ id: '', ...r });
       }
-      pg.totals.forEach(t => L.totals.push({ ...t, page: pg.page }));
+      pg.totals.forEach(t => L.totals.push({ ...t, page: pg.page, sheet: pg.sheet }));
     }
     const lists = [...by.values()].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
     if (structPages.length) addStructs(by.get('bridge'), structPages, titles);
@@ -551,6 +556,7 @@
   // Totals on the sheets vs the rows read. A total may cover: its county's rows, the rows since the total before
   // it, the rows with no county, its page, or the whole list. Mismatches are warnings, not errors.
   // A county total that matches the rows since the last total names the county of those rows when they have none.
+  // Each total also gets scope: the county it covers ("LYON, MINERAL" for two, '' = the whole list), and off: { bid item key: what the notes add up to }
   function checkTotals(L) {
     L.ok = 0;
     const before = (a, b) => a.page < b.page || (a.page === b.page && (a.seq || 0) < (b.seq || 0));
@@ -571,9 +577,13 @@
         if (hit.some(Boolean)) { L.ok++; continue; }
         const it = L.items.find(i => i.key === key);
         const near = C && pools[1].length ? sums[1] : seg.length ? sums[0] : sums[4];
+        (t.off = t.off || {})[key] = C && !pools[1].length ? null : +near.toFixed(3);   // null: no notes with this county to compare with
         L.warnings.push(`${t.label} (page ${t.page}): ${it && it.no ? it.no : 'a column'} shows ${t.q[key]}, the notes read add up to ${+near.toFixed(3)}`);
       }
       if (C && segOk && seg.length && seg.every(r => !r.county) && !/\bAND\b/.test(t.label.toUpperCase())) seg.forEach(r => { r.county = t.county; });
+      const cs = [...new Set(seg.map(r => r.county))];
+      const named = [...t.label.toUpperCase().matchAll(/([A-Z]+)\s+COUNTY\b/g)].map(m => m[1]);   // "LYON COUNTY AND MINERAL COUNTY TOTAL"
+      t.scope = named.length ? named.join(', ') : cs.length === 1 ? cs[0] : '';
       prev = t;
     }
   }

@@ -175,7 +175,8 @@ def main():
             ('group', 'ITS'),
             {'note': 'ITS05', 'q': {1: '95', 2: '1'}, 'sta': ["'S1' 20+00", "'S1' 20+40"]},
             {'total': 'TOTAL', 'q': {0: '4', 1: '405', 2: '1'}},
-            ('text', 'USE TOTAL* QUANTITIES FOR PAYMENT')]
+            {'total': 'USE TOTAL*', 'q': {0: '4', 1: '446', 2: '1'}},
+            ('text', '*USE TOTAL INCLUDES A BOOST ON LINFT QUANTITIES')]
     table(c, 'LIGHTING, AND ITS\nSTRUCTURE LIST', items, True, rows, rotated_numbers=False)
     c.showPage()
 

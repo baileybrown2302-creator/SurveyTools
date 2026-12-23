@@ -263,10 +263,13 @@ async function renderTrack() {
   bk = b;
   const c = bk && bk.breakouts.length && bk.lines.length ? FTBreak.count(bk) : null;
   $('bkExp').disabled = !c;
-  $('bkLine').textContent = c ? `Every quantity with its AEB breakout, and totals: ${plural(bk.lines.length, 'line')}` : 'Every quantity with its AEB breakout, and totals';
+  $('bkLine').textContent = c ? `Every quantity with its AEB breakout, totals, and the sheets\u2019 Total and USE TOTAL rows: ${plural(bk.lines.length, 'line')}` : 'Every quantity with its AEB breakout, totals, and the sheets\u2019 Total and USE TOTAL rows';
+  // lists saved before the app kept the sheets' USE TOTAL rows
+  const old = c && bk.lists.some(L => (L.totals || []).some(t => t.scope === undefined));
   $('bkWarn').innerHTML = !bk ? '' : !bk.breakouts.length ? `<div class="box warn">No AEB for this project yet. <a href="${FTQty.url('bidestimate.html', projId)}"><b>Import it</b></a></div>`
     : !bk.lines.length ? `<div class="box warn">Nothing read from the plans yet. <a href="${FTQty.url('planset.html', projId)}"><b>Import the plan set</b></a></div>`
     : c.none || c.check ? `<div class="box warn">${[c.none ? plural(c.none, 'line') + ' without a breakout' : '', c.check ? plural(c.check, 'line') + ' to check' : ''].filter(Boolean).join(' and ')}. ${goBk('', 'Go to Breakouts')}</div>` : '<div class="box ok">&#10003; Every line has a breakout.</div>';
+  if (old) $('bkWarn').insertAdjacentHTML('beforeend', `<div class="box warn" id="oldTotals">The sheets\u2019 USE TOTAL rows weren\u2019t kept when these lists were imported. <a href="${FTQty.url('planset.html', projId)}"><b>Import the plan set again</b></a> to have them in the export.</div>`);
   const need = needCheck().length, no = new Set(allLines().filter(l => !bidFor(l.component, l.unit)).map(l => l.component)).size;
   $('sliLine').textContent = items.length ? `Standard schedule tabs with quantities and breakouts, a file per discipline: ${plural(items.length, 'item')}` : 'No schedule items in this project yet';
   const open = [need ? plural(need, 'item') + ' to check' : '', no ? plural(no, 'component') + ' without a bid item' : ''].filter(Boolean).join(' and ');
