@@ -108,6 +108,61 @@
     .sm tr.tot td{font-weight:800;}
     .sm .dim{color:var(--text-muted);font-size:0.9em;}
     @media(max-width:480px){.sm{font-size:0.74em;}.sm th,.sm td{padding:7px 6px;}.sm th{min-width:60px;}.sm th:first-child,.sm td:first-child{min-width:108px;}}
+    /* field status */
+    .note-side{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0;}
+    .pill{display:inline-block;border:0;border-radius:999px;padding:4px 9px;font-size:0.72em;font-weight:800;color:#fff;background:var(--c);white-space:nowrap;font-family:inherit;cursor:pointer;}
+    .pill.none{background:none;color:var(--text-tertiary);box-shadow:inset 0 0 0 1.5px var(--border-secondary);}
+    .note-card.marked{border-left:5px solid var(--c);}
+    .note-card .sel{width:22px;height:22px;flex-shrink:0;}
+    .fchip{flex:none;border:1.5px solid var(--border-secondary);background:var(--bg-secondary);color:var(--text-secondary);border-radius:999px;padding:6px 11px;font-size:0.8em;font-weight:700;cursor:pointer;white-space:nowrap;font-family:inherit;}
+    .fchip.on{border-color:var(--c,var(--accent-blue));background:var(--c,var(--accent-blue));color:#fff;}
+    .fchip .n{opacity:.75;margin-left:4px;font-weight:600;}
+    .field-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 14px;border-bottom:1px solid var(--border-primary);font-size:0.82em;}
+    .field-row .txt{flex:1;min-width:0;}
+    .item-row.tick{align-items:center;padding-left:6px;}
+    .item-row.tick:not(:has(.tickbox)){padding-left:14px;}
+    .tickbox{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-9px 0;flex-shrink:0;cursor:pointer;}
+    .tickbox input{width:22px;height:22px;}
+    .item-row.done .item-desc,.item-row.done .item-qty{color:var(--text-tertiary);}
+    .item-done{color:var(--ok-text);font-weight:700;font-size:.95em;}
+    .btn-small{padding:6px 10px;font-size:0.95em;}
+    .stbtn{border:1.5px solid var(--c);color:var(--c);background:var(--bg-secondary);border-radius:8px;padding:8px 10px;font-weight:800;font-size:0.82em;cursor:pointer;font-family:inherit;}
+    .stbtn.on{background:var(--c);color:#fff;}
+    .stbtn:disabled{opacity:.4;}
+    .bulkbar{position:fixed;left:0;right:0;bottom:0;background:var(--bg-secondary);border-top:1px solid var(--border-primary);padding:10px 14px max(10px,env(safe-area-inset-bottom));display:flex;gap:6px;flex-wrap:wrap;align-items:center;z-index:30;box-shadow:0 -4px 14px rgba(0,0,0,.08);}
+    .bulkbar .n{font-weight:800;margin-right:auto;font-size:0.9em;}
+    body.picking{padding-bottom:170px;}
+    .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:100;}
+    .modal-sheet{background:var(--bg-secondary);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 16px max(18px,env(safe-area-inset-bottom));}
+    .modal-title{font-weight:800;font-size:1.05em;margin-bottom:6px;display:flex;align-items:center;gap:8px;}
+    .modal-title .x{margin-left:auto;background:none;border:0;font-size:1.6em;line-height:1;padding:4px 8px;color:var(--text-tertiary);cursor:pointer;}
+    .sec{border-top:1px solid var(--border-primary);margin-top:12px;padding-top:10px;}
+    .sec h4{font-size:0.8em;text-transform:uppercase;letter-spacing:.04em;color:var(--text-tertiary);margin-bottom:6px;}
+    .status-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;}
+    .status-grid .stbtn{padding:12px 6px;}
+    .hist{font-size:0.82em;color:var(--text-secondary);margin-top:8px;}
+    .hist div{padding:3px 0;border-bottom:1px dashed var(--border-primary);}
+    .photos{display:flex;gap:8px;flex-wrap:wrap;}
+    .photos .ph{width:84px;height:84px;border-radius:8px;overflow:hidden;position:relative;border:1px solid var(--border-primary);}
+    .photos .ph img{width:100%;height:100%;object-fit:cover;display:block;}
+    .photos .ph button{position:absolute;top:2px;right:2px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:50%;width:26px;height:26px;font-size:14px;}
+    .photos .add{display:flex;align-items:center;justify-content:center;font-size:0.8em;font-weight:700;color:var(--accent-blue);border:1.5px dashed var(--border-secondary);border-radius:8px;width:84px;height:84px;cursor:pointer;text-align:center;}
+    .viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:300;display:flex;align-items:center;justify-content:center;}
+    .viewer img{max-width:100%;max-height:100%;}
+    .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:0.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;max-width:90vw;}
+    .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+    @media(max-width:600px){
+      .note-card[data-key] .note-header{display:grid;grid-template-columns:auto 1fr auto;gap:7px 8px;}
+      .note-card[data-key] .note-badge{justify-self:start;grid-row:1;}
+      .note-card[data-key] .note-side{flex-direction:row-reverse;align-items:center;gap:8px;justify-self:end;grid-row:1;grid-column:2;}
+      .note-card[data-key] .chev{grid-row:1;grid-column:3;}
+      .note-card[data-key] .note-info{grid-column:1/-1;}
+      .note-card[data-key] .note-header:has(.sel){grid-template-columns:auto auto 1fr auto;}
+      .note-card[data-key] .sel{grid-row:1;grid-column:1;}
+      .note-card[data-key] .note-header:has(.sel) .note-badge{grid-column:2;}
+      .note-card[data-key] .note-header:has(.sel) .note-side{grid-column:3;}
+      .note-card[data-key] .note-header:has(.sel) .chev{grid-column:4;}
+    }
     html.ftd .tools{flex-direction:row;align-items:center;}
     html.ftd .tools > *{flex:1;}
     html.ftd .note-title{font-size:0.92em;}
@@ -136,13 +191,19 @@
     </div>
   </div>
   <div class="tabs hidden" id="tabs"></div>
+  <div class="tabs hidden" id="stChips"></div>
   <div class="row hidden" id="listBar" style="justify-content:flex-end">
+    <button class="btn btn-secondary" id="selectBtn" onclick="toggleSelect()" title="Set the status of several notes at once">Select</button>
     <button class="btn btn-secondary" id="bkBtn" onclick="location.href=FTQty.url('breakouts.html', projId, '&src=struct')" title="The AEB breakout each note is paid under">Breakouts</button>
     <button class="btn btn-secondary" id="expBtn" onclick="openExport()" title="Excel or CSV of this list, on the Export page">Export</button>
     <button class="btn btn-secondary" id="expandBtn" onclick="expandAll()">Expand all</button>
   </div>
   <div id="out"></div>
 </div>
+<div class="bulkbar hidden" id="bulkBar"></div>
+<div class="modal-overlay hidden" id="noteModal" onclick="if(event.target===this)closeNote()"><div class="modal-sheet" id="noteSheet"></div></div>
+<input type="file" id="photoInput" accept="image/*" class="hidden" onchange="photoPicked(this)">
+<div class="toast" id="toast"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -160,6 +221,12 @@ let projId = '', rec = null, aeb = new Map(), view = 'list', open = new Set();
 let tab = 'all', hidden = new Set(), viewMem = {};
 // area: one part of Quantities (?area=roadway | sli | structures), or '' for every list together
 const AREAS = { roadway: { title: 'Roadway', tabs: [['roadway', 'Structure list'], ['drainage', 'Drainage'], ['sums', '3-Sheets']] }, sli: { title: 'SLI', tabs: [['lighting', 'Structure list']] }, structures: { title: 'Structures', tabs: [['bridge', 'Bridges']] } };
+// Field status (ftStructField in db.js). field: the saved records by note key, notesBy: key -> { L, r, changed }, keyOf: row -> key
+const ST = Object.fromEntries(FTStruct.STATUSES.map(s => [s.k, s]));
+let field = {}, notesBy = new Map(), keyOf = new Map(), lost = [], photoN = {}, stF = 'all', selectMode = false, selected = new Set(), openKey = null;
+ST.partial = FTStruct.PARTIAL;
+const itemsOf = key => { const x = notesBy.get(key), f = field[key] || {}; return x ? Object.keys(x.r.q || {}) : [...new Set([...(f.history || []).flatMap(h => h.items || []), ...Object.keys(f.items || {})])]; };
+const stateOf = key => FTStruct.noteState(field[key], itemsOf(key)), stOf = key => stateOf(key).k;
 let area = new URLSearchParams(location.search).get('area'); if (!AREAS[area]) area = '';
 const memKey = () => projId + (area ? ':' + area : '');
 const sums = () => (rec && rec.sums) || [];           // the 3-sheets: paving, earthwork, guide posts (lib/sumsheets.js)
@@ -179,15 +246,17 @@ async function init() {
   viewMem = (last && last.per) || {};
   if (qt && want) viewMem[memKey()] = { ...viewMem[memKey()], tab: qt };
   await load();
+  const note = new URLSearchParams(location.search).get('note');      // from the map
+  if (note && (notesBy.has(note) || field[note])) openNote(note);
 }
-async function projectChanged() { projId = $('projSel').value; open.clear(); saveView(); await load(); }
+async function projectChanged() { projId = $('projSel').value; open.clear(); stF = 'all'; endSelect(); saveView(); await load(); }
 function saveView() {
   if (projId) viewMem[memKey()] = { tab, hidden: [...hidden] };
   ftSetSetting('ftStructView', { projId, view, per: viewMem });
 }
-function setTab(t) { tab = t; open.clear(); saveView(); render(); }
+function setTab(t) { tab = t; open.clear(); endSelect(); saveView(); render(); }
 function toggleList(k) { hidden.has(k) ? hidden.delete(k) : hidden.add(k); saveView(); render(); }
-function setView(v) { view = v; open.clear(); saveView(); render(); }
+function setView(v) { view = v; open.clear(); endSelect(); saveView(); render(); }
 
 // The tabs of an area: its lists (shown when empty too), any list with a title of its own under Roadway, and Schedules for SLI
 function areaTabs() {
@@ -203,6 +272,7 @@ function openExport() {
 }
 async function load() {
   rec = projId ? await ftGetStructureLists(projId) : null;
+  await loadField();
   const m = viewMem[memKey()] || {}, keys = (rec && rec.lists || []).map(listKey);
   if (area) { const ks = areaTabs().map(t => t.k); tab = ks.includes(m.tab) ? m.tab : (areaTabs().find(t => !t.href && t.n) || {}).k || ks.find(k => k !== 'sched' && k !== 'rebar'); }
   else tab = keys.includes(m.tab) || (m.tab === 'sums' && sums().length) || (!keys.length && sums().length) ? (keys.length ? m.tab : 'sums') : 'all';
@@ -217,7 +287,8 @@ function render() {
   document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
   const out = $('out'), q = $('q').value.trim().toUpperCase();
   const q1 = '?project=' + encodeURIComponent(projId);
-  $('tabs').classList.add('hidden'); $('listBar').classList.add('hidden');
+  $('tabs').classList.add('hidden'); $('listBar').classList.add('hidden'); $('stChips').classList.add('hidden');
+  if (!selectMode) renderBulk();
   $('areaTabs').classList.toggle('hidden', !area || !projId || areaTabs().length < 2);
   if (area && projId) FTQty.tabs($('areaTabs'), areaTabs(), tab, setTab);
   if (!projId) { out.innerHTML = '<div class="empty"><b>Pick a project</b>Structure lists and bridge quantities are read from the plan set in Plan Set Import.</div>'; $('qCount').textContent = ''; return; }
@@ -233,9 +304,12 @@ function render() {
   }
   $('listBar').classList.toggle('hidden', false);
   if (!area) renderTabs();
+  $('selectBtn').classList.toggle('hidden', !tracking()); $('selectBtn').textContent = selectMode ? 'Done' : 'Select';
+  if (tracking()) renderStatusChips(q);
   const html = tab === 'sums' ? renderSums(q) : view === 'item' ? renderItems(q) : renderLists(q);
-  out.innerHTML = html.h || `<div class="empty"><b>Nothing matches “${escHtml($('q').value)}”</b></div>`;
+  out.innerHTML = html.h || `<div class="empty"><b>${q ? `Nothing matches “${escHtml($('q').value)}”` : 'No notes with this status'}</b></div>`;
   $('qCount').textContent = q ? `${html.n} found` : '';
+  renderBulk();
 }
 
 function renderTabs() {
@@ -249,14 +323,16 @@ function renderTabs() {
 function noteCard(L, r) {
   const id = 'n:' + L.kind + ':' + r.id, items = new Map(L.items.map(i => [i.key, i])), keys = Object.keys(r.q);
   const badge = r.struct ? r.struct : r.sheet ? `Sheet ${r.sheet} · Note ${r.note || '–'}` : `Note ${r.note || '–'}`;
-  return `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
-    <div class="note-header" onclick="toggleCard(this)">
+  const key = keyOf.get(r), st = stOf(key);
+  return `<div class="note-card${open.has(id) ? ' open' : ''}${st !== 'not_started' ? ' marked' : ''}" style="--c:${ST[st].color}" data-id="${escHtml(id)}" data-key="${escHtml(key)}">
+    <div class="note-header" onclick="${selectMode ? 'toggleSel(this.parentElement.dataset.key)' : 'toggleCard(this)'}">
+      ${selectMode ? `<input type="checkbox" class="sel" aria-label="Select" ${selected.has(key) ? 'checked' : ''} onclick="event.stopPropagation();toggleSel(this.closest('.note-card').dataset.key)">` : ''}
       <span class="note-badge badge-${escHtml(L.kind)}">${escHtml(badge)}</span>
       <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? groupName(r.group) : '(no description)'))}</div>${r.struct ? `<div class="note-sta">Sheets ${escHtml(r.sheets || r.sheet)}</div>` : staLine(r)}</div>
-      <span class="note-count">${plural(keys.length, 'item')}</span><span class="chev">▾</span>
+      <div class="note-side">${pill(key)}<span class="note-count">${plural(keys.length, 'item')}${photoCount(key) ? ` \u00b7 ${plural(photoCount(key), 'photo')}` : ''}</span></div><span class="chev">▾</span>
     </div>
-    <div class="note-body">${keys.map(k => { const it = items.get(k) || {}; const v = r.q[k];
-      return `<div class="item-row"><span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}${r.src && r.src[k] ? `<span class="muted"> \u00b7 sheet ${escHtml(r.src[k])}</span>` : ''}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('') || '<div class="item-row muted">No quantities on this note.</div>'}
+    <div class="note-body">${fieldRow(key)}${keys.map(k => { const it = items.get(k) || {}; const v = r.q[k];
+      return `<div class="item-row tick${isDone(key, k) ? ' done' : ''}">${tick(key, k)}<span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}${r.src && r.src[k] ? `<span class="muted"> \u00b7 sheet ${escHtml(r.src[k])}</span>` : ''}${doneLine(key, k)}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('') || '<div class="item-row muted">No quantities on this note.</div>'}
       ${r.county ? `<div class="item-row muted">${escHtml(titleCase(r.county))} County</div>` : ''}
       ${r.plan ? `<div class="item-row muted plan-note">Plan sheet ${escHtml(r.sheet)}, note ${escHtml(r.plan.note)}: ${escHtml(r.plan.sta)} ${escHtml(r.plan.desc)}</div>` : ''}
       ${wideNote(r) ? '<div class="item-row muted">Project-wide note: hidden on the map unless turned on in the map filter.</div>' : ''}
@@ -275,11 +351,11 @@ function renderLists(q) {
   let h = '', n = 0;
   const fold = tab === 'all' && rec.lists.length > 1;
   for (const L of tabLists()) {
-    const rows = L.rows.filter(r => matches(L, r, q)); if (!rows.length) continue;
+    const rows = L.rows.filter(r => matches(L, r, q) && (stF === 'all' || stOf(keyOf.get(r)) === stF)); if (!rows.length) continue;
     n += rows.length;
     const src = L.source ? `${escHtml(L.source.file || '')}${L.source.pages ? ', p. ' + escHtml(L.source.pages) : ''}${L.source.at ? ' · ' + escHtml(String(L.source.at).slice(0, 10)) : ''}` : '';
     const k = listKey(L), shut = fold && hidden.has(k);
-    const cnt = q ? `${rows.length} of ${plural(L.rows.length, rowWord(L))}` : `${plural(L.rows.length, rowWord(L))} · ${plural(L.items.length, 'bid item')}`;
+    const cnt = q || stF !== 'all' ? `${rows.length} of ${plural(L.rows.length, rowWord(L))}` : `${plural(L.rows.length, rowWord(L))} · ${plural(L.items.length, 'bid item')}`;
     h += fold
       ? `<div class="list-head fold${shut ? ' shut' : ''}" data-list="${escHtml(k)}" onclick="toggleList(this.dataset.list)"><span class="lchev">▾</span><div class="lh-txt"><h2>${escHtml(L.label)}</h2><div class="n">${cnt}${shut ? ' · <b>hidden, tap to show</b>' : src ? ' · ' + src : ''}</div></div></div>`
       : `<div class="list-head"><h2>${escHtml(L.label)}</h2><span class="n">${cnt}</span><span class="src">${src}</span></div>`;
@@ -298,6 +374,7 @@ function renderLists(q) {
     }
     h += '</div>';
   }
+  if (!q) h += lostCards();
   return { h, n };
 }
 
@@ -344,7 +421,7 @@ function renderItems(q) {
     const shown = q ? uses.filter(u => matches(u.L, u.r, q) || `${t.no} ${t.key} ${itemDesc(t.key, t)}`.toUpperCase().includes(q)) : uses;
     if (!shown.length) continue;
     n++;
-    const a = aeb.get(t.key), id = 'i:' + t.key;
+    const a = aeb.get(t.key), id = 'i:' + t.key, nDone = uses.filter(u => isDone(keyOf.get(u.r), t.key)).length;
     const unit = t.unit === 'LS' ? '' : t.unit;
     let cmp = '';
     if (a) {
@@ -354,10 +431,10 @@ function renderItems(q) {
     h += `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
       <div class="note-header" onclick="toggleCard(this)">
         <span class="note-badge badge-item">${escHtml(t.no || t.key)}</span>
-        <div class="note-info"><div class="note-title">${escHtml(itemDesc(t.key, t) || '(no description)')}</div><div class="note-sta">${escHtml(t.lists.join(', '))}</div></div>
+        <div class="note-info"><div class="note-title">${escHtml(itemDesc(t.key, t) || '(no description)')}</div><div class="note-sta">${escHtml(t.lists.join(', '))}${nDone ? ` \u00b7 <span class="item-done">${nDone} of ${plural(uses.length, 'note')} done</span>` : ''}</div></div>
         <span class="item-qty">${fmtQ(t.unit === 'LS' && t.qty === 1 ? 'LS' : +t.qty.toFixed(3))} ${escHtml(unit || '')}</span><span class="chev">▾</span>
       </div>
-      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row"><span class="item-bid">${escHtml(r.struct ? 'Sh ' + ((r.src && r.src[t.key]) || r.sheet) + ' · ' : r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc || (r.group ? groupName(r.group) : ''))}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}</span><span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
+      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row tick${isDone(keyOf.get(r), t.key) ? ' done' : ''}">${tick(keyOf.get(r), t.key)}<span class="item-bid">${escHtml(r.struct ? 'Sh ' + ((r.src && r.src[t.key]) || r.sheet) + ' · ' : r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc || (r.group ? groupName(r.group) : ''))}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}${doneLine(keyOf.get(r), t.key)}</span><span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
     </div>`;
   }
   return { h: n ? h + '</div>' : '', n };
@@ -372,6 +449,174 @@ function expandAll() {
   const cards = [...document.querySelectorAll('.note-card')], all = cards.every(c => c.classList.contains('open'));
   cards.forEach(c => { c.classList.toggle('open', !all); all ? open.delete(c.dataset.id) : open.add(c.dataset.id); });
   $('expandBtn').textContent = all ? 'Expand all' : 'Collapse all';
+}
+
+// ── Field status: status, date, initials, note and photos of each note ──
+async function loadField() {
+  const sf = projId ? await ftGetStructField(projId) : null;
+  field = (sf && sf.notes) || {};
+  const m = FTStruct.matchField(rec && rec.lists, field);
+  notesBy = m.rows; lost = m.lost; keyOf = new Map([...notesBy].map(([k, x]) => [x.r, k]));
+  photoN = projId ? await ftCountStructPhotos(projId) : {};
+}
+const tracking = () => tab !== 'sums' && view === 'list';
+const photoCount = key => photoN[ftStructPhotoItem(projId, key)] || 0;
+const day = at => new Date(at).toLocaleDateString();
+const pill = key => { const s = stateOf(key); return `<button type="button" class="pill${s.k === 'not_started' ? ' none' : ''}" style="--c:${s.color}" data-key="${escHtml(key)}" onclick="event.stopPropagation();${selectMode ? 'toggleSel' : 'openNote'}(this.dataset.key)">${escHtml(s.label)}</button>`; };
+function fieldRow(key) {
+  const f = field[key] || {}, s = stateOf(key), x = notesBy.get(key);
+  return `<div class="field-row"><div class="txt">${s.at ? `<b style="color:${s.color}">${escHtml(s.label)}</b> ${escHtml([day(s.at), s.by].filter(Boolean).join(' \u00b7 '))}` : '<span class="muted">Not started</span>'}${s.k === 'issue' && s.done.size ? `<div class="muted">${s.done.size} of ${plural(s.total, 'item')} done</div>` : ''}${f.note ? `<div>${escHtml(f.note)}</div>` : ''}${x && x.changed ? '<div class="warn">The plans changed since this was marked</div>' : ''}</div>
+    <button type="button" class="btn btn-secondary btn-small" data-key="${escHtml(key)}" onclick="openNote(this.dataset.key)">Status and photos</button></div>`;
+}
+// bid items of a note, done one at a time
+const isDone = (key, item) => stateOf(key).done.has(item);
+const tick = (key, item) => selectMode ? '' : `<label class="tickbox"><input type="checkbox" aria-label="Done" data-key="${escHtml(key)}" data-item="${escHtml(item)}" ${isDone(key, item) ? 'checked' : ''} onchange="setItemDone(this)"></label>`;
+const doneLine = (key, item) => { const d = stateOf(key).done.get(item); return d ? `<div class="item-done">Done ${escHtml([day(d.at), d.by].filter(Boolean).join(' \u00b7 '))}</div>` : ''; };
+async function setItemDone(box) {
+  const { key, item } = box.dataset, done = box.checked, modal = openKey === key;
+  if (modal) await saveNote($('noteBox').value);
+  const by = (modal && $('initials').value.trim().toUpperCase()) || await needInitials();
+  if (by === null) { box.checked = !done; return; }
+  try { await ftUpdateStructNotes(projId, [markOf(key)], { item, done, by }); }
+  catch (e) { box.checked = !done; showToast('Not saved: ' + e.message); return; }
+  await loadField(); render(); if (modal && openKey === key) await openNote(key);
+  const s = stateOf(key); showToast(`${noteName(key)}: ${s.label}`);
+}
+// Not started and Staked out are for the whole note, so they take the done marks off its bid items
+function okToClear(keys, k) {
+  if (k !== 'not_started' && k !== 'staked') return true;
+  const n = keys.reduce((s, key) => s + stateOf(key).done.size, 0);
+  return !n || confirm(`This takes the done mark off ${plural(n, 'bid item')}. Continue?`);
+}
+function renderStatusChips(q) {
+  const n = { all: 0 };
+  for (const L of tabLists()) for (const r of L.rows) if (matches(L, r, q)) { const k = stOf(keyOf.get(r)); n.all++; n[k] = (n[k] || 0) + 1; }
+  $('stChips').classList.remove('hidden');
+  $('stChips').innerHTML = [{ k: 'all', label: 'Any status' }, ...FTStruct.STATUSES.slice(0, 2), FTStruct.PARTIAL, ...FTStruct.STATUSES.slice(2)].map(s =>
+    `<button type="button" class="fchip${stF === s.k ? ' on' : ''}" data-st="${s.k}"${s.color ? ` style="--c:${s.color}"` : ''} onclick="setStatusFilter('${s.k}')">${s.label}<span class="n">${n[s.k] || 0}</span></button>`).join('');
+}
+function setStatusFilter(k) { stF = k; selected.clear(); render(); }
+// Records whose note is not on the lists any more (a revised plan set): shown at the end, so nothing the crew marked disappears
+function lostCards() {
+  const ks = lost.filter(k => { const l = (field[k].ref || {}).list; return (tab === 'all' || l === tab) && (stF === 'all' || stOf(k) === stF); });
+  if (!ks.length) return '';
+  return `<div class="list-head"><h2>Not on the plans any more</h2><span class="n">${plural(ks.length, 'note')}</span></div><div class="list-warn">Marked in the field, but the plan set read last has no matching note.</div><div class="cards">${ks.map(k => { const f = field[k].ref || {};
+    return `<div class="note-card marked lost" style="--c:${ST[stOf(k)].color}" data-id="${escHtml('l:' + k)}" data-key="${escHtml(k)}"><div class="note-header" onclick="openNote(this.parentElement.dataset.key)"><span class="note-badge badge-other">${escHtml(noteName(k))}</span><div class="note-info"><div class="note-title">${escHtml(f.desc || '(no description)')}</div>${f.sta ? `<div class="note-sta">Sta. ${escHtml(f.sta)}</div>` : ''}</div><div class="note-side">${pill(k)}</div></div></div>`; }).join('')}</div>`;
+}
+function noteName(key) {
+  const x = notesBy.get(key), f = x ? FTStruct.refOf(x.L, x.r) : (field[key] || {}).ref || {};
+  return (f.list === 'bridge' ? '' : (f.sheet ? `Sheet ${f.sheet} \u00b7 ` : '') + 'Note ') + (f.note || '\u2013');
+}
+let _tt; function showToast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), 2500); }
+
+// several notes at once
+function endSelect() { selectMode = false; selected.clear(); }
+function toggleSelect() { selectMode = !selectMode; selected.clear(); render(); }
+function toggleSel(key) {
+  selected.has(key) ? selected.delete(key) : selected.add(key);
+  document.querySelectorAll('.note-card .sel').forEach(c => { c.checked = selected.has(c.closest('.note-card').dataset.key); });
+  renderBulk();
+}
+const shownKeys = () => [...document.querySelectorAll('.note-card:not(.lost)')].map(c => c.dataset.key);
+function selectAllShown() { const ks = shownKeys(), all = ks.every(k => selected.has(k)); selected = new Set(all ? [] : ks); render(); }
+function renderBulk() {
+  const on = selectMode && tracking(), b = $('bulkBar');
+  b.classList.toggle('hidden', !on); document.body.classList.toggle('picking', on);
+  if (!on) return;
+  const ks = shownKeys();
+  selected = new Set(ks.filter(k => selected.has(k)));               // only what is on screen gets marked
+  b.innerHTML = `<span class="n">${selected.size} selected</span><button type="button" class="stbtn" style="--c:#64748b" onclick="selectAllShown()">${ks.length && selected.size === ks.length ? 'None' : 'All ' + ks.length}</button>`
+    + FTStruct.STATUSES.map(s => `<button type="button" class="stbtn" data-st="${s.k}" style="--c:${s.color}" ${selected.size ? '' : 'disabled'} onclick="bulkStatus('${s.k}')">${s.label}</button>`).join('');
+}
+const markOf = key => { const x = notesBy.get(key); return { key, ref: x ? FTStruct.refOf(x.L, x.r) : null, items: itemsOf(key) }; };
+async function needInitials() {
+  let v = (await ftGetSetting('ftInitials', '')) || ''; if (v) return v;
+  v = prompt('Your initials (saved on this device, added to each status change):', '');
+  if (v === null) return null;
+  v = v.trim().toUpperCase().slice(0, 5); await ftSetSetting('ftInitials', v);
+  return v;
+}
+async function bulkStatus(k) {
+  if (!okToClear([...selected], k)) return;
+  const by = await needInitials(); if (by === null) return;
+  const ks = [...selected];
+  try { await ftUpdateStructNotes(projId, ks.map(markOf), { status: k, by }); }
+  catch (e) { showToast('Not saved: ' + e.message); return; }
+  selected.clear(); await loadField(); render();
+  showToast(`${plural(ks.length, 'note')}: ${ST[k].label}`);
+}
+
+// one note
+let photoUrls = [];
+const freePhotos = () => { photoUrls.forEach(u => URL.revokeObjectURL(u)); photoUrls = []; };
+async function openNote(key) {
+  const initials = (await ftGetSetting('ftInitials', '')) || '', x = notesBy.get(key), f = field[key] || {}, ref = f.ref || {}, now = x ? FTStruct.refOf(x.L, x.r) : ref, s = stOf(key);
+  openKey = key;
+  $('noteSheet').innerHTML = `<div class="modal-title">${escHtml(noteName(key))} <span class="muted">${escHtml(now.label || '')}</span><button type="button" class="x" aria-label="Close" onclick="closeNote()">\u00d7</button></div>
+    ${now.desc ? `<div style="font-size:.95em;font-weight:600">${escHtml(now.desc)}</div>` : ''}${x && !x.r.struct ? staLine(x.r) : now.sta ? `<div class="note-sta">Sta. ${escHtml(now.sta)}</div>` : ''}
+    ${x && x.changed ? `<div class="list-warn" style="margin:8px 0 0">The plans changed since this was marked. They said: ${escHtml([ref.sta ? 'Sta. ' + ref.sta : '', ref.desc].filter(Boolean).join(', '))}</div>` : x ? '' : '<div class="list-warn" style="margin:8px 0 0">The plan set read last has no matching note.</div>'}
+    <div class="sec"><h4>Status</h4>
+      <div class="status-grid">${FTStruct.STATUSES.map(o => `<button type="button" class="stbtn${s === o.k ? ' on' : ''}" data-st="${o.k}" style="--c:${o.color}" onclick="setStatus('${o.k}')">${o.label}</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><label class="muted" for="initials">Initials</label><input class="input" id="initials" style="width:90px" maxlength="5" autocapitalize="characters" value="${escHtml(initials)}" onchange="ftSetSetting('ftInitials', this.value.trim().toUpperCase())"></div>
+      <div class="hist">${(f.history || []).slice().reverse().map(h => `<div><b style="color:${(ST[h.status] || ST.not_started).color}">${escHtml((ST[h.status] || { label: h.status }).label)}</b> \u00b7 ${escHtml(new Date(h.at).toLocaleString())}${h.by ? ' \u00b7 ' + escHtml(h.by) : ''}</div>`).join('') || '<span class="muted">No status changes yet.</span>'}</div>
+    </div>
+    ${x && itemsOf(key).length ? `<div class="sec" id="noteItems"><h4>Bid items done: ${stateOf(key).done.size} of ${itemsOf(key).length}</h4>${itemsOf(key).map(k => { const it = x.L.items.find(i => i.key === k) || {}, v = x.r.q[k];
+      return `<div class="item-row tick${isDone(key, k) ? ' done' : ''}">${tick(key, k)}<span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}${doneLine(key, k)}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('')}</div>` : ''}
+    <div class="sec"><h4>Field note</h4><textarea class="input" id="noteBox" rows="3" placeholder="Anything to remember about this one" onchange="saveNote(this.value)">${escHtml(f.note || '')}</textarea></div>
+    <div class="sec"><h4>Photos</h4><div class="photos" id="photoBox"></div></div>`;
+  $('noteModal').classList.remove('hidden');
+  await renderPhotos(key);
+}
+function closeNote() {
+  saveNote($('noteBox').value);                                      // iPhones don't leave the text box when a button is tapped
+  $('noteModal').classList.add('hidden'); openKey = null; freePhotos();
+}
+async function setStatus(k) {
+  const key = openKey; if (!key) return;
+  await saveNote($('noteBox').value);
+  if (!okToClear([key], k)) return;
+  let by = $('initials').value.trim().toUpperCase();
+  if (by) await ftSetSetting('ftInitials', by); else { by = await needInitials(); if (by === null) return; }
+  try { await ftUpdateStructNotes(projId, [markOf(key)], { status: k, by }); }
+  catch (e) { showToast('Not saved: ' + e.message); return; }
+  await loadField(); render(); await openNote(key);
+  showToast(`${noteName(key)}: ${ST[k].label}`);
+}
+async function saveNote(v) {
+  const key = openKey, pid = projId; v = v.trim(); if (!key || v === ((field[key] || {}).note || '')) return;
+  try { await ftUpdateStructNotes(pid, [{ key, ref: field[key] ? null : markOf(key).ref }], { note: v, by: (await ftGetSetting('ftInitials', '')) || '' }); }
+  catch (e) { showToast('Not saved: ' + e.message); return; }
+  await loadField(); render();
+}
+async function renderPhotos(key) {
+  const list = (await ftGetSchedulePhotos(ftStructPhotoItem(projId, key))).sort((a, b) => (a.at || '').localeCompare(b.at || ''));
+  if (openKey !== key) return;
+  freePhotos();
+  $('photoBox').innerHTML = list.map(p => { const u = URL.createObjectURL(p.blob); photoUrls.push(u);
+    return `<div class="ph"><img src="${u}" onclick="viewPhoto(this.src)" alt="Photo ${escHtml([day(p.at), p.by].filter(Boolean).join(' '))}"><button type="button" data-id="${escHtml(p.id)}" onclick="delPhoto(this.dataset.id)" aria-label="Delete photo">\u00d7</button></div>`; }).join('') + '<label class="add" for="photoInput">+ Photo</label>';
+}
+function viewPhoto(u) { const v = document.createElement('div'); v.className = 'viewer'; v.innerHTML = `<img src="${u}" alt="">`; v.onclick = () => v.remove(); document.body.appendChild(v); }
+async function photosChanged(key) { photoN = await ftCountStructPhotos(projId); render(); await renderPhotos(key); }
+async function delPhoto(id) { if (!confirm('Delete this photo?')) return; await ftDeleteSchedulePhoto(id); await photosChanged(openKey); }
+async function photoPicked(inp) {
+  const key = openKey, pid = projId, f = inp.files && inp.files[0]; inp.value = ''; if (!key || !f) return;
+  try {
+    const blob = await shrinkImage(f, 1600);
+    // a photo on a note with no record yet makes one, so the note is still known if the plans change
+    if (!field[key]) { await ftUpdateStructNotes(pid, [markOf(key)], {}); await loadField(); }
+    await ftSaveSchedulePhoto({ id: 'sp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), itemId: ftStructPhotoItem(pid, key), projectId: pid, at: new Date().toISOString(), by: (await ftGetSetting('ftInitials', '')) || '', blob });
+    await photosChanged(key); showToast('Photo saved');
+  } catch (e) { showToast('Could not save the photo: ' + e.message); }
+}
+async function shrinkImage(file, max) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('not an image')); i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', 0.82));
+  } finally { URL.revokeObjectURL(url); }
 }
 
 init().catch(e => { console.error(e); $('out').innerHTML = '<div class="empty"><b>Could not load</b>' + escHtml(e.message) + '</div>'; });
