@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en" data-ftd-width="1100">
+<head>
+<script src="../demo_sim.js"></script>
+<script src="lib/ft-ui.js"></script>
+<script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Field Tools">
+  <meta name="theme-color" content="#1a1a2e">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <script src="db.js"></script>
+  <script src="lib/rebar.js"></script>
+  <script src="lib/qtynav.js"></script>
+  <title>Rebar Lists — Field Tools</title>
+  <style>
+    :root {
+      --bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;
+      --text-primary:#111827;--text-secondary:#374151;--text-tertiary:#6b7280;--text-muted:#9ca3af;
+      --border-primary:#e5e7eb;--border-secondary:#d1d5db;
+      --accent-blue:#3b82f6;--accent-green:#22c55e;--accent-red:#ef4444;--accent-amber:#f59e0b;--accent-orange:#f97316;--accent-purple:#a855f7;
+      --input-bg:#ffffff;--input-border:#d1d5db;--shadow:0 1px 3px rgba(0,0,0,0.08);
+      --warn-bg:#fffbeb;--warn-text:#92400e;--ok-text:#15803d;--bad-text:#b91c1c;
+    }
+    [data-theme="high-contrast"] {
+      --bg-primary:#000;--bg-secondary:#0a0a0a;--bg-tertiary:#111;--text-primary:#fff;--text-secondary:#f0f0f0;--text-tertiary:#ccc;--text-muted:#999;
+      --border-primary:#333;--border-secondary:#444;--input-bg:#111;--input-border:#555;--warn-bg:#2a2000;--warn-text:#fcd34d;--ok-text:#4ade80;--bad-text:#f87171;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;padding-bottom:60px;}
+    .hidden{display:none!important;}
+    .top-nav{display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;background:var(--bg-secondary);border-bottom:1px solid var(--border-primary);position:sticky;top:0;z-index:20;}
+    .nav-back{color:var(--accent-blue);text-decoration:none;font-weight:600;font-size:1em;}
+    .nav-title{flex:1;font-weight:800;font-size:1.05em;}
+    .theme-btn{background:var(--bg-tertiary);border:1px solid var(--border-primary);border-radius:8px;padding:6px 10px;color:var(--text-secondary);font-size:0.8em;}
+    .content{padding:12px 14px;max-width:1100px;margin:0 auto;}
+    .btn{border:0;border-radius:9px;padding:8px 12px;font-weight:700;font-size:0.85em;cursor:pointer;font-family:inherit;}
+    .btn-secondary{background:var(--bg-tertiary);color:var(--text-primary);border:1px solid var(--border-secondary);}
+    .btn-primary{background:var(--accent-blue);color:#fff;text-decoration:none;display:inline-block;}
+    .input,select.input{width:100%;padding:9px 10px;border:1.5px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--text-primary);font-size:16px;font-family:inherit;}
+    .muted{color:var(--text-tertiary);font-size:0.85em;}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+    .tools{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}
+    .search-wrap{display:flex;gap:8px;align-items:center;}
+    .search-count{font-size:0.75em;font-weight:700;color:var(--accent-blue);white-space:nowrap;}
+    .tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+    .tabs::-webkit-scrollbar{display:none;}
+    .tab{flex-shrink:0;border:1.5px solid var(--border-secondary);background:var(--bg-secondary);color:var(--text-secondary);border-radius:20px;padding:6px 12px;font-weight:700;font-size:0.82em;cursor:pointer;font-family:inherit;white-space:nowrap;}
+    .tab .c{font-weight:600;color:var(--text-muted);margin-left:4px;}
+    .tab.on{background:var(--accent-blue);border-color:var(--accent-blue);color:#fff;}
+    .tab.on .c{color:rgba(255,255,255,0.8);}
+    .list-head{display:flex;align-items:baseline;gap:8px;margin:16px 2px 8px;}
+    .list-head h2{font-size:1em;font-weight:800;}
+    .list-head .n{font-size:0.8em;color:var(--text-tertiary);font-weight:700;}
+    .list-head .src{margin-left:auto;font-size:0.75em;color:var(--text-muted);text-align:right;}
+    .list-warn{font-size:0.8em;color:var(--warn-text);background:var(--warn-bg);border-radius:8px;padding:6px 10px;margin:0 0 8px;}
+    .cards{display:flex;flex-direction:column;gap:8px;}
+    .sheet-head{font-size:0.75em;font-weight:800;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:.4px;margin:6px 2px 0;}
+    /* note cards: same look as the AEB breakouts */
+    .note-card{background:var(--bg-secondary);border:1.5px solid var(--border-primary);border-radius:14px;overflow:hidden;box-shadow:var(--shadow);}
+    .note-header{display:flex;align-items:center;gap:10px;padding:11px 14px;cursor:pointer;user-select:none;}
+    .note-badge{font-size:0.72em;font-weight:800;padding:3px 8px;border-radius:20px;flex-shrink:0;letter-spacing:.3px;white-space:nowrap;}
+    .note-info{flex:1;min-width:0;}
+    .note-title{font-size:0.88em;font-weight:700;line-height:1.3;}
+    .note-sta{font-size:0.73em;color:var(--text-muted);margin-top:2px;}
+    .note-count{font-size:0.7em;color:var(--text-muted);font-weight:600;white-space:nowrap;}
+    .chev{color:var(--text-muted);font-size:0.85em;transition:transform .2s;flex-shrink:0;}
+    .note-card.open .chev{transform:rotate(180deg);}
+    .note-body{display:none;border-top:1px solid var(--border-primary);}
+    .note-card.open .note-body{display:block;}
+    .ok{color:var(--ok-text);} .warn{color:var(--warn-text);} .bad{color:var(--bad-text);}
+    .empty{text-align:center;padding:40px 16px;color:var(--text-tertiary);}
+    .empty b{display:block;color:var(--text-primary);font-size:1.05em;margin-bottom:6px;}
+    .sm-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+    .sm{border-collapse:collapse;width:100%;font-size:0.8em;font-variant-numeric:tabular-nums;}
+    .sm th,.sm td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--border-primary);white-space:nowrap;vertical-align:top;}
+    .sm tr:last-child td{border-bottom:0;}
+    .sm th{font-size:0.88em;color:var(--text-tertiary);font-weight:700;white-space:normal;vertical-align:bottom;min-width:74px;}
+    .sm th:first-child,.sm td:first-child{text-align:left;white-space:normal;min-width:135px;position:sticky;left:0;background:var(--bg-secondary);}
+    .sm tr.tot td{font-weight:800;}
+    @media(max-width:480px){.sm{font-size:0.74em;}.sm th,.sm td{padding:7px 6px;}.sm th{min-width:60px;}.sm th:first-child,.sm td:first-child{min-width:108px;}}
+    .badge-rebar{background:rgba(168,85,247,0.15);color:var(--accent-purple);}
+    .rb td .k{display:inline-block;font-size:.82em;font-weight:700;color:var(--text-tertiary);margin-left:6px;}
+    .rb td .sets{color:var(--text-tertiary);font-size:.92em;}
+    .rb tr.flag td{background:var(--warn-bg);}
+    .rb tr.tot td{font-weight:700;}
+    .rb tr.tot td:first-child{font-weight:600;}
+    html.ftd .tools{flex-direction:row;align-items:center;}
+    html.ftd .tools > *{flex:1;}
+    html.ftd .note-title{font-size:0.92em;}
+  </style>
+<link rel="stylesheet" href="lib/desktop.css">
+<script src="lib/desktop.js"></script>
+<link rel="stylesheet" href="lib/ft-ui.css">
+</head>
+<body>
+<div class="top-nav">
+  <a href="quantities.html" class="nav-back" id="navBack">‹ Quantities</a>
+  <span class="nav-title">Structures</span>
+  <button class="theme-btn" onclick="toggleTheme()">🌙 Dark</button>
+</div>
+<div class="content">
+  <select class="input" id="projSel" onchange="projectChanged()" style="margin-bottom:12px" aria-label="Project"></select>
+  <div class="hidden" id="areaTabs"></div>
+  <div class="hidden" id="tools">
+    <div class="tabs" id="structs" aria-label="Structure"></div>
+    <div class="tabs" id="locs" aria-label="Abutment or pier"></div>
+    <div class="search-wrap" style="margin:4px 0 8px">
+      <input class="input" id="q" type="search" placeholder="Search bar mark, #5, wingwall, epoxy…" oninput="render()">
+      <span class="search-count" id="qCount"></span>
+    </div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn btn-secondary" id="expBtn" onclick="openExport()" title="Excel or CSV of these bars, on the Export page">Export</button>
+      <button class="btn btn-secondary" id="expandBtn" onclick="expandAll()">Expand all</button>
+    </div>
+  </div>
+  <div id="out"></div>
+</div>
+
+<script>
+// Rebar lists of the structures, read from the Bill of Materials sheets by Plan Set Import (lib/rebar.js). Saved with the
+// structure lists as rec.rebar, so they go along in backups and Send to crew.
+const $ = id => document.getElementById(id);
+const plural = (n, w, ws) => `${n} ${n === 1 ? w : (ws || w + 's')}`;
+function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function toggleTheme() {
+  const hc = document.documentElement.getAttribute('data-theme') === 'high-contrast';
+  document.documentElement.setAttribute('data-theme', hc ? '' : 'high-contrast');
+  localStorage.setItem('ft_theme', hc ? '' : 'high-contrast');
+}
+const fmtQ = v => (+v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const partName = s => String(s || '').replace(/[A-Z]{4,}/g, w => w[0] + w.slice(1).toLowerCase());
+const unitText = u => u === 'LB' ? 'lb' : 'CY';
+
+let projId = '', rec = null, open = new Set(), mem = {};
+let cur = '', loc = '';                     // the structure's label and the abutment / pier shown ('' = all of it)
+const structs = () => (rec && rec.rebar) || [];
+const struct = () => structs().find(S => S.label === cur);
+
+async function init() {
+  const qs = new URLSearchParams(location.search), last = await ftGetSetting('ftRebarView', null);
+  const all = await ftFillProjectSelect($('projSel'), '', '\u2014 Select project \u2014'), live = all.filter(p => !p.archived);
+  projId = [qs.get('project'), last && last.projId].find(id => id && live.some(p => p.id === id)) || (live.length === 1 ? live[0].id : '');
+  $('projSel').value = projId;
+  $('q').value = qs.get('q') || '';
+  mem = (last && last.per) || {};
+  await load();
+}
+async function projectChanged() { projId = $('projSel').value; open.clear(); await load(); saveView(); }
+function saveView() { if (projId) mem[projId] = { cur, loc }; ftSetSetting('ftRebarView', { projId, per: mem }); }
+async function load() {
+  rec = projId ? await ftGetStructureLists(projId) : null;
+  const m = mem[projId] || {};
+  cur = structs().some(S => S.label === m.cur) ? m.cur : (structs()[0] || {}).label || '';
+  loc = struct() && locsOf(struct()).includes(m.loc) ? m.loc : '';
+  FTQty.back($('navBack'), projId);
+  render();
+}
+const locsOf = S => { const l = [...new Set(S.parts.flatMap(p => FTRebar.locations(p)))]; return [...l.filter(x => x !== FTRebar.OTHER), ...l.filter(x => x === FTRebar.OTHER)]; };
+function setStruct(s) { cur = s; loc = ''; open.clear(); saveView(); render(); }
+function setLoc(l) { loc = l; open.clear(); saveView(); render(); }
+function openExport() {
+  const q = [structs().length > 1 ? cur.replace(/ /g, '') : '', loc, $('q').value.trim()].filter(Boolean).join(' ');
+  location.href = FTQty.url('export.html', projId, '&list=rebar' + (q ? '&q=' + encodeURIComponent(q) : ''));
+}
+
+function render() {
+  const out = $('out'), S = struct(), words = FTRebar.wordsOf($('q').value);
+  $('areaTabs').classList.toggle('hidden', !projId);
+  const nBr = ((rec && rec.lists) || []).filter(L => L.kind === 'bridge').reduce((s, L) => s + L.rows.length, 0);
+  if (projId) FTQty.tabs($('areaTabs'), [{ k: 'bridge', name: 'Bridges', n: nBr || null, href: FTQty.url('structures.html', projId, '&area=structures') }, { k: 'rebar', name: 'Rebar lists', n: structs().length || null }], 'rebar');
+  $('tools').classList.toggle('hidden', !S); $('qCount').textContent = '';
+  if (!projId) { out.innerHTML = '<div class="empty"><b>Pick a project</b>Rebar lists are read from the bridge plans in Plan Set Import.</div>'; return; }
+  if (!S) { out.innerHTML = `<div class="empty"><b>No rebar lists yet</b>Plan Set Import reads them from the Bill of Materials sheets of the bridge plans: the bars of each abutment, pier and deck.<div style="margin-top:14px"><a class="btn btn-primary" href="planset.html?project=${encodeURIComponent(projId)}">Open Plan Set Import</a></div></div>`; return; }
+  const tab = (on, val, name, fn) => `<button class="tab${on ? ' on' : ''}" data-v="${escHtml(val)}" onclick="${fn}(this.dataset.v)">${escHtml(name)}</button>`;
+  $('structs').classList.toggle('hidden', structs().length < 2);
+  $('structs').innerHTML = structs().map(x => tab(x.label === cur, x.label, x.label, 'setStruct')).join('');
+  $('locs').innerHTML = tab(!loc, '', 'All', 'setLoc') + locsOf(S).map(l => tab(l === loc, l, l, 'setLoc')).join('');
+
+  const parts = S.parts.map((p, i) => ({ p, i })).filter(x => !loc || FTRebar.locations(x.p).includes(loc)).map(x => ({ ...x, bars: FTRebar.barHits(x.p, words, S) })).filter(x => x.bars.length);
+  const nBars = parts.reduce((s, x) => s + x.bars.length, 0);
+  let h = `<div class="list-head"><h2>${escHtml(S.label)}${loc ? ' \u00b7 ' + escHtml(loc) : ''}</h2><span class="n">${plural(parts.length, 'part')}</span><span class="src">${S.source ? escHtml(S.source.file || '') + (S.source.pages ? ', p. ' + escHtml(S.source.pages) : '') : ''}</span></div>`;
+  if (!words.length) {
+    if (S.warnings.length) h += `<div class="list-warn">\u26a0 Compare with the plan sheet:<br>${S.warnings.map(escHtml).join('<br>')}</div>`;
+    if ((S.notes || []).length) h += `<div class="list-warn">${S.notes.map(t => '\u26a0 ' + escHtml(t)).join('<br>')}</div>`;
+    h += totals(!loc && S.totals.length ? [{ each: 1, tot: S.totals }] : parts.map(x => x.p));
+  }
+  h += '<div class="cards">' + parts.map(x => card(S, x, words.length > 0)).join('') + '</div>';
+  if (!parts.length) h = `<div class="empty"><b>Nothing matches \u201c${escHtml($('q').value)}\u201d</b>${loc ? 'Only ' + escHtml(loc) + ' is searched. Tap All to search the whole structure.' : ''}</div>`;
+  else h += `<p class="muted" style="margin:12px 2px">Mark 5046 is a #5 bar 4\u2032-6\u2033 long; #10 and up start with two digits. A letter in front means a bent bar. E: epoxy coated, D: doweled. The bars of a set change evenly from the first length to the last.</p>`;
+  out.innerHTML = h;
+  $('qCount').textContent = words.length ? `${nBars} found` : '';
+}
+// Steel and concrete of the parts shown. In one abutment or pier each part counts once; in the whole structure an "(each)" part counts for all of them
+function totals(ps) {
+  const t = new Map();
+  for (const p of ps) for (const x of p.tot) { const o = t.get(x.name) || { unit: x.unit, qty: 0 }; o.qty += x.qty * (loc && loc !== FTRebar.OTHER ? 1 : p.each); t.set(x.name, o); }
+  if (!t.size) return '';
+  return `<div class="cards" style="margin-bottom:10px"><div class="note-card"><div class="sm-wrap"><table class="sm rb" id="totals">${[...t].map(([n, o]) => `<tr><td>${escHtml(n)}</td><td><b>${fmtQ(o.qty)}</b> ${unitText(o.unit)}</td></tr>`).join('')}</table></div></div></div>`;
+}
+function card(S, { p, i, bars }, found) {
+  const id = S.label + ':' + i, steel = p.tot.filter(t => t.unit === 'LB').reduce((s, t) => s + t.qty, 0);
+  return `<div class="note-card${found || open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
+    <div class="note-header" onclick="toggleCard(this)"><div class="note-info"><div class="note-title">${escHtml(partName(p.name))}${p.each > 1 ? ' <span class="muted">(each)</span>' : ''}</div><div class="note-sta">${p.sheet ? 'Sheet ' + escHtml(p.sheet) + ' \u00b7 ' : ''}${fmtQ(steel)} lb of steel${p.each > 1 ? ' in each' : ''}</div></div>
+      <span class="note-count">${found ? `${bars.length} of ${p.bars.length}` : plural(p.bars.length, 'line')}</span><span class="chev">\u25be</span></div>
+    <div class="note-body"><div class="sm-wrap"><table class="sm rb"><tr><th>Mark</th><th>Size</th><th>Length</th><th>Bars</th><th>Weight (lb)</th></tr>
+      ${bars.map(b => { const k = FTRebar.kindText(b); return `<tr${b.flag ? ' class="flag"' : ''}><td><b>${escHtml(FTRebar.markText(b))}</b>${k ? ` <span class="k">${escHtml(k)}</span>` : ''}</td><td>#${b.size}</td><td>${escHtml(FTRebar.oneLength(b))}${b.to ? `<div class="sets">to ${escHtml(FTRebar.oneLength(b.to))}</div>` : ''}</td><td>${fmtQ(b.n)}${b.to ? `<div class="sets">${plural(b.sets, 'set')} of ${b.per}</div>` : ''}</td><td>${fmtQ(b.wt)}</td></tr>`; }).join('')}
+      ${found ? '' : p.tot.map(t => `<tr class="tot"><td colspan="4">${escHtml(t.name)}</td><td>${fmtQ(t.qty)}${t.unit === 'LB' ? '' : ' ' + unitText(t.unit)}</td></tr>`).join('')}</table></div></div></div>`;
+}
+function toggleCard(hd) { const c = hd.parentElement, id = c.dataset.id; c.classList.toggle('open') ? open.add(id) : open.delete(id); }
+function expandAll() {
+  const cards = [...document.querySelectorAll('#out .note-card[data-id]')], all = cards.every(c => c.classList.contains('open'));
+  cards.forEach(c => { c.classList.toggle('open', !all); all ? open.delete(c.dataset.id) : open.add(c.dataset.id); });
+  $('expandBtn').textContent = all ? 'Expand all' : 'Collapse all';
+}
+
+init().catch(e => { console.error(e); $('out').innerHTML = '<div class="empty"><b>Could not load</b>' + escHtml(e.message) + '</div>'; });
+</script>
+</body>
+</html>
