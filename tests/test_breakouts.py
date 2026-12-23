@@ -7,7 +7,7 @@ from conftest import open_beta_with_sample
 P = 'bk_test'
 SEED = """async P => {
   await ftSaveProject({ id: P, name: 'Breakout Sample', contractNumber: '3998', created: '2026-12-01' });
-  const it = (bidItem, description, unitMeas, quantity) => ({ id: 'b' + bidItem + Math.random(), bidItem, description, unitMeas, quantity });
+  const it = (bidItem, description, unitMeas, quantity) => ({ id: 'b' + bidItem + Math.random(), bidItem, description, unitMeas, quantity, unitPrice: { '2030140': 25.5, '6270110': 80, '6231790': 18.25, '6230226': 950, '5020710': 1200 }[bidItem] });
   await ftSaveBidContract({ id: 'c1', contractNo: '3998', breakouts: [
     { no: '01', description: 'EAST ROADWAY', fromStation: '"S1" 10+00.00', toStation: '"S1" 20+00.00', items: [it('2030140', 'ROADWAY EXCAVATION', 'CUYD', 500), it('6270110', 'PERMANENT SIGNS', 'SQFT', 10), it('6231790', '2-INCH CONDUIT', 'LINFT', 300), it('6230226', 'NO. 3-1/2 PULL BOX', 'EACH', 2)] },
     { no: '02', description: 'WEST ROADWAY', fromStation: 'S1 20+00', toStation: 'S1 30+00', items: [it('2030140', 'ROADWAY EXCAVATION', 'CUYD', 700), it('6231790', '2-INCH CONDUIT', 'LINFT', 100), it('6230226', 'NO. 3-1/2 PULL BOX', 'EACH', 1)] },
@@ -199,6 +199,7 @@ def test_excel_export(new_page):
     assert (c['Breakout'], c['Bid Item'], c['Schedule'], c['Component'], c['Count'], c['Length (LF)'], c['Quantity'], c['From']) == ('01', 6231790, 'COND SCHED WORKSHEET', '2" CONDUIT', 2, 100, 200, 'PULL BOX (01a)')
     t = {(r['Breakout'], r['Bid Item']): (r['AEB Quantity'], r['Structure List Quantity'], r['Schedule Quantity']) for r in rows(wb['TOTALS'])}
     assert t[('01', 2030140)] == (500, 300, '') and t[('02', 2030140)] == (700, 650, '') and t[('01', 6230226)] == (2, '', 2)
+    assert {(r['Breakout'], r['Bid Item']): r['Unit Price'] for r in rows(wb['TOTALS'])}[('02', 2030140)] == 25.5
     bk = {r['Breakout']: r for r in rows(wb['BREAKOUTS'])}
     assert bk['01']['From (ft)'] == 1000 and bk['03']['From Station'] == '' and bk['03']['AEB From Station'] == 'MP CC 1.200'
 
@@ -430,6 +431,7 @@ def test_sheet_totals_tab(new_page):
     assert (a['Contract'], a['Breakout'], a['Bid Item'], a['Total'], a['Use Total'], a['County'], a['Plan Sheet'], a['List'], a['Check']) == ('3997', '01', 2020285, 3, 3.3, 'LYON', 'D9', 'Drainage Structure List', '')
     assert (b['Breakout'], b['Total'], b['Use Total'], b['Check']) == ('02', 5, '', 'The notes read add up to 2')
     assert (c['Breakout'], c['Total'], c['Use Total'], c['Unit'], c['County']) == ('01, 02', '', 1, 'LS', '')
+    assert [r['AEB Quantity (Breakouts Listed)'] for r in (a, b, c)] == [3, 2, 5] and a['Unit Price'] == ''     # no price in this AEB
     # a list saved by an older version: says to read the plan set again
     pg.evaluate(put, [P, [{'label': 'Total', 'county': '', 'q': {'2020285': 3}}]]); export()
     assert 'Import the plan set again' in pg.locator('#oldTotals').inner_text()
@@ -456,5 +458,7 @@ def test_sli_file_has_the_structure_list(new_page):
     assert [c.value for c in wb['SLI STRUCTURE LIST'][1]] == cols['struct'] and [c.value for c in wb['SLI SHEET TOTALS'][1]] == cols['sheetTotals']
     a, = rows(wb['SLI STRUCTURE LIST']); t, = rows(wb['SLI SHEET TOTALS'])
     assert (a['Breakout'], a['Bid Item'], a['Quantity'], a['Note']) == ('01', 6231790, 200, 'LT01') and (t['Total'], t['Use Total']) == (200, 220)
+    # the AEB's quantity in the breakouts on the row (only 01 here, 02 has 100 more) and its unit price
+    assert (t['Breakout'], t['AEB Quantity (Breakouts Listed)'], t['Unit Price']) == ('01', 300, 18.25) and cols['sheetTotals'][-2:] == ['AEB Quantity (Breakouts Listed)', 'Unit Price'] and cols['totals'][-1] == 'Unit Price'
     info = {r['Field']: r['Value'] for r in rows(wb['INFO'])}
     assert info['Format'] == 'FT-SLI 2' and info['Structure List Rows'] == 1 and '1 note' in pg.locator('#sliLine').inner_text()

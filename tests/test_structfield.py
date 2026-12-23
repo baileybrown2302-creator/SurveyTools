@@ -33,6 +33,8 @@ def test_mark_note_photo_and_filter(new_page):
     pg.set_input_files('#photoInput', PNG)
     pg.wait_for_selector('#photoBox .ph img')
     pg.click('#noteSheet .x')
+    # the note is saved as the sheet closes: a reload in the same moment would cut that off
+    pg.wait_for_function("async ([p, k]) => { const f = await ftGetStructField(p); return f && f.notes[k] && f.notes[k].note; }", arg=[P, KEY])
     pg.reload(); pg.wait_for_selector('.note-card')
     card = pg.locator('.note-card', has_text='INSTALL SIGN (R2-1')
     assert 'Installed' in card.inner_text() and '1 photo' in card.inner_text()
