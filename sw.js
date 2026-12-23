@@ -28,6 +28,7 @@ const ASSETS = [
   './lib/search.js',
   './lib/aebread.js',
   './lib/sliexport.js',
+  './lib/signsheets.js',
   './lib/sumsheets.js',
   './manuals.html',
   './lib/manuals.js',

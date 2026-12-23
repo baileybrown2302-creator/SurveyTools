@@ -368,7 +368,7 @@ const FTMap = (() => {
     }
   }
   // ── Structure lists (structures.html): each note placed from its station text ──
-  const STR_COL = { roadway: '#ea580c', drainage: '#0891b2', lighting: '#ca8a04', bridge: '#78716c', other: '#db2777' };
+  const STR_COL = { roadway: '#ea580c', drainage: '#0891b2', lighting: '#ca8a04', sign: '#7c3aed', striping: '#4d7c0f', bridge: '#78716c', other: '#db2777' };
   let strCache = { projId: null, at: 0, lists: [], field: {}, keys: new Map() }, strBusy = null;
   const strKey = L0 => L0.kind === 'other' ? 'other:' + L0.title : L0.kind;
   function strLoad(force) {
@@ -427,7 +427,7 @@ const FTMap = (() => {
     const key = strCache.projId + '|' + strCache.at + '|' + schCache.at + '|' + alignKey();
     if (key === strPl.key) return strPl;
     const placed = []; let notPlaced = 0;
-    for (const L0 of strCache.lists) for (const r of L0.rows || []) { const w = strWhere(r); if (w) placed.push({ L0, r, w }); else notPlaced++; }
+    for (const L0 of strCache.lists) for (const r of L0.rows || []) { const w = strWhere(r); if (w) placed.push({ L0, r, w }); else if (L0.kind !== 'striping') notPlaced++; }
     return (strPl = { key, placed, notPlaced });
   }
   const fmtQ = v => v === 'LS' ? 'LS' : (+v).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -441,7 +441,7 @@ const FTMap = (() => {
     const items = new Map(L0.items.map(i => [i.key, i])), keys = Object.keys(r.q || {}), u = PS().units;
     const away = pos ? Math.min(...w.pts.map(p => Math.hypot(pos.N - p.N, pos.E - p.E))) : null;
     const rows = [
-      `<b style="font-size:1.05em">${esc(strTag(r))}</b>${r.sheet ? ' · Sheet ' + esc(r.sheet) + ', note ' + esc(r.note || '–') : ''} <span style="color:${STR_COL[L0.kind] || STR_COL.other};font-weight:700">${esc(L0.label)}</span>`,
+      `<b style="font-size:1.05em">${esc(strTag(r))}</b>${r.sheet ? ' · Sheet ' + esc(r.sheet) + (r.panels ? '' : ', note ' + esc(r.note || '–')) : ''} <span style="color:${STR_COL[L0.kind] || STR_COL.other};font-weight:700">${esc(L0.label)}</span>`,
       r.desc ? `<b>${esc(r.desc)}</b>` : '',
       strStatus(r),
       `Sta. ${esc(r.sta || (r.plan && r.plan.sta) || '')}`,

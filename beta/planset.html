@@ -18,6 +18,7 @@
   <script src="lib/schedules.js"></script>
   <script src="lib/structlists.js"></script>
   <script src="lib/sumsheets.js"></script>
+  <script src="lib/signsheets.js"></script>
   <script src="lib/rebar.js"></script>
   <script src="lib/manuals.js"></script>
   <script src="lib/ocrsnip.js"></script>
@@ -136,6 +137,7 @@
         <li><b>Location Control</b> sheets: control points, the project alignments, and the datum / grid factor</li>
         <li><b>Lighting, signal and ITS schedule</b> sheets: the Schedules checklist</li>
         <li><b>Structure lists</b> (roadway, drainage, lighting &amp; ITS): each note with its sheet, description, stations and bid items</li>
+        <li><b>Sign summary and striping quantities</b>: each sign location with its panels, posts and areas, and the striping of each county</li>
         <li><b>Paving and earthwork summaries</b> (the 3-sheets): base, plantmix, cold milling, excavation and guide posts, for the AEB breakouts</li>
         <li><b>Bridge / structure plans</b>: the bid items and quantities of each structure, from the QUANTITIES tables on its sheets and the striping summary, and the <b>rebar lists</b> of each abutment, pier and deck from the Bill of Materials sheets</li>
         <li><b>Manual editions</b> listed on the title sheet (Standard Plans, Standard Specifications and so on), for the project information</li>
@@ -511,6 +513,8 @@ async function scanText(pdf) {
     const page = await pdf.getPage(p);
     try { await scanPage(pdfjs, page, p); } finally { FTPlans.freePage(page); }
   }
+  // sign summary sheets often have their number only in the bookmarks
+  if (sl.some(x => x.sign && !x.sheet)) { const m = await FTSums.bookmarks(pdf); for (const x of sl) if (x.sign && !x.sheet) x.sheet = m[x.page] || ''; }
   return { lc, sch, sl, scanned: textPages < pdf.numPages * 0.3 };
   async function scanPage(pdfjs, page, p) {
     const tx = await FTPlans.pageTextItems(pdfjs, page, p);
@@ -535,6 +539,10 @@ async function scanText(pdf) {
         if (t.structs && lc.length && lc[lc.length - 1].page === p && !lc[lc.length - 1].control) lc.pop();
         sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length, structs: t.structs && t.structs.map(s => s.no) }); return; } }
       catch (e) { console.warn('structure list page ' + p, e); }
+    }
+    if (FTSigns.isCandidate(tx.items)) {
+      try { const t = await FTSigns.readPage(pdfjs, page, p); if (t) { slCache[p] = t; sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length, sign: t.kind }); return; } }
+      catch (e) { console.warn('sign or striping page ' + p, e); }
     }
     if (FTSums.isCandidate(tx.items)) {
       try { const t = await FTSums.readPage(pdfjs, page, p); if (t) { slCache[p] = t; sl.push({ page: p, sheet: t.sheet, label: t.label, rows: t.rows.length, sum: true }); return; } }
@@ -606,7 +614,7 @@ function showFound() {
     : '<div class="none">None found.</div>';
   $('schList').innerHTML = schFound.length ? schFound.map(p => `<label><input type="checkbox" ${p.off ? '' : 'checked'} data-p="${p.page}" onchange="syncPages('sch')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml([p.schedule, [...new Set(p.tables || [])].map(t => SCH_NAMES[t] || t).join(', ')].filter(Boolean).join(' ') || 'Schedule sheet')}</span></label>`).join('')
     : '<div class="none">None found.</div>';
-  $('slList').innerHTML = slFound.length ? slFound.map(p => `<label><input type="checkbox" ${p.off ? '' : 'checked'} data-p="${p.page}" onchange="syncPages('sl')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${p.structs ? 'Bridge quantities \u00b7 ' + escHtml(p.structs.join(', ')) : escHtml(p.label) + ' \u00b7 ' + plural(p.rows, p.rebar ? 'bar line' : p.sum ? 'row' : 'note')}</span></label>`).join('')
+  $('slList').innerHTML = slFound.length ? slFound.map(p => `<label><input type="checkbox" ${p.off ? '' : 'checked'} data-p="${p.page}" onchange="syncPages('sl')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${p.structs ? 'Bridge quantities \u00b7 ' + escHtml(p.structs.join(', ')) : escHtml(p.label) + ' \u00b7 ' + (p.sign && !p.rows ? 'county totals' : plural(p.rows, p.rebar ? 'bar line' : p.sign === 'sign' ? 'sign location' : p.sum || p.sign ? 'row' : 'note'))}</span></label>`).join('')
     : '<div class="none">None found.</div>';
   $('slCount').textContent = slFound.length ? plural(slFound.length, 'sheet') : '';
   $('lcCount').textContent = lcFound.length ? plural(lcFound.length, 'sheet') : '';
@@ -667,13 +675,14 @@ async function readAll() {
           if (cancelled) break;
           st(`Structure lists: page ${p}`);
           let t = slCache[p];
-          if (!t) { const pg = await pdfDoc.getPage(p); try { t = await FTStruct.readPage(pdfjs, pg, p) || await FTSums.readPage(pdfjs, pg, p) || await FTRebar.readPage(pdfjs, pg, p); } finally { FTPlans.freePage(pg); } }
+          if (!t) { const pg = await pdfDoc.getPage(p); try { t = await FTStruct.readPage(pdfjs, pg, p) || await FTSigns.readPage(pdfjs, pg, p) || await FTSums.readPage(pdfjs, pg, p) || await FTRebar.readPage(pdfjs, pg, p); } finally { FTPlans.freePage(pg); } }
           if (t) { slCache[p] = t; got.push(t); } else r.slMissed.push(p);
         }
-        r.sl = FTStruct.combine(got.filter(t => !t.sum && !t.rebar), structTitles);
+        r.sl = FTStruct.combine(got.filter(t => !t.sum && !t.rebar && !t.sign), structTitles);
         r.rebar = FTRebar.combine(got.filter(t => t.rebar));
         r.sums = FTSums.combine(got.filter(t => t.sum), got.some(t => t.sum) ? await sheetMarks() : {});
         r.slPlan = FTStruct.linkPlanNotes(r.sl, planNotes);
+        r.sl = [...r.sl, ...FTSigns.combine(got.filter(t => t.sign), got.some(t => t.sign) ? await sheetMarks() : {})].sort((a, b) => FTStruct.ORDER.indexOf(a.kind) - FTStruct.ORDER.indexOf(b.kind));
         for (const L of [...r.sl, ...r.sums, ...r.rebar]) for (const k of ['warnings', 'notes']) if (L[k]) L[k] = L[k].map(t => typeof t === 'string' ? fixPages(t) : t);
       } catch (e) { r.errors.push('Structure lists: ' + e.message); console.error(e); }
     }
@@ -1055,7 +1064,7 @@ function rebarCard(r) {
 const noteCount = lists => lists.reduce((s, L) => s + L.rows.length, 0);
 // The bridge list has a row per structure, the others a row per note
 const isBridge = L => L.rows.length > 0 && L.rows.every(r => r.struct);
-const rowCount = L => plural(L.rows.length, isBridge(L) ? 'structure' : 'note');
+const rowCount = L => plural(L.rows.length, isBridge(L) ? 'structure' : L.kind === 'sign' ? 'sign location' : L.kind === 'striping' ? 'row' : 'note');
 function countText(lists) {
   const n = noteCount(lists.filter(L => !isBridge(L))), s = noteCount(lists.filter(isBridge));
   return [n || !s ? plural(n, 'note') : '', s ? plural(s, 'structure') : ''].filter(Boolean).join(' \u00b7 ');

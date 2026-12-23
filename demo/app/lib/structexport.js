@@ -22,12 +22,13 @@ const titleCase = s => String(s || '').toLowerCase().replace(/\b[a-z]/g, c => c.
 const groupName = s => String(s || '').length <= 4 ? String(s || '') : titleCase(s);
 const num = v => v === 'LS' ? 1 : +v || 0;
 const listKey = L => L.kind === 'other' ? 'other:' + (L.title || L.label) : L.kind;
-const shortLabel = L => String(L.label || '').replace(/\s*Structure List$/i, '') || L.label;
+const shortLabel = L => ({ sign: 'Signs', striping: 'Striping' })[L.kind] || String(L.label || '').replace(/\s*Structure List$/i, '') || L.label;
 // One search string per note: note, sheet, description, station, item numbers and descriptions
 function hay(L, r) {
   const its = Object.keys(r.q).map(k => { const it = L.items.find(i => i.key === k) || {}; return `${it.no || ''} ${k} ${it.desc || ''} ${(aeb.get(k) || {}).desc || ''}`; });
   if (r.struct) return `sheet ${r.sheet} ${Object.values(r.src || {}).join(' ')} structure ${r.struct} ${r.struct.replace('-', '')} ${r.desc} ${its.join(' ')}`.toUpperCase();
-  return `sheet ${r.sheet} note ${r.note} ${r.sheet}${r.note} ${FTStruct.tag(r)} ${r.desc} ${r.sta} ${r.county} ${its.join(' ')}`.toUpperCase();
+  const signs = r.panels ? 'sign ' + r.panels.map(x => `${x.code} ${x.remark || ''}`).join(' ') : '';
+  return `${signs} sheet ${r.sheet} note ${r.note} ${r.sheet}${r.note} ${FTStruct.tag(r)} ${r.desc} ${r.sta} ${r.county} ${its.join(' ')}`.toUpperCase();
 }
 function matches(L, r, q) { if (!q) return true; const h = hay(L, r); return q.split(/\s+/).every(w => h.includes(w)); }
 const itemDesc = (k, it) => (it && it.desc) || (aeb.get(k) || {}).desc || '';
@@ -52,6 +53,7 @@ function smTable(L, q) {
 }
 function csvCell(v) { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 const ITEM_COLS = ['Bid Item', 'Description', 'Unit', 'Structure List Qty', 'Notes', 'Lists', 'AEB Qty', 'AEB Breakouts', 'Difference'];
+const itemCols = lists => lists.length && lists.every(isSign) ? ITEM_COLS.map(c => ({ 'Structure List Qty': 'Plan Qty', Notes: 'Rows' })[c] || c) : ITEM_COLS;
 // One row per bid item (totals of the given lists), with the AEB quantity and the difference
 function itemRows(lists, q) {
   const out = [];
@@ -107,6 +109,34 @@ function noteTable(lists, q, withList) {
   const total = [...blank.slice(1), 'TOTAL', ...tot.map((t, i) => ls[i] && cols[i].unit === 'LS' && t === 1 ? 'LS' : +t.toFixed(3))];
   return { head, rows, total, lead: lead.length, n: notes.length };
 }
+// ── Sign summary and striping quantities (lib/signsheets.js) ──
+const isSign = L => L.kind === 'sign' || L.kind === 'striping';
+// Signs: a row per panel with the columns of the plan sheet, the location's numbers and station on every row
+const SIGN_COLS = ['County', 'Alignment', 'Sheet', 'New Sign', 'Removal Sign', 'Station', 'Side', 'Sign No.', 'Sign Message', 'New Panel Size (in)', 'New Panel Area (SQFT)', 'New Bid Item',
+  'Removal Panel Size (in)', 'Removal Panel Area (SQFT)', 'Removal Bid Item', 'Posts', 'Post Type and Size (in)', 'Brace Length (ft)', 'Inner Post Length (ft)', 'Outer Post Length (ft)', 'Mounting Height (ft)', 'Slope', 'Curb & Gutter', 'Remarks'];
+const SIGN_W = [12, 12, 8, 10, 10, 18, 7, 11, 48, 14, 12, 11, 14, 12, 11, 7, 27, 10, 10, 10, 10, 8, 8, 34];
+function signTable(L, rows) {
+  const out = [], add = [0, 0];
+  for (const r of rows) {
+    const nos = String(r.note || '').split(' / ').filter(Boolean), side = (r.sta.match(/\s(LT|RT|LT & RT)$/) || [])[1] || '';
+    const lead = [r.county ? titleCase(r.county) : '', r.group || '', r.sheet, nos.filter(s => !/R$/.test(s)).join(', '), nos.filter(s => /R$/.test(s)).join(', '), side ? r.sta.slice(0, -side.length).trim() : r.sta, side];
+    for (const x of r.panels || []) {
+      const p = x.post || {}, cell = o => o ? [o.size, o.area == null ? '' : o.area, o.bid ? FTStruct.fmtItem(o.bid) : ''] : ['', '', ''];
+      if (x.n) add[0] += +x.n.area || 0; if (x.r) add[1] += +x.r.area || 0;
+      out.push([...lead, x.code, x.msg, ...cell(x.n), ...cell(x.r), p.count || '', p.type || '', p.brace || '', p.inner || '', p.outer || '', p.height || '', p.slope || '', p.curb || '', x.remark || '']);
+    }
+  }
+  return { head: SIGN_COLS, rows: out, total: SIGN_COLS.map((h, i) => i === 0 ? 'TOTAL' : i === 10 ? +add[0].toFixed(2) : i === 13 ? +add[1].toFixed(2) : '') };
+}
+// A row per bid item with a column per county, as the striping table and the sign totals are on the plans
+function countyTable(L, rows) {
+  const cs = [...new Set(rows.map(r => r.county))], items = L.items.filter(i => rows.some(r => r.q[i.key] !== undefined));
+  const sum = (k, c) => { const v = rows.filter(r => (c == null || r.county === c) && r.q[k] !== undefined); return v.length ? +v.reduce((s, r) => s + num(r.q[k]), 0).toFixed(3) : ''; };
+  const one = cs.length < 2 && !cs[0];
+  return { head: ['Item No.', 'Description', 'Unit', ...(one ? [] : cs.map(c => c ? titleCase(c) : 'No county')), 'Project Total'],
+    rows: items.map(i => [i.no, itemDesc(i.key, i), i.unit || '', ...(one ? [] : cs.map(c => sum(i.key, c))), sum(i.key)]) };
+}
+const COUNTY_W = h => h.map((x, i) => i === 1 ? 54 : i === 2 ? 8 : 14);
 // Numbers stay numbers in Excel so they can be added up; sheet and note numbers like 0101 stay text
 const xlNum = v => typeof v === 'string' && /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v.trim()) ? +v : v;
 function file({ lists, sums, view, q, fmt }) {
@@ -118,12 +148,19 @@ function file({ lists, sums, view, q, fmt }) {
     else data = ts.map(t => [t.head, ...t.rows, t.total].map(r => r.map(csvCell).join(',')).join('\r\n')).join('\r\n\r\n');
   } else if (view === 'item') {
     const rows = itemRows(lists, q); n = rows.length;
-    if (xl) data = FTXlsx.build([{ name: 'By bid item', rows: [ITEM_COLS, ...rows.map(r => r.map((v, i) => i === 0 ? { v, bold: true } : v))] }]);
-    else data = [ITEM_COLS, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
+    if (xl) data = FTXlsx.build([{ name: 'By bid item', rows: [itemCols(lists), ...rows.map(r => r.map((v, i) => i === 0 ? { v, bold: true } : v))] }]);
+    else data = [itemCols(lists), ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
   } else if (xl) {
     // A tab per list, laid out like the plan sheet, then the bid item totals of the lists exported
     const sheets = [];
     for (const L of lists) {
+      if (isSign(L)) {
+        const rs = L.rows.filter(r => matches(L, r, q)); if (!rs.length) continue;
+        const ct = countyTable(L, rs), num2 = r => r.map((v, i) => i === 10 || i === 13 || i === 15 || i === 20 ? xlNum(v) : v); n += rs.length;
+        if (L.kind === 'sign') { const t = signTable(L, rs); sheets.push({ name: 'Signs', rows: [t.head, ...t.rows.map(num2), t.total.map(v => ({ v, bold: true }))], widths: SIGN_W }); }
+        sheets.push({ name: L.kind === 'sign' ? 'Sign totals' : 'Striping', rows: [ct.head, ...ct.rows.map(r => r.map((v, i) => i === r.length - 1 ? { v, bold: true } : v))], widths: COUNTY_W(ct.head) });
+        continue;
+      }
       const t = noteTable([L], q, false); if (!t.n) continue;
       n += t.n;
       const bold = r => r.map(v => ({ v: xlNum(v), bold: true }));
@@ -133,8 +170,11 @@ function file({ lists, sums, view, q, fmt }) {
     // bridges: the items listed structure by structure, a tab right after the bridge table
     const sr = structRows(lists, q);
     if (sr.length) sheets.push({ name: 'Items by structure', rows: [STRUCT_COLS, ...sr.map((r, i) => i && sr[i - 1][0] === r[0] ? r : r.map((v, j) => j < 2 ? { v, bold: true } : v))], widths: [12, 45, 8, 11, 50, 8, 12] });
-    if (n) sheets.push({ name: 'Bid item totals', rows: [ITEM_COLS, ...itemRows(lists, q).map(r => r.map((v, i) => i === 0 ? { v, bold: true } : v))] });
+    if (n) sheets.push({ name: 'Bid item totals', rows: [itemCols(lists), ...itemRows(lists, q).map(r => r.map((v, i) => i === 0 ? { v, bold: true } : v))] });
     data = n ? FTXlsx.build(sheets) : null;
+  } else if (lists.length === 1 && isSign(lists[0])) {
+    const L = lists[0], rs = L.rows.filter(r => matches(L, r, q)), t = L.kind === 'sign' ? signTable(L, rs) : countyTable(L, rs); n = rs.length;
+    data = [t.head, ...t.rows, ...(t.total ? [t.total] : [])].map(r => r.map(csvCell).join(',')).join('\r\n');
   } else if (lists.length && lists.every(isBridge)) {
     // the Bridge tab by itself: one line per item, sorted by structure
     const rows = structRows(lists, q); n = rows.length;
@@ -147,5 +187,5 @@ function file({ lists, sums, view, q, fmt }) {
   if (xl) type = FTXlsx.MIME; else { data = '\uFEFF' + data + '\r\n'; type = 'text/csv'; }
   return { n, data, type };
 }
-window.FTStructX = { useAeb, file, smTable, plural, titleCase, groupName, listKey, shortLabel, matches, itemDesc, isBridge, offOf, smCols, smVal, smSum, smDim, smRows, smWhere, smName };
+window.FTStructX = { useAeb, file, smTable, plural, titleCase, groupName, listKey, shortLabel, matches, itemDesc, isBridge, isSign, offOf, smCols, smVal, smSum, smDim, smRows, smWhere, smName };
 })();

@@ -25,7 +25,7 @@ def test_areas_keep_the_project(new_page):
     assert 'Structure list: 5 notes' in pg.inner_text('.trow >> nth=0')
     pg.click('.trow:has-text("Roadway")'); pg.wait_for_selector('.note-card')
     assert pg.inner_text('#navTitle') == 'Roadway' and pg.input_value('#projSel') == P
-    assert [t.split('\n')[0].rstrip('0123456789') for t in pg.locator('#areaTabs > *').all_inner_texts()] == ['Structure list', 'Drainage', '3-Sheets']
+    assert [t.split('\n')[0].rstrip('0123456789') for t in pg.locator('#areaTabs > *').all_inner_texts()] == ['Structure list', 'Drainage', 'Signs', 'Striping', '3-Sheets']
     pg.click('#areaTabs [data-tab="drainage"]'); assert 'No drainage structure list has been read' in pg.inner_text('#out')
     pg.click('#navBack'); pg.wait_for_url(f'**/quantities.html?project={P}'); pg.wait_for_selector('.trow')
     pg.click('.trow:has-text("SLI")'); pg.wait_for_selector('.sc-card, #cardList > *')
