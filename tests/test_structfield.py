@@ -214,3 +214,12 @@ def test_map_popup_shows_status_and_opens_the_note(new_page):
     pg.wait_for_selector('#noteModal:not(.hidden)')
     assert '18-INCH CULVERT' in pg.inner_text('#noteSheet')
 
+
+
+def test_home_search_finds_the_field_note(new_page):
+    pg = new_page(); open_lists(pg)
+    pg.evaluate("a => ftUpdateStructNotes(a[0], [{ key: a[1], ref: { label: 'Roadway Structure List', sheet: '3', note: '2', desc: 'INSTALL SIGN' } }], { note: 'Post hit a boulder', by: 'BB' })", [P, KEY])
+    pg.goto(pg.base + 'beta/index.html')
+    pg.fill('#homeSearch', 'boulder'); pg.click('section[data-kind="struct"] .fs-hit')
+    pg.wait_for_selector('#noteModal:not(.hidden)')
+    assert pg.input_value('#noteBox') == 'Post hit a boulder'

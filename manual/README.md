@@ -1,6 +1,6 @@
 # How-To Manual and Quick Start: how to edit them
 
-`Field_Tools_Manual.pdf` has 40 Letter pages: 14 chapters, one per tool area, with phone screenshots of a made-up
+`Field_Tools_Manual.pdf` has 41 Letter pages: 14 chapters, one per tool area, with phone screenshots of a made-up
 demo project (contract 3999, "US-50 Demo Overlay", alignment "CL DEMO"). Most pages exist **only in the PDF**.
 
 ## Where things are (PDF page numbers, cover = 1)
@@ -20,8 +20,8 @@ demo project (contract 3999, "US-50 Demo Overlay", alignment "CL DEMO"). Most pa
 | 10 | Backup & moving data | 30 | `ch10_backup.html` (30) |
 | 11 | Troubleshooting | 31–32 | |
 | 12 | Schedules | 33–34 | `ch12_schedules.html` (33) |
-| 13 | Plan Set Import, Structure Lists, plan sheets on the map | 35–38 | `ch13_planset.html` (35), `ch13_structures.html` (37), `ch13_sheets.html` (38) |
-| 14 | Quantities, Export, AEB breakouts, NDOT Manuals | 39–40 | `ch14_quantities.html` |
+| 13 | Plan Set Import, Structure Lists, plan sheets on the map | 35–39 | `ch13_planset.html` (35), `ch13_structures.html` (37), `ch13_marking.html` (38: statuses in the field), `ch13_sheets.html` (39) |
+| 14 | Quantities, Export, AEB breakouts, NDOT Manuals | 40–41 | `ch14_quantities.html` |
 
 Each HTML file's first comment has the exact command that rebuilds it. Update this table when pages move.
 
