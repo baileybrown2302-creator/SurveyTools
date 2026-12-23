@@ -1,6 +1,6 @@
 /* Field Tools - the search box on the home page: one search over every active project (window.FTSearch).
    It looks in: the tools themselves, projects, control points, stakeout points, bid items (AEB), structure lists and 3-sheets,
-   schedule items, compaction tests, level loops, station photos and materials, with the notes the crew typed on them.
+   rebar lists, schedule items, compaction tests, level loops, station photos and materials, with the notes the crew typed on them.
    FTSearch.mount(boxEl, hideEl, tools)   draws the box in boxEl; hideEl gets the class ft-searching while there is a search
                                           opts: { open(url) } opens a result itself and leaves the page's address alone (Office shell)
                                           returns { refresh() }: read the data again
@@ -15,7 +15,7 @@
   const BASE = document.currentScript.src.replace(/[^\/]*$/, '');   // lib/, also from the Office shell
   const KINDS = {   // name, icon, in the order used when kinds match equally well
     tool: ['Tools', 'home'], project: ['Projects', 'folder'], cp: ['Control points', 'target'], stake: ['Stakeout points', 'compass'],
-    bid: ['Bid items', 'clipboard'], struct: ['Structure lists & 3-sheets', 'road'], sched: ['Schedules', 'bolt'], test: ['Compaction tests', 'microscope'],
+    bid: ['Bid items', 'clipboard'], struct: ['Structure lists & 3-sheets', 'road'], rebar: ['Rebar', 'layers'], sched: ['Schedules', 'bolt'], test: ['Compaction tests', 'microscope'],
     loop: ['Level loops', 'level'], photo: ['Station photos', 'camera'], mat: ['Materials', 'layers'] };
   const ORDER = Object.keys(KINDS), FEW = 4, MOST = 100;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -114,6 +114,19 @@
           add(out, 'struct', p.id, f.note, join(['Field note', w.label, w.sheet && w.list !== 'bridge' && 'Sheet ' + w.sheet, w.note && (w.list === 'bridge' ? w.note : 'Note ' + w.note)]), `structures.html?project=${enc(p.id)}&note=${enc(key)}`, [w.desc, w.sta]); }
         for (const L of rec.sums || []) for (const r of L.rows || [])
           add(out, 'struct', p.id, r.desc || r.group || L.label, join([L.label, r.sheet && 'Sheet ' + r.sheet, r.sta && 'Sta. ' + r.sta]), url('roadway', 'sums', r.desc || r.group || ''), [r.group, ...Object.keys(r.q || {})]);
+      }
+    },
+    async rebar({ live }, out) {   // one line for each bar of the Bill of Materials sheets
+      for (const p of live) {
+        const rec = await ftGetStructureLists(p.id), all = (rec && rec.rebar) || []; if (!all.length) continue;
+        if (!window.FTRebar) await script(BASE + 'rebar.js');
+        const R = window.FTRebar;
+        for (const S of all) (S.parts || []).forEach((part, i) => {
+          const at = `rebar.html?project=${enc(p.id)}#struct=${enc(S.label)}&part=${i}&bar=`, where = join([S.label, part.name + (part.each > 1 ? ' (each)' : ''), part.sheet && 'Sheet ' + part.sheet]);
+          const also = ['REBAR BAR MARK', S.label.replace(/ /g, ''), S.label.replace(/[ -]/g, ''), ...R.locations(part)].join(' ');
+          (part.bars || []).forEach((b, j) => { const m = R.markText(b);
+            add(out, 'rebar', p.id, m, join([`#${b.size}, ${R.lengthText(b)}`, `${num(b.n)} bar${b.n === 1 ? '' : 's'}`, R.kindText(b), where]), at + j, [], also + ' ' + m.replace(/ /g, '')); });
+        });
       }
     },
     async sched({ ids }, out) {
@@ -256,7 +269,7 @@
         return `<section data-kind="${k}"><h2 class="ui-eyebrow">${FTUI.icon(KINDS[k][1])}${esc(KINDS[k][0])} <span class="fs-n">${hits.length}</span></h2><div class="fs-list">${hits.slice(0, n).map(e => hitHtml(e, ws, proj)).join('')}` +
           (rest > 0 && !all.has(k) ? `<button type="button" class="fs-more" data-more="${k}">Show ${hits.length > MOST ? 'the first ' + MOST : 'all ' + hits.length}</button>` : '') +
           (all.has(k) && hits.length > MOST ? `<p class="fs-msg" style="margin:12px 14px">First ${MOST} of ${hits.length} shown. Add a word to narrow it down.</p>` : '') + '</div></section>'; }).join('') +
-        (got.length ? wider + (old ? `<p class="fs-msg">${old}</p>` : '') : `<p class="fs-msg">Nothing found for \u201c${esc(q)}\u201d. The search looks through ${proj ? esc(names.get(proj) || 'this project') : 'every project on this device'}: control and stakeout points, bid items, plan notes, schedules, tests, level loops, photos and materials.${old}</p>` + wider);
+        (got.length ? wider + (old ? `<p class="fs-msg">${old}</p>` : '') : `<p class="fs-msg">Nothing found for \u201c${esc(q)}\u201d. The search looks through ${proj ? esc(names.get(proj) || 'this project') : 'every project on this device'}: control and stakeout points, bid items, plan notes, rebar, schedules, tests, level loops, photos and materials.${old}</p>` + wider);
     }
     inp.oninput = () => { clearTimeout(timer); all = new Set(); timer = setTimeout(run, 150); };
     inp.onfocus = () => { read().catch(() => {}); };

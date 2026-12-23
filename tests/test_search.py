@@ -117,6 +117,23 @@ def test_search_in_one_project(new_page):
     assert find(pg, 'wv-1', 'stake').count() == 1 and not pg.is_visible('#homeSearchProj')       # one project left: no picker
 
 
+def test_rebar(new_page):
+    pg = new_page(); start(pg)
+    pg.evaluate("""async P => { const rec = await ftGetStructureLists(P), bar = (pre, mark, suf, size, ft, inch, n, x) => ({ pre, mark, suf, size, ft, in: inch, n, wt: 10, ...x });
+      const part = (name, each, bars) => ({ name, each, sheet: 'B20', page: 1, bars, tot: [] }), S = (label, parts) => ({ struct: label, label, sheets: ['B20'], pages: [], parts, totals: [], ok: 1, warnings: [], notes: [] });
+      rec.rebar = [S('G-9001 N', [part('DECK', 1, [bar('', '5400', 'E', 5, 40, 0, 90)])]),
+        S('I-9002', [part('ABUTMENT 1N & 2N FOOTING', 2, [...Array(40)].map((_, i) => bar('', '4203', '', 4, 20, 3, 11 + i)).concat(bar('', '5046', 'E', 5, 4, 6, 10))),
+          part('ABUTMENT 1N WINGWALL 3', 1, [bar('W', '7100', 'E', 7, 10, 0, 14, { sets: 2, per: 7, to: { pre: 'W', mark: '7060', suf: 'E', ft: 6, in: 0 } })])])];
+      await ftSaveStructureLists(rec); }""", P2)
+    h = find(pg, '5046', 'rebar'); assert h.count() == 1
+    assert "5046 E\n#5, 4'-6\" \u00b7 10 bars \u00b7 Epoxy \u00b7 I-9002 \u00b7 ABUTMENT 1N & 2N FOOTING (each) \u00b7 Sheet B20" in h.inner_text()
+    h.click(); pg.wait_for_selector('tr.found'); assert '5046 E' in pg.inner_text('tr.found') and pg.inner_text('.list-head h2') == 'I-9002'
+    pg.wait_for_function("(r => r.top > 0 && r.bottom < innerHeight)(document.querySelector('tr.found').getBoundingClientRect())")
+    pg.go_back(); pg.wait_for_selector('section[data-kind="rebar"] .fs-hit')
+    for q in ('w7100e', '7060', 'wingwall i9002', 'abutment 1n bent'): assert 'W 7100 E to W 7060 E' in find(pg, q, 'rebar').inner_text(), q
+    assert find(pg, '#5 deck', 'rebar').count() == 1
+
+
 def test_office_dashboard_search(new_page):
     pg = new_page(1440); pg.goto(pg.base + 'desktop/index.html'); pg.evaluate(SEED, P2)
     pg.evaluate("ftSaveControlPoint({ id: 'o1', projectId: 'bk_test', name: 'CP 501', status: 'missing' })")

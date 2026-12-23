@@ -87,6 +87,7 @@
     .rb td .k{display:inline-block;font-size:.82em;font-weight:700;color:var(--text-tertiary);margin-left:6px;}
     .rb td .sets{color:var(--text-tertiary);font-size:.92em;}
     .rb tr.flag td{background:var(--warn-bg);}
+    .rb tr.found td{background:color-mix(in srgb,var(--ui-accent) 26%,transparent);}
     .rb tr.tot td{font-weight:700;}
     .rb tr.tot td:first-child{font-weight:600;}
     html.ftd .tools{flex-direction:row;align-items:center;}
@@ -149,6 +150,13 @@ async function init() {
   $('q').value = qs.get('q') || '';
   mem = (last && last.per) || {};
   await load();
+  // Opened from the search on the home page: ?project=<id>#struct=<label>&part=<index>&bar=<index>
+  const hp = new URLSearchParams(location.hash.slice(1)), S = structs().find(x => x.label === hp.get('struct'));
+  if (!S) return;
+  const id = S.label + ':' + hp.get('part');
+  cur = S.label; loc = ''; open.add(id); render();
+  const c = [...document.querySelectorAll('#out .note-card[data-id]')].find(x => x.dataset.id === id), tr = c && c.querySelector(`tr[data-bar="${+hp.get('bar')}"]`);
+  if (tr) { tr.classList.add('found'); tr.scrollIntoView({ block: 'center' }); }
 }
 async function projectChanged() { projId = $('projSel').value; open.clear(); await load(); saveView(); }
 function saveView() { if (projId) mem[projId] = { cur, loc }; ftSetSetting('ftRebarView', { projId, per: mem }); }
@@ -208,7 +216,7 @@ function card(S, { p, i, bars }, found) {
     <div class="note-header" onclick="toggleCard(this)"><div class="note-info"><div class="note-title">${escHtml(partName(p.name))}${p.each > 1 ? ' <span class="muted">(each)</span>' : ''}</div><div class="note-sta">${p.sheet ? 'Sheet ' + escHtml(p.sheet) + ' \u00b7 ' : ''}${fmtQ(steel)} lb of steel${p.each > 1 ? ' in each' : ''}</div></div>
       <span class="note-count">${found ? `${bars.length} of ${p.bars.length}` : plural(p.bars.length, 'line')}</span><span class="chev">\u25be</span></div>
     <div class="note-body"><div class="sm-wrap"><table class="sm rb"><tr><th>Mark</th><th>Size</th><th>Length</th><th>Bars</th><th>Weight (lb)</th></tr>
-      ${bars.map(b => { const k = FTRebar.kindText(b); return `<tr${b.flag ? ' class="flag"' : ''}><td><b>${escHtml(FTRebar.markText(b))}</b>${k ? ` <span class="k">${escHtml(k)}</span>` : ''}</td><td>#${b.size}</td><td>${escHtml(FTRebar.oneLength(b))}${b.to ? `<div class="sets">to ${escHtml(FTRebar.oneLength(b.to))}</div>` : ''}</td><td>${fmtQ(b.n)}${b.to ? `<div class="sets">${plural(b.sets, 'set')} of ${b.per}</div>` : ''}</td><td>${fmtQ(b.wt)}</td></tr>`; }).join('')}
+      ${bars.map(b => { const k = FTRebar.kindText(b); return `<tr data-bar="${p.bars.indexOf(b)}"${b.flag ? ' class="flag"' : ''}><td><b>${escHtml(FTRebar.markText(b))}</b>${k ? ` <span class="k">${escHtml(k)}</span>` : ''}</td><td>#${b.size}</td><td>${escHtml(FTRebar.oneLength(b))}${b.to ? `<div class="sets">to ${escHtml(FTRebar.oneLength(b.to))}</div>` : ''}</td><td>${fmtQ(b.n)}${b.to ? `<div class="sets">${plural(b.sets, 'set')} of ${b.per}</div>` : ''}</td><td>${fmtQ(b.wt)}</td></tr>`; }).join('')}
       ${found ? '' : p.tot.map(t => `<tr class="tot"><td colspan="4">${escHtml(t.name)}</td><td>${fmtQ(t.qty)}${t.unit === 'LB' ? '' : ' ' + unitText(t.unit)}</td></tr>`).join('')}</table></div></div></div>`;
 }
 function toggleCard(hd) { const c = hd.parentElement, id = c.dataset.id; c.classList.toggle('open') ? open.add(id) : open.delete(id); }
