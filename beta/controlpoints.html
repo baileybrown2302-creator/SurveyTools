@@ -698,6 +698,9 @@ async function init() {
   }
   renderProjectList();
   showView('projectListView');
+  // Opened from the search on the home page: #project=<id>&point=<id>
+  const hp = new URLSearchParams(location.hash.slice(1));
+  if (hp.get('project')) { await openProject(hp.get('project')); if (hp.get('point')) openEditor(hp.get('point')); }
 }
 
 // ── Project List ──────────────────────────────────────────────────────────────

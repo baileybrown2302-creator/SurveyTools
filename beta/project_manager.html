@@ -491,6 +491,8 @@ async function init() {
     }
     await renderProjectList();
     if (location.hash === '#restore') openBackupRestore();
+    // Opened from the search on the home page: #project=<id>
+    const hp = new URLSearchParams(location.hash.slice(1)).get('project'); if (hp) await openDetailView(hp);
 }
 
 // ---- Render project list ----

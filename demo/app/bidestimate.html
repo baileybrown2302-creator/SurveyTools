@@ -705,6 +705,11 @@ async function init() {
   // Opened from Project Manager (?contract=<id>), or from Quantities and the Breakouts tab (?project=<id>)
   if (want && contracts.some(c => c.id === want)) openContract(want);
   else if (projId && !THEN_SLI) { const own = await ftGetBidContractsForProject(projId).catch(() => []); if (own.length === 1) openContract(own[0].id); }
+  // Opened from the search on the home page: #q=<bid item> or #breakout=<index>
+  const hp = new URLSearchParams(location.hash.slice(1));
+  if (currentContract && hp.get('q')) { document.getElementById('searchInput').value = hp.get('q'); applySearch(hp.get('q')); }
+  const bc = currentContract && hp.get('breakout') && document.getElementById('bcard-' + hp.get('breakout'));
+  if (bc) { toggleBreakout(+hp.get('breakout')); bc.scrollIntoView(); }
   if (THEN_SLI) {
     const bar = document.createElement('div');
     bar.id = 'sliBar';
