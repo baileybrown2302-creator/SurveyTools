@@ -16,6 +16,8 @@ const ASSETS = [
   './controlpoints.html',
   './planset.html',
   './structures.html',
+  './rebar.html',
+  './lib/rebar.js',
   './breakouts.html',
   './quantities.html',
   './export.html',

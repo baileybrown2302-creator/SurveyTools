@@ -113,7 +113,7 @@ function areas() {
     { icon: 'road', name: 'Roadway', href: FTQty.url('structures.html', projId, '&area=roadway'), parts: [['Structure list', cnt(n(L => L.kind === 'roadway'), 'note'), st('roadway', 'roadway')], ['Drainage', cnt(n(L => L.kind === 'drainage'), 'note'), st('roadway', 'drainage')],
       ...ls.filter(L => L.kind === 'other').map(L => [L.label, plural(L.rows.length, 'note'), st('roadway', 'other:' + (L.title || L.label))]), ['3-Sheets', cnt(smN, 'row'), st('roadway', 'sums')]] },
     { icon: 'bolt', name: 'SLI', href: FTQty.url('schedules.html', projId), parts: [['Schedules', cnt(it, 'item'), FTQty.url('schedules.html', projId)], ['Structure list', cnt(n(L => L.kind === 'lighting'), 'note'), st('sli', 'lighting')]] },
-    { icon: 'layers', name: 'Structures', href: FTQty.url('structures.html', projId, '&area=structures'), parts: [['Bridges', cnt(nBr, 'structure'), st('structures', 'bridge')]] },
+    { icon: 'layers', name: 'Structures', href: FTQty.url('structures.html', projId, '&area=structures'), parts: [['Bridges', cnt(nBr, 'structure'), st('structures', 'bridge')], ['Rebar lists', cnt(((rec && rec.rebar) || []).length, 'structure'), FTQty.url('rebar.html', projId)]] },
   ];
 }
 const row = (icon, name, desc, href) => `<a class="trow" href="${esc(href)}"><span class="ic">${I(icon)}</span><span class="tx"><b>${esc(name)}</b><span>${desc}</span></span><span class="go">${I('chevron')}</span></a>`;

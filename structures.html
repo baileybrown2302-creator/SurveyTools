@@ -193,6 +193,7 @@ function areaTabs() {
   const ls = rec && rec.lists || [], n = k => k === 'sums' ? sums().reduce((s, L) => s + L.rows.length, 0) : ls.filter(L => listKey(L) === k).reduce((s, L) => s + L.rows.length, 0);
   const t = AREAS[area].tabs.map(([k, name]) => ({ k, name, n: n(k) || null }));
   if (area === 'roadway') t.splice(2, 0, ...ls.filter(L => L.kind === 'other').map(L => ({ k: listKey(L), name: shortLabel(L), n: L.rows.length })));
+  if (area === 'structures') t.push({ k: 'rebar', name: 'Rebar lists', n: rec && rec.rebar ? rec.rebar.length : null, href: FTQty.url('rebar.html', projId) });
   return area === 'sli' ? [{ k: 'sched', name: 'Schedules', href: FTQty.url('schedules.html', projId) }, ...t] : t;
 }
 function openExport() {
@@ -202,7 +203,7 @@ function openExport() {
 async function load() {
   rec = projId ? await ftGetStructureLists(projId) : null;
   const m = viewMem[memKey()] || {}, keys = (rec && rec.lists || []).map(listKey);
-  if (area) { const ks = areaTabs().map(t => t.k); tab = ks.includes(m.tab) ? m.tab : (areaTabs().find(t => !t.href && t.n) || {}).k || ks.find(k => k !== 'sched'); }
+  if (area) { const ks = areaTabs().map(t => t.k); tab = ks.includes(m.tab) ? m.tab : (areaTabs().find(t => !t.href && t.n) || {}).k || ks.find(k => k !== 'sched' && k !== 'rebar'); }
   else tab = keys.includes(m.tab) || (m.tab === 'sums' && sums().length) || (!keys.length && sums().length) ? (keys.length ? m.tab : 'sums') : 'all';
   hidden = new Set((m.hidden || []).filter(k => keys.includes(k)));
   aeb = FTStructX.useAeb(projId ? await ftGetBidContractsForProject(projId).catch(() => []) : []);

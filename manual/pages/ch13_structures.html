@@ -9,23 +9,23 @@
 <p>Plan Set Import also reads the plan set's <b>structure lists</b>: the Roadway Structure List, the Drainage Structure List and the Lighting, and ITS Structure List. For every note it keeps the <b>plan sheet</b>, the <b>note number</b> (1, D1, LT03 …), the <b>description</b>, the <b>stations</b> and each <b>bid item</b> with its quantity and unit. It also reads each note's <b>offset</b> from the plan sheet it names, the <b>3-Sheets</b> (paving, earthwork and guide post summaries), and each <b>bridge's</b> bid items from the quantity tables on its sheets.</p>
 <p>The results show each list as a table, with two checks:</p>
 <ul>
-<li><b>TOTAL rows:</b> each TOTAL on the sheets (county totals and the grand total) is compared with the notes read. Totals rounded on the sheet and lump sum (LS) items are allowed for. A mismatch is listed: compare that item with the sheet.</li>
+<li><b>TOTAL rows:</b> each TOTAL on the sheets (county totals and the grand total) is compared with the notes read. A mismatch is listed: compare that item with the sheet.</li>
 <li><b>AEB:</b> if the project has an AEB (Bid Items), any bid item on the lists that isn't in it is named.</li>
 </ul>
-<p>Saving replaces lists of the same kind (other bridges stay). Structure lists go with the project in <span class="b">Send to crew</span> and backups.</p>
+<p>Saving replaces lists of the same kind (other bridges stay), so import a revised plan set again. The lists go along in <span class="b">Send to crew</span> and backups. Scanned pages can't be read.</p>
 </div><div class="fig" style="width:1.6in"><img src="img/planset_structresults.jpg">Totals check</div></div>
 <h2>The Structure Lists tool</h2>
 <div class="row"><div class="txt">
 <ol>
-<li>Home → <span class="b">Roadway</span>, <span class="b">SLI</span> or <span class="b">Structures</span> (under Quantities). Pick the project.</li>
-<li>Tabs at the top pick the list. <b>See every structure list together</b> on the Quantities page shows them all; tap a list's heading there to hide it.</li>
-<li><span class="b">By list</span> groups the notes by county and sheet. Each note is a card: <b>Sheet 6 · Note D1</b>, the description, the stations and the offset. Tap it to see its bid items and quantities; <span class="b">Expand all</span> opens every card.</li>
+<li>Home → <span class="b">Roadway</span>, <span class="b">SLI</span> or <span class="b">Structures</span>, then the project.</li>
+<li>Tabs at the top pick the list. <b>See every structure list together</b> on the Quantities page shows them all.</li>
+<li><span class="b">By list</span> groups the notes by county and sheet. Each note is a card: <b>Sheet 6 · Note D1</b>, the description, the stations and the offset. Tap it to see its bid items and quantities. Search by note, sheet, item, description or station.</li>
 <li><span class="b">By bid item</span> adds each item up over the notes and shows where it comes from, and the AEB quantity if there is one.</li>
-<li>Search by note, sheet, item, description or station.</li>
-<li><span class="b">Export</span> opens the Export page (chapter 14) on this list and search. Excel has a tab per list like the plan sheet plus <b>Bid item totals</b> with the AEB difference; CSV is one table.</li>
+<li><span class="b">Export</span> opens the Export page (chapter 14) on this list and search. Excel also has <b>Bid item totals</b> with the AEB difference.</li>
 </ol>
 </div><div class="fig" style="width:1.75in"><img src="img/structures_list.jpg">A project's roadway list</div></div>
-<div class="note"><b class="k">GOOD TO KNOW</b>Structure lists are read from the plan set's text, not from scanned pages. For a revised plan set, import it again.</div>
+<h2>Rebar lists</h2>
+<p>From bridge plans, the import also reads the <b>Bill of Materials</b> sheets and checks each bar's size, length and weight, and the steel totals. See them under <span class="b">Structures</span> → <span class="b">Rebar lists</span>: pick the bridge and an abutment or pier, then tap a part for its bars. Search a mark (<i>5046</i>), a size (<i>#5</i>) or a part. In a part marked <b>(each)</b> the numbers are for one of them.</p>
 <div class="foot"><span>Field Tools — How-To Manual</span><span>36</span></div>
 </div>
 </body></html>

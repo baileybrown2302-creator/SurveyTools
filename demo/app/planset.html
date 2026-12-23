@@ -19,6 +19,7 @@
   <script src="lib/schedules.js"></script>
   <script src="lib/structlists.js"></script>
   <script src="lib/sumsheets.js"></script>
+  <script src="lib/rebar.js"></script>
   <script src="lib/manuals.js"></script>
   <script src="lib/ocrsnip.js"></script>
   <script src="lib/qtynav.js"></script>
@@ -137,7 +138,7 @@
         <li><b>Lighting, signal and ITS schedule</b> sheets: the Schedules checklist</li>
         <li><b>Structure lists</b> (roadway, drainage, lighting &amp; ITS): each note with its sheet, description, stations and bid items</li>
         <li><b>Paving and earthwork summaries</b> (the 3-sheets): base, plantmix, cold milling, excavation and guide posts, for the AEB breakouts</li>
-        <li><b>Bridge / structure plans</b>: the bid items and quantities of each structure, from the QUANTITIES tables on its sheets and the striping summary</li>
+        <li><b>Bridge / structure plans</b>: the bid items and quantities of each structure, from the QUANTITIES tables on its sheets and the striping summary, and the <b>rebar lists</b> of each abutment, pier and deck from the Bill of Materials sheets</li>
         <li><b>Manual editions</b> listed on the title sheet (Standard Plans, Standard Specifications and so on), for the project information</li>
         <li><b>The AEB</b> (Agreement Estimate): its breakouts and bid items, the same as Import PDF in Bid Items</li>
       </ul>
@@ -516,6 +517,12 @@ async function scanText(pdf) {
     const tx = await FTPlans.pageTextItems(pdfjs, page, p);
     if (!FTPlans.textLooksUsable(tx.items)) return;
     textPages++;
+    // a bridge's Bill of Materials (rebar lists): nothing else is on that sheet
+    if (FTRebar.isCandidate(tx.items)) {
+      try { const t = await FTRebar.readPage(pdfjs, page, p); if (t) { slCache[p] = t; if (t.struct) structTitles.push({ page: p, sheet: t.sheet, no: t.struct, label: t.label, title: t.title });
+        sl.push({ page: p, sheet: t.sheet, label: `Rebar lists${t.label ? ' of ' + t.label : ''}`, rows: t.tables.reduce((s, x) => s + x.bars.length, 0), rebar: true }); return; } }
+      catch (e) { console.warn('rebar page ' + p, e); }
+    }
     const c = FTPlans.classify(FTPlans.groupLines(tx.items));
     if (c.control || c.alignment) lc.push({ page: p, control: c.control, alignment: c.alignment });
     const s = FTSched.sheetOfPage(tx, p); if (s) sch.push(s);
@@ -600,7 +607,7 @@ function showFound() {
     : '<div class="none">None found.</div>';
   $('schList').innerHTML = schFound.length ? schFound.map(p => `<label><input type="checkbox" ${p.off ? '' : 'checked'} data-p="${p.page}" onchange="syncPages('sch')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${escHtml([p.schedule, [...new Set(p.tables || [])].map(t => SCH_NAMES[t] || t).join(', ')].filter(Boolean).join(' ') || 'Schedule sheet')}</span></label>`).join('')
     : '<div class="none">None found.</div>';
-  $('slList').innerHTML = slFound.length ? slFound.map(p => `<label><input type="checkbox" ${p.off ? '' : 'checked'} data-p="${p.page}" onchange="syncPages('sl')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${p.structs ? 'Bridge quantities \u00b7 ' + escHtml(p.structs.join(', ')) : escHtml(p.label) + ' \u00b7 ' + plural(p.rows, p.sum ? 'row' : 'note')}</span></label>`).join('')
+  $('slList').innerHTML = slFound.length ? slFound.map(p => `<label><input type="checkbox" ${p.off ? '' : 'checked'} data-p="${p.page}" onchange="syncPages('sl')"> <b>Page ${p.page}</b> ${p.sheet ? 'sheet ' + escHtml(p.sheet) : ''} <span class="muted">${p.structs ? 'Bridge quantities \u00b7 ' + escHtml(p.structs.join(', ')) : escHtml(p.label) + ' \u00b7 ' + plural(p.rows, p.rebar ? 'bar line' : p.sum ? 'row' : 'note')}</span></label>`).join('')
     : '<div class="none">None found.</div>';
   $('slCount').textContent = slFound.length ? plural(slFound.length, 'sheet') : '';
   $('lcCount').textContent = lcFound.length ? plural(lcFound.length, 'sheet') : '';
@@ -661,13 +668,14 @@ async function readAll() {
           if (cancelled) break;
           st(`Structure lists: page ${p}`);
           let t = slCache[p];
-          if (!t) { const pg = await pdfDoc.getPage(p); try { t = await FTStruct.readPage(pdfjs, pg, p) || await FTSums.readPage(pdfjs, pg, p); } finally { FTPlans.freePage(pg); } }
+          if (!t) { const pg = await pdfDoc.getPage(p); try { t = await FTStruct.readPage(pdfjs, pg, p) || await FTSums.readPage(pdfjs, pg, p) || await FTRebar.readPage(pdfjs, pg, p); } finally { FTPlans.freePage(pg); } }
           if (t) { slCache[p] = t; got.push(t); } else r.slMissed.push(p);
         }
-        r.sl = FTStruct.combine(got.filter(t => !t.sum), structTitles);
+        r.sl = FTStruct.combine(got.filter(t => !t.sum && !t.rebar), structTitles);
+        r.rebar = FTRebar.combine(got.filter(t => t.rebar));
         r.sums = FTSums.combine(got.filter(t => t.sum), got.some(t => t.sum) ? await sheetMarks() : {});
         r.slPlan = FTStruct.linkPlanNotes(r.sl, planNotes);
-        for (const L of [...r.sl, ...r.sums]) for (const k of ['warnings', 'notes']) if (L[k]) L[k] = L[k].map(t => typeof t === 'string' ? fixPages(t) : t);
+        for (const L of [...r.sl, ...r.sums, ...r.rebar]) for (const k of ['warnings', 'notes']) if (L[k]) L[k] = L[k].map(t => typeof t === 'string' ? fixPages(t) : t);
       } catch (e) { r.errors.push('Structure lists: ' + e.message); console.error(e); }
     }
     if (plans.length && !cancelled && !(cover && (cover.items.length || cover.ocr))) await scanCover(st);
@@ -763,10 +771,10 @@ const fmtN = v => v == null || isNaN(v) ? '' : (+v).toFixed(3);
 function renderResults() {
   const r = res, h = [];
   const lcN = r.points.length, alN = r.lc ? r.lc.alignments.length : 0, itN = r.items.filter(i => i.kind !== 'head').length;
-  const smN = noteCount(r.sums || []);
+  const smN = noteCount(r.sums || []), rbN = barCount(r.rebar || []);
   const aebN = r.aebs.reduce((s, x) => s + x.aeb.breakouts.reduce((t, b) => t + b.items.length, 0), 0), aebTxt = r.aebs.length ? `<b>AEB: ${plural(aebN, 'bid item')}</b>` : '';
   $('readSummary').innerHTML = !r.plans ? `Read ${aebTxt}. Check it, then Save.` : `Read ${plural(r.lcPages.length + r.schPages.length + r.slPages.length, 'page')} in ${r.secs ? r.secs + ' s' : 'under 1 s'}${(r.lc && r.lc.usedOCR) || (r.sch && r.sch.usedOCR) ? ', with OCR' : ''}: `
-    + `<b>${plural(lcN, 'control point')}</b>, <b>${plural(alN, 'alignment')}</b>, <b>${plural(itN, 'schedule item')}</b>${r.slPages.length ? `, <b>structure lists: ${countText(r.sl || [])}</b>` : ''}${smN ? `, <b>${plural(smN, 'paving and earthwork row')}</b>` : ''}${aebTxt ? ', ' + aebTxt : ''}. Untick anything you don\u2019t want, then Save.`
+    + `<b>${plural(lcN, 'control point')}</b>, <b>${plural(alN, 'alignment')}</b>, <b>${plural(itN, 'schedule item')}</b>${r.slPages.length ? `, <b>structure lists: ${countText(r.sl || [])}</b>` : ''}${smN ? `, <b>${plural(smN, 'paving and earthwork row')}</b>` : ''}${rbN ? `, <b>${plural(rbN, 'rebar line')}</b>` : ''}${aebTxt ? ', ' + aebTxt : ''}. Untick anything you don\u2019t want, then Save.`
     + r.errors.map(e => `<br><span class="bad">${escHtml(e)}</span>`).join('');
 
   // Control points
@@ -841,8 +849,9 @@ function renderResults() {
     h.push(`<div class="card"><h3><label><input type="checkbox" id="incSched" ${items.length ? 'checked' : 'disabled'}> Schedules</label><span class="n">${plural(items.length, 'item')}</span></h3>${b}</div>`);
   }
   // Structure lists
-  if (r.slPages.length && ((r.sl && r.sl.length) || !(r.sums && r.sums.length))) h.push(structCard(r));
+  if (r.slPages.length && ((r.sl && r.sl.length) || !(r.sums && r.sums.length || r.rebar && r.rebar.length))) h.push(structCard(r));
   if (r.sums && r.sums.length) h.push(sumCard(r));
+  if (r.rebar && r.rebar.length) h.push(rebarCard(r));
   if (r.plans) h.push(manualsCard(r));
   r.aebs.forEach((x, i) => h.push(aebCard(x, i)));
   if (!h.length) h.push('<div class="card muted">Nothing was read.</div>');
@@ -853,7 +862,7 @@ function renderResults() {
 }
 // Step through the rows the reader wasn't sure of (the sheet, the values, Correct / Skip), then redraw keeping what's ticked
 function rerender() {
-  const ids = ['incPoints', 'incSched', 'incStruct', 'incSums', 'incMan', 'useGf'], was = Object.fromEntries(ids.filter(id => $(id)).map(id => [id, $(id).checked]));
+  const ids = ['incPoints', 'incSched', 'incStruct', 'incSums', 'incRebar', 'incMan', 'useGf'], was = Object.fromEntries(ids.filter(id => $(id)).map(id => [id, $(id).checked]));
   const al = Object.fromEntries([...document.querySelectorAll('.al-cb')].map(c => [c.dataset.i, c.checked]));
   const map = Object.fromEntries([...document.querySelectorAll('#alignMap select')].map(x => [x.dataset.l, x.value]));
   const man = [...document.querySelectorAll('#manEd .man-row')].map(x => ({ year: x.querySelector('.man-y').value, title: x.querySelector('.man-t').value }));
@@ -1029,6 +1038,21 @@ function sumCard(r) {
   }
   return `<div class="card"><h3><label><input type="checkbox" id="incSums" checked> Paving and earthwork</label><span class="n">${plural(noteCount(r.sums), 'row')}</span></h3>${b}</div>`;
 }
+// Rebar lists (Bill of Materials sheets): the parts of each structure, checked against the marks, weights and totals on the sheet
+const barCount = structs => structs.reduce((s, x) => s + x.parts.reduce((t, p) => t + p.bars.length, 0), 0);
+function rebarCard(r) {
+  const warn = r.rebar.flatMap(S => S.warnings.map(w => `${S.label}: ${w}`)), notes = r.rebar.flatMap(S => S.notes), okN = r.rebar.reduce((s, S) => s + S.ok, 0);
+  let b = `<div class="counts">${r.rebar.map(S => `<span>${escHtml(S.label)} \u00d7 ${plural(S.parts.length, 'part')}</span>`).join('')}</div>`;
+  if (okN) b += chk('ok', '\u2713', `${plural(okN, 'check')} passed: each bar\u2019s size, length and weight, and the steel totals on the sheets.`);
+  if (warn.length) b += chk('warn', '\u26a0', `${plural(warn.length, 'line')} to compare with the sheet:<br>` + warn.slice(0, 8).map(escHtml).join('<br>') + (warn.length > 8 ? `<br>and ${warn.length - 8} more` : ''));
+  if (notes.length) b += chk('warn', '\u26a0', notes.map(escHtml).join('<br>'));
+  const had = ((r.have.slRec || {}).rebar || []).map(S => S.label).filter(l => r.rebar.some(S => S.label === l));
+  if (had.length) b += chk('', '\u2139', `The saved rebar lists of ${escHtml(had.join(', '))} are replaced. Other structures stay.`);
+  for (const S of r.rebar) b += `<div class="label" style="margin-top:12px">${escHtml(S.label)} \u00b7 sheet${S.sheets.length === 1 ? '' : 's'} ${escHtml(S.sheets.join(', '))}</div>`
+    + `<div class="tbl-wrap"><table class="pv"><thead><tr><th>Part</th><th>Sheet</th><th>Bar lines</th><th>Steel (lb)</th></tr></thead><tbody>`
+    + S.parts.map(p => `<tr><td class="wrap">${escHtml(p.name)}${p.each > 1 ? ` (each of ${p.each})` : ''}</td><td>${escHtml(p.sheet)}</td><td>${p.bars.length}</td><td>${fmtQ(p.tot.filter(t => t.unit === 'LB').reduce((s, t) => s + t.qty, 0))}</td></tr>`).join('') + '</tbody></table></div>';
+  return `<div class="card"><h3><label><input type="checkbox" id="incRebar" checked> Rebar lists</label><span class="n">${plural(barCount(r.rebar), 'bar line')}</span></h3>${b}</div>`;
+}
 const noteCount = lists => lists.reduce((s, L) => s + L.rows.length, 0);
 // The bridge list has a row per structure, the others a row per note
 const isBridge = L => L.rows.length > 0 && L.rows.every(r => r.struct);
@@ -1074,8 +1098,8 @@ async function saveAll() {
   const mapSel = Object.fromEntries([...document.querySelectorAll('#alignMap select')].map(s => [s.dataset.l, s.value]));
   const wantMan = $('incMan') && $('incMan').checked, man = wantMan ? FTManuals.readEditor($('manEd')) : null;
   if (man && man.error) { showToast(man.error, 4000); $('manCard').scrollIntoView({ block: 'center' }); return; }
-  const wantSum = $('incSums') && $('incSums').checked;
-  if (!wantPts && !wantSch && !wantGf && !wantSl && !wantSum && !(man && man.items.length) && !alIdx.length && !wantAeb.length) { showToast('Nothing ticked to save'); return; }
+  const wantSum = $('incSums') && $('incSums').checked, wantRebar = $('incRebar') && $('incRebar').checked;
+  if (!wantPts && !wantSch && !wantGf && !wantSl && !wantSum && !wantRebar && !(man && man.items.length) && !alIdx.length && !wantAeb.length) { showToast('Nothing ticked to save'); return; }
   if (projId === NEW && !(await newProjectFromPlans(r))) return;
   $('saveBtn').disabled = true;
   const done = [], errs = []; let aebSaved = false;
@@ -1148,6 +1172,15 @@ async function saveAll() {
         done.push(`summary sheets: ${sums.map(L => `${L.label} (${plural(L.rows.length, 'row')})`).join(', ')}`);
       } catch (e) { errs.push('Summary sheets not saved: ' + e.message); console.error(e); }
     }
+    // 7. rebar lists: in the same record, structure by structure
+    if (wantRebar) {
+      try {
+        const rec = (await ftGetStructureLists(projId)) || { projectId: projId, lists: [] }, now = new Date().toISOString();
+        const now1 = r.rebar.map(S => ({ ...ownPages(S), source: { file: filesOf(S.pages.map(p => p.page)), at: now, pages: pagesText(S.pages.map(p => p.page)) } }));
+        await ftSaveStructureLists({ ...rec, projectId: projId, rebar: FTRebar.merge(rec.rebar, now1) });
+        done.push(`rebar lists: ${now1.map(S => `${S.label} (${plural(S.parts.length, 'part')})`).join(', ')}`);
+      } catch (e) { errs.push('Rebar lists not saved: ' + e.message); console.error(e); }
+    }
     // manual editions from the title sheet
     if (man && man.items.length) {
       try {
@@ -1158,7 +1191,7 @@ async function saveAll() {
     }
   } finally { $('saveBtn').disabled = false; }
   if (THEN === 'sli' && wantSch && !errs.length) { location.href = `export.html?project=${encodeURIComponent(projId)}&imported=1`; return; }
-  showDone(done, errs, { aeb: aebSaved, man: man && man.items.length, pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl, sum: wantSum });
+  showDone(done, errs, { aeb: aebSaved, man: man && man.items.length, pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl, sum: wantSum, rebar: wantRebar });
 }
 // Coordinate zone named on the Location Control sheets (only used when the project has none set)
 function zoneOf(inf) {
@@ -1247,8 +1280,9 @@ function showDone(done, errs, what) {
   if (what.al) links.push(`<a href="stationing.html"><b>Station / Offset</b><span>check the alignment on the map, Setup</span></a>`);
   if (what.sch) links.push(`<a href="schedules.html${q}"><b>Schedules</b><span>fix rows marked \u201ccheck\u201d</span></a>`, `<a href="stationing.html${q}&tab=nav&fit=sched"><b>Map</b><span>the schedule items on the map, to check against the plans</span></a>`);
   if (what.aeb) links.push(`<a href="bidestimate.html${q}"><b>Bid Items (AEB)</b><span>the breakouts and their bid items</span></a>`);
-  if (what.sl || what.sum || what.sch || what.aeb) links.push(`<a href="quantities.html${q}"><b>Quantities</b><span>everything read, by Roadway, SLI and Structures</span></a>`);
+  if (what.sl || what.sum || what.rebar || what.sch || what.aeb) links.push(`<a href="quantities.html${q}"><b>Quantities</b><span>everything read, by Roadway, SLI and Structures</span></a>`);
   if (what.sl) links.push(...[...new Set(res.sl.map(FTQty.areaOf))].map(a => `<a href="structures.html${q}&area=${a}"><b>${{ roadway: 'Roadway', sli: 'SLI structure list', structures: 'Structures' }[a]}</b><span>${a === 'structures' ? 'each bridge' : 'notes'} and their bid items</span></a>`));
+  if (what.rebar) links.push(`<a href="rebar.html${q}"><b>Rebar lists</b><span>the bars of each abutment, pier and deck</span></a>`);
   if (what.sum) links.push(`<a href="structures.html${q}&area=roadway&tab=sums"><b>3-Sheets</b><span>paving, earthwork and guide post quantities</span></a>`);
   if (what.sl || what.sum || what.aeb) links.push(`<a href="breakouts.html${q}"><b>Breakouts</b><span>which AEB breakout each quantity is in, checked against the AEB</span></a>`);
   if (what.man) links.push(`<a href="manuals.html${q}"><b>NDOT Manuals</b><span>open the editions this project uses</span></a>`);
