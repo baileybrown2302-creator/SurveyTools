@@ -919,7 +919,7 @@
         else if (!tabs.length) warnings.push(`Page ${p}: found ${model.titles.map(t => t.str).join(', ')} but could not read the table grid`);
         for (const tab of tabs) {
           const sch = schedule || ({ signalpole: 'Signal', head: 'Signal', loop: 'Signal', lightpole: 'Lighting', dms: 'ITS', cctv: 'ITS', rwis: 'ITS' })[tab.kind] || 'Lighting';
-          const its = itemsFromTable(tab, { schedule: sch, sheet, page: p, file: opts.fileName });
+          const its = splitJoinedItems(itemsFromTable(tab, { schedule: sch, sheet, page: p, file: opts.fileName }), tab);
           tables.push({ page: p, sheet, schedule: sch, kind: tab.kind, rows: tab.rows.length, items: its.length, cols: tab.cols.map(c => c.path) });
           items.push(...its);
         }
@@ -1017,9 +1017,71 @@
     return it;
   }
 
+  // ── Two rows the reader joined into one ("05 20" + "05 21" \u2192 052021): split it by hand ──
+  // Each cell's text is cut where its first words start again ("PULL BOX (05l) PULL BOX (05m)"), or between two
+  // single values ("30' 362'"); otherwise both rows keep it to retype.
+  function splitText(v) {
+    const t = clean(v); if (!t) return [t, t];
+    const w = t.split(' ');
+    if (w.length === 2) return w;
+    for (let n = Math.min(3, Math.floor(w.length / 2)); n >= 1; n--) {
+      const head = w.slice(0, n).join(' ');
+      for (let k = n; k <= w.length - n; k++) if (w.slice(k, k + n).join(' ') === head) return [w.slice(0, k).join(' '), w.slice(k).join(' ')];
+    }
+    if (w.length % 2 === 0) { const h = w.length / 2; return [w.slice(0, h).join(' '), w.slice(h).join(' ')]; }
+    return [t, t];
+  }
+  // A joined number: "052021" \u2192 0520 + 0521, "05 20 05 21" \u2192 0520 + 0521; else the second row's is left to type
+  function splitNumber(no) {
+    const d = String(no || '').replace(/\s+/g, '');
+    if (/^\d{6}$/.test(d)) return [d.slice(0, 4), d.slice(0, 2) + d.slice(4)];
+    if (/^\d{8}$/.test(d)) return [d.slice(0, 4), d.slice(4)];
+    const m = d.match(/^(\d{2}[A-Za-z])(\d{2}[A-Za-z])$/); if (m) return [m[1], m[2]];
+    return [no, ''];
+  }
+  // Safety net after the table is read: a row about twice the usual height whose number is two numbers in a row
+  // (052021 = 0520 + 0521) is two rows whose dividing line wasn't found. Split it, marked "check every value".
+  function consecutive(a, b) {
+    if (!a || !b || a.length !== b.length || a.slice(0, -2) !== b.slice(0, -2)) return false;
+    const x = a.slice(-2), y = b.slice(-2);
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) return +y === +x + 1;
+    return x[0] === y[0] && y.charCodeAt(1) === x.charCodeAt(1) + 1;
+  }
+  function splitJoinedItems(its, tab) {
+    const typ = median((tab.rows || []).map(r => r.y1 - r.y0).filter(h => h > 1));
+    if (!typ) return its;
+    const out = [];
+    for (const it of its) {
+      out.push(it);
+      if (['head', 'signalpole', 'loop'].includes(it.kind) || !it.src) continue;
+      const h = it.src.y1 - it.src.y0, [na, nb] = splitNumber(it.itemNo);
+      if (h > typ * 1.6 && h < typ * 2.7 && nb && consecutive(na, nb)) out.push(splitRow(it, { itemNo: it.itemNo }));
+    }
+    return out;
+  }
+  // Splits `it` in place (the first row) and returns the second row as a new item. vals = what is typed in the
+  // check dialog for the joined row (its number is used when given).
+  function splitRow(it, vals) {
+    const b = JSON.parse(JSON.stringify(it));
+    for (const k of ['id', 'checked', 'history', 'status', 'note', 'photos', 'snip', '_keepSnip', 'src', 'missing', 'fromId', 'toId']) delete b[k];
+    const [na, nb] = splitNumber(vals && vals.itemNo || it.itemNo);
+    it.itemNo = na; b.itemNo = nb || '?' + na + '-2';
+    for (const k of ['from', 'to', 'type', 'lumType', 'comments', 'staText']) if (it[k]) { const [x, y] = splitText(it[k]); it[k] = x; b[k] = y; }
+    for (const k of Object.keys(it.fields || {})) { const [x, y] = splitText(it.fields[k]); it.fields[k] = x; b.fields[k] = y; }
+    const L = Object.keys(it.fields || {}).find(k => /LENGTH/i.test(k));
+    if (L) { it.lengthFt = parseOff(it.fields[L]); b.lengthFt = parseOff(b.fields[L]); }
+    const half = Math.ceil((it.sub || []).length / 2); b.sub = (it.sub || []).slice(half); it.sub = (it.sub || []).slice(0, half);
+    const note = 'split from a joined row: check every value';
+    it.flags = [...new Set([...(it.flags || []).filter(f => !/number/i.test(f)), note])];
+    b.flags = [...new Set([...(b.flags || []).filter(f => !/number/i.test(f)), note, ...(nb ? [] : ['number unreadable'])])];
+    // the sheet snippet: each row is half of the joined band
+    if (it.src) { const m = (it.src.y0 + it.src.y1) / 2; b.src = { ...it.src, y0: m }; it.src = { ...it.src, y1: m }; }
+    return b;
+  }
+
   const api = { dedupePaths, KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
     parseSta, parseOff, parseSide, itemNoOf, searchKey, fmtSta, idOf, endpointRef, findEndpoint, scheduleOfSheet, sheetNoOf, titlesFromWords, titlesFromOcr,
-    pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf, applyEdit, reviewFields, applyReview };
+    pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf, applyEdit, reviewFields, applyReview, splitRow, splitText, splitNumber, splitJoinedItems };
   root.FTSched = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
