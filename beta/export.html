@@ -17,6 +17,7 @@
   <script src="lib/breakouts.js"></script>
   <script src="lib/sumsheets.js"></script>
   <script src="lib/structexport.js"></script>
+  <script src="lib/rebar.js"></script>
   <script src="lib/qtynav.js"></script>
   <title>Export — Field Tools</title>
   <!-- Every Excel file in one place: the two for the quantity tracker (breakouts, SLI schedules) and the single lists. -->
@@ -277,12 +278,14 @@ function singles() {
   const ls = (rec && rec.lists) || [], sm = (rec && rec.sums) || [], X1 = FTStructX, rows = a => a.reduce((s, L) => s + L.rows.length, 0);
   const out = ls.map(L => ({ k: X1.listKey(L), name: L.kind === 'lighting' ? 'SLI structure list' : L.kind === 'bridge' ? 'Structures' : L.label, sub: plural(L.rows.length, X1.isBridge(L) ? 'structure' : 'note'), lists: [L] }));
   if (sm.length) out.push({ k: 'sums', name: '3-Sheets', sub: `Paving, earthwork and guide posts, ${plural(rows(sm), 'row')}`, sums: sm });
+  const rb = (rec && rec.rebar) || [];
+  if (rb.length) out.push({ k: 'rebar', name: 'Rebar lists', sub: `Every bar of ${plural(rb.length, 'structure')}, by abutment, pier and deck`, rebar: rb });
   if (ls.length > 1) out.push({ k: 'all', name: 'All structure lists', sub: 'In one workbook, a tab per list', lists: ls });
   return out;
 }
 function renderSingles() {
   const list = singles(), item = $('lView').value === 'item';
-  $('singles').innerHTML = list.map(x => `<div class="xr${x.k === hit ? ' hit' : ''}" data-list="${escHtml(x.k)}"><div class="m"><b>${escHtml(x.name)}</b><span class="muted">${escHtml(x.sub)}${x.sums && item ? ' (always as on the sheets)' : ''}</span></div>
+  $('singles').innerHTML = list.map(x => `<div class="xr${x.k === hit ? ' hit' : ''}" data-list="${escHtml(x.k)}"><div class="m"><b>${escHtml(x.name)}</b><span class="muted">${escHtml(x.sub)}${(x.sums || x.rebar) && item ? ' (always as on the sheets)' : ''}</span></div>
     <div class="b"><button class="btn btn-secondary" data-fmt="xlsx" onclick="exportList(this)">Excel</button><button class="btn btn-secondary" data-fmt="csv" onclick="exportList(this)">CSV</button></div></div>`).join('')
     || `<div class="box warn">No structure lists in this project yet. <a href="${FTQty.url('planset.html', projId)}"><b>Import the plan set</b></a></div>`;
 }
@@ -290,10 +293,10 @@ const baseName = () => (ftProjectTitle(projects.find(p => p.id === projId) || {}
 const today = () => new Date().toLocaleDateString('en-CA');
 async function exportList(btn) {
   const x = singles().find(s => s.k === btn.closest('.xr').dataset.list), fmt = btn.dataset.fmt, view = $('lView').value, q = $('lq').value;
-  const f = FTStructX.file({ lists: x.lists, sums: x.sums, view, q, fmt });
+  const f = x.rebar ? FTRebar.file({ structs: x.rebar, q, fmt }) : FTStructX.file({ lists: x.lists, sums: x.sums, view, q, fmt });
   if (!f.n) { showToast(q.trim() ? `Nothing in it matches \u201c${q.trim()}\u201d` : 'Nothing to export'); return; }
-  const tail = x.k === 'all' ? '' : x.sums ? '_3-sheets' : '_' + FTStructX.shortLabel(x.lists[0]).replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
-  try { if (await ftSaveTextFile(f.data, `${baseName()}_structures${tail}${view === 'item' && !x.sums ? '_by_item' : ''}_${today()}.${fmt}`, f.type)) showToast('Exported'); }
+  const tail = x.k === 'all' ? '' : x.rebar ? '_rebar' : x.sums ? '_3-sheets' : '_' + FTStructX.shortLabel(x.lists[0]).replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '');
+  try { if (await ftSaveTextFile(f.data, `${baseName()}_structures${tail}${view === 'item' && !x.sums && !x.rebar ? '_by_item' : ''}_${today()}.${fmt}`, f.type)) showToast('Exported'); }
   catch (e) { console.error('[export]', e); showToast('Export failed: ' + e.message, 5000); }
 }
 // ── Breakouts workbook ──
