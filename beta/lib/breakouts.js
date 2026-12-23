@@ -68,7 +68,7 @@
     if (/STRUCTURE|BRIDGE|COVERS?\b|CLEANOUT|LANDSCAP|TRAINING|ENGINEERING/.test(t)) return 'other';
     return 'road';
   }
-  const lineWork = l => l.work || (l.src === 'sched' || l.kindOf === 'lighting' ? 'sli' : l.kindOf === 'drainage' ? 'drain' : l.kindOf === 'roadway' ? 'road' : '');
+  const lineWork = l => l.work || (l.src === 'sched' || l.kindOf === 'lighting' ? 'sli' : l.kindOf === 'drainage' ? 'drain' : l.kindOf === 'roadway' ? 'road' : l.kindOf === 'sign' || l.kindOf === 'striping' ? 'sign' : '');
   // Where each county is. Typed in (rec.counties), else learned from the notes that sit under a county heading: an
   // alignment with notes of one county is all in it; with two, each reaches to its last note and the stretch between stays open.
   function countyRanges(all, lines, rec) {
@@ -175,7 +175,7 @@
       const from = r.struct ? '' : r.sta || (r.plan ? r.plan.sta : '');
       for (const k of Object.keys(r.q || {})) {
         const it = (L.items || []).find(i => i.key === k) || {}, ls = r.q[k] === 'LS';
-        out.push({ id: base + (n > 1 ? '#' + n : '') + '|' + k, src: 'struct', kindOf: L.kind, group: base + '#' + n, list: L.label, sheet: (r.src && r.src[k]) || r.sheet || '', name: r.struct || (r.sheet ? `Sheet ${r.sheet} \u00b7 ` : '') + 'Note ' + (r.note || '\u2013'),
+        out.push({ id: base + (n > 1 ? '#' + n : '') + '|' + k, src: 'struct', kindOf: L.kind, group: base + '#' + n, list: L.label, sheet: (r.src && r.src[k]) || r.sheet || '', name: r.struct || (L.kind === 'sign' && r.note ? 'Sign ' + r.note : '') || (L.kind === 'striping' ? `Sheet ${r.sheet || '\u2013'} \u00b7 ` + (r.county || 'Striping') : '') || (r.sheet ? `Sheet ${r.sheet} \u00b7 ` : '') + 'Note ' + (r.note || '\u2013'),
           number: r.note || '', struct: r.struct || '', county: r.county || '', grp: r.group || '', desc: r.desc || '', sta: from, off: r.struct ? '' : S().offText(loc), at,
           bid: bidKey(k), bidDesc: it.desc || '', unit: it.unit || (ls ? 'LS' : ''), qty: ls ? 1 : +r.q[k] || 0, ls });
       }

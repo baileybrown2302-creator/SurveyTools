@@ -78,6 +78,8 @@
     .note-badge{font-size:0.72em;font-weight:800;padding:3px 8px;border-radius:20px;flex-shrink:0;letter-spacing:.3px;white-space:nowrap;}
     .badge-roadway{background:rgba(59,130,246,0.15);color:var(--accent-blue);}
     .badge-drainage{background:rgba(34,197,94,0.15);color:var(--accent-green);}
+    .badge-sign{background:rgba(124,58,237,0.15);color:#7c3aed;} .badge-striping{background:rgba(132,204,22,0.2);color:#4d7c0f;}
+    [data-theme="high-contrast"] .badge-sign{color:#c4b5fd;} [data-theme="high-contrast"] .badge-striping{color:#bef264;}
     .badge-lighting{background:rgba(249,115,22,0.15);color:var(--accent-orange);}
     .badge-bridge,.badge-other,.badge-item{background:rgba(168,85,247,0.15);color:var(--accent-purple);}
     .note-info{flex:1;min-width:0;}
@@ -206,7 +208,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const { plural, titleCase, groupName, listKey, shortLabel, matches, itemDesc, isBridge, offOf, smCols, smVal, smSum, smDim, smRows, smWhere, smName } = FTStructX;
+const { plural, titleCase, groupName, listKey, shortLabel, matches, itemDesc, isBridge, isSign, offOf, smCols, smVal, smSum, smDim, smRows, smWhere, smName } = FTStructX;
 function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function toggleTheme() {
   const hc = document.documentElement.getAttribute('data-theme') === 'high-contrast';
@@ -219,7 +221,7 @@ let projId = '', rec = null, aeb = new Map(), view = 'list', open = new Set();
 // tab: 'all' or one list's key; hidden: lists folded away in the All tab (kept per project)
 let tab = 'all', hidden = new Set(), viewMem = {};
 // area: one part of Quantities (?area=roadway | sli | structures), or '' for every list together
-const AREAS = { roadway: { title: 'Roadway', tabs: [['roadway', 'Structure list'], ['drainage', 'Drainage'], ['sums', '3-Sheets']] }, sli: { title: 'SLI', tabs: [['lighting', 'Structure list']] }, structures: { title: 'Structures', tabs: [['bridge', 'Bridges']] } };
+const AREAS = { roadway: { title: 'Roadway', tabs: [['roadway', 'Structure list'], ['drainage', 'Drainage'], ['sign', 'Signs'], ['striping', 'Striping'], ['sums', '3-Sheets']] }, sli: { title: 'SLI', tabs: [['lighting', 'Structure list']] }, structures: { title: 'Structures', tabs: [['bridge', 'Bridges']] } };
 // Field status (ftStructField in db.js). field: the saved records by note key, notesBy: key -> { L, r, changed }, keyOf: row -> key
 const ST = Object.fromEntries(FTStruct.STATUSES.map(s => [s.k, s]));
 let field = {}, notesBy = new Map(), keyOf = new Map(), lost = [], photoN = {}, stF = 'all', selectMode = false, selected = new Set(), openKey = null;
@@ -261,7 +263,7 @@ function setView(v) { view = v; open.clear(); endSelect(); saveView(); render();
 function areaTabs() {
   const ls = rec && rec.lists || [], n = k => k === 'sums' ? sums().reduce((s, L) => s + L.rows.length, 0) : ls.filter(L => listKey(L) === k).reduce((s, L) => s + L.rows.length, 0);
   const t = AREAS[area].tabs.map(([k, name]) => ({ k, name, n: n(k) || null }));
-  if (area === 'roadway') t.splice(2, 0, ...ls.filter(L => L.kind === 'other').map(L => ({ k: listKey(L), name: shortLabel(L), n: L.rows.length })));
+  if (area === 'roadway') t.splice(t.length - 1, 0, ...ls.filter(L => L.kind === 'other').map(L => ({ k: listKey(L), name: shortLabel(L), n: L.rows.length })));
   if (area === 'structures') t.push({ k: 'rebar', name: 'Rebar lists', n: rec && rec.rebar ? rec.rebar.length : null, href: FTQty.url('rebar.html', projId) });
   return area === 'sli' ? [{ k: 'sched', name: 'Schedules', href: FTQty.url('schedules.html', projId) }, ...t] : t;
 }
@@ -297,8 +299,8 @@ function render() {
     $('qCount').textContent = ''; return;
   }
   if (area && tab !== 'sums' && !tabLists().length || tab === 'sums' && !sums().length) {
-    const what = tab === 'sums' ? 'paving and earthwork summary sheets (the 3-sheets)' : tab === 'bridge' ? 'bridge quantities' : (tab === 'lighting' ? 'lighting and ITS' : tab) + ' structure list';
-    out.innerHTML = `<div class="empty"><b>Nothing here yet</b>No ${escHtml(what)} ${tab === 'sums' || tab === 'bridge' ? 'have' : 'has'} been read from this project\u2019s plan set.<div style="margin-top:14px"><a class="btn btn-primary" href="planset.html${q1}">Open Plan Set Import</a></div></div>`;
+    const what = tab === 'sums' ? 'paving and earthwork summary sheets (the 3-sheets)' : tab === 'bridge' ? 'bridge quantities' : tab === 'sign' ? 'sign summary' : tab === 'striping' ? 'striping quantities' : (tab === 'lighting' ? 'lighting and ITS' : tab) + ' structure list';
+    out.innerHTML = `<div class="empty"><b>Nothing here yet</b>No ${escHtml(what)} ${tab === 'sums' || tab === 'bridge' || tab === 'striping' ? 'have' : 'has'} been read from this project\u2019s plan set.<div style="margin-top:14px"><a class="btn btn-primary" href="planset.html${q1}">Open Plan Set Import</a></div></div>`;
     $('qCount').textContent = ''; return;
   }
   $('listBar').classList.toggle('hidden', false);
@@ -321,21 +323,29 @@ function renderTabs() {
 
 function noteCard(L, r) {
   const id = 'n:' + L.kind + ':' + r.id, items = new Map(L.items.map(i => [i.key, i])), keys = Object.keys(r.q);
-  const badge = r.struct ? r.struct : r.sheet ? `Sheet ${r.sheet} · Note ${r.note || '–'}` : `Note ${r.note || '–'}`;
+  const badge = r.struct ? r.struct : L.kind === 'sign' ? (r.note ? 'Sign ' + r.note : 'Signs') : L.kind === 'striping' ? r.note : r.sheet ? `Sheet ${r.sheet} · Note ${r.note || '–'}` : `Note ${r.note || '–'}`;
   const key = keyOf.get(r), st = stOf(key);
   return `<div class="note-card${open.has(id) ? ' open' : ''}${st !== 'not_started' ? ' marked' : ''}" style="--c:${ST[st].color}" data-id="${escHtml(id)}" data-key="${escHtml(key)}">
     <div class="note-header" onclick="${selectMode ? 'toggleSel(this.parentElement.dataset.key)' : 'toggleCard(this)'}">
       ${selectMode ? `<input type="checkbox" class="sel" aria-label="Select" ${selected.has(key) ? 'checked' : ''} onclick="event.stopPropagation();toggleSel(this.closest('.note-card').dataset.key)">` : ''}
       <span class="note-badge badge-${escHtml(L.kind)}">${escHtml(badge)}</span>
       <div class="note-info"><div class="note-title">${escHtml(r.desc || (r.group ? groupName(r.group) : '(no description)'))}</div>${r.struct ? `<div class="note-sta">Sheets ${escHtml(r.sheets || r.sheet)}</div>` : staLine(r)}</div>
-      <div class="note-side">${pill(key)}<span class="note-count">${plural(keys.length, 'item')}${photoCount(key) ? ` \u00b7 ${plural(photoCount(key), 'photo')}` : ''}</span></div><span class="chev">▾</span>
+      <div class="note-side">${pill(key)}<span class="note-count">${L.kind === 'sign' ? plural(r.panels.length, 'panel') : L.kind === 'striping' ? keys.map(k => `${fmtQ(r.q[k])} ${escHtml((items.get(k) || {}).unit || '')}`).join('') : plural(keys.length, 'item')}${photoCount(key) ? ` \u00b7 ${plural(photoCount(key), 'photo')}` : ''}</span></div><span class="chev">▾</span>
     </div>
     <div class="note-body">${fieldRow(key)}${keys.map(k => { const it = items.get(k) || {}; const v = r.q[k];
       return `<div class="item-row tick${isDone(key, k) ? ' done' : ''}">${tick(key, k)}<span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}${r.src && r.src[k] ? `<span class="muted"> \u00b7 sheet ${escHtml(r.src[k])}</span>` : ''}${doneLine(key, k)}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('') || '<div class="item-row muted">No quantities on this note.</div>'}
+      ${r.panels ? panelTable(r) : ''}
       ${r.county ? `<div class="item-row muted">${escHtml(titleCase(r.county))} County</div>` : ''}
       ${r.plan ? `<div class="item-row muted plan-note">Plan sheet ${escHtml(r.sheet)}, note ${escHtml(r.plan.note)}: ${escHtml(r.plan.sta)} ${escHtml(r.plan.desc)}</div>` : ''}
       ${wideNote(r) ? '<div class="item-row muted">Project-wide note: hidden on the map unless turned on in the map filter.</div>' : ''}
     </div></div>`;
+}
+// The panels of a sign location, as on the sign summary: new ones, removals, and the posts under them
+function panelTable(r) {
+  const cell = o => o ? `<td>${escHtml(o.size || '')}${o.area != null ? `<div class="dim">${fmtQ(o.area)} SQFT</div>` : o.bid ? '<div class="dim warn">no area on the sheet</div>' : ''}</td>` : '<td></td>', has = k => r.panels.some(x => x[k]);
+  const post = p => p && [p.count && p.type ? `${p.count} \u00d7 ${p.type}` : p.type, p.inner && (p.outer ? `inner ${p.inner}, outer ${p.outer}` : p.inner + ' long'), p.brace && `brace ${p.brace}`, p.height && `mounted at ${p.height} ft`, p.slope && `slope ${p.slope}`, p.curb === 'Y' && 'curb and gutter'].filter(Boolean).join(', ');
+  const extra = r.panels.flatMap(x => [post(x.post) && `<b>Post</b> ${escHtml(post(x.post))}`, x.remark && `<b>${escHtml(x.code || 'Remark')}</b> ${escHtml(x.remark)}`]).filter((t, i, a) => t && a.indexOf(t) === i);
+  return `<div class="sm-wrap"><table class="sm panels"><tr><th>Sign</th>${has('n') ? '<th>New (in)</th>' : ''}${has('r') ? '<th>Remove (in)</th>' : ''}</tr>${r.panels.map(x => `<tr><td><b>${escHtml(x.code)}</b> ${escHtml(x.msg)}</td>${has('n') ? cell(x.n) : ''}${has('r') ? cell(x.r) : ''}</tr>`).join('')}</table></div>${extra.map(t => `<div class="item-row muted">${t}</div>`).join('')}`;
 }
 // Station and offset under a note's title. The offset is from the note on its plan sheet, else from the note itself.
 function staLine(r) {
@@ -343,7 +353,7 @@ function staLine(r) {
   if (!sta) return '';
   return `<div class="note-sta">Sta. ${escHtml(sta)}${off ? ` \u00b7 <span class="note-off">${escHtml(off)}</span>` : ''}${loc && loc.from === 'plan' ? ' (plan sheet)' : ''}</div>`;
 }
-const rowWord = L => isBridge(L) ? 'structure' : 'note';
+const rowWord = L => isBridge(L) ? 'structure' : L.kind === 'sign' ? 'sign location' : L.kind === 'striping' ? 'row' : 'note';
 const wideNote = r => { const l = FTStruct.locate(r); return !!(l && l.wide); };
 
 function renderLists(q) {
@@ -359,7 +369,7 @@ function renderLists(q) {
       ? `<div class="list-head fold${shut ? ' shut' : ''}" data-list="${escHtml(k)}" onclick="toggleList(this.dataset.list)"><span class="lchev">▾</span><div class="lh-txt"><h2>${escHtml(L.label)}</h2><div class="n">${cnt}${shut ? ' · <b>hidden, tap to show</b>' : src ? ' · ' + src : ''}</div></div></div>`
       : `<div class="list-head"><h2>${escHtml(L.label)}</h2><span class="n">${cnt}</span><span class="src">${src}</span></div>`;
     if (shut) continue;
-    if (!q && L.warnings && L.warnings.length) h += `<div class="list-warn">⚠ ${plural(L.warnings.length, 'total')} on the sheets didn’t match the notes read. Check against the plan sheet.</div>`;
+    if (!q && L.warnings && L.warnings.length) h += `<div class="list-warn">⚠ ${isSign(L) ? L.warnings.map(escHtml).join('<br>⚠ ') : `${plural(L.warnings.length, 'total')} on the sheets didn’t match the notes read. Check against the plan sheet.`}</div>`;
     if (!q && L.notes && L.notes.length) h += `<div class="list-warn">${L.notes.map(escHtml).join('<br>')}</div>`;
     let sheet = null, county = null, group = null;
     h += '<div class="cards">';
@@ -425,7 +435,7 @@ function renderItems(q) {
     let cmp = '';
     if (a) {
       const d = +(t.qty - a.qty).toFixed(3);
-      cmp = `<div class="aeb">AEB: <b>${fmtQ(a.qty)} ${escHtml(a.unit || '')}</b> (breakout ${escHtml(a.breakouts.join(', '))}) · ${Math.abs(d) < 0.001 ? '<span class="ok">✓ matches the structure lists</span>' : `<span class="warn">structure lists are ${d > 0 ? d.toLocaleString('en-US') + ' more' : (-d).toLocaleString('en-US') + ' less'}</span>`}</div>`;
+      cmp = `<div class="aeb">AEB: <b>${fmtQ(a.qty)} ${escHtml(a.unit || '')}</b> (breakout ${escHtml(a.breakouts.join(', '))}) · ${Math.abs(d) < 0.001 ? `<span class="ok">✓ matches the ${lists.every(isSign) ? 'plans' : 'structure lists'}</span>` : `<span class="warn">${lists.every(isSign) ? 'the plans' : 'structure lists'} are ${d > 0 ? d.toLocaleString('en-US') + ' more' : (-d).toLocaleString('en-US') + ' less'}</span>`}</div>`;
     } else if (aeb.size) cmp = '<div class="aeb warn">Not in this project’s AEB.</div>';
     h += `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
       <div class="note-header" onclick="toggleCard(this)">
@@ -504,6 +514,7 @@ function lostCards() {
 }
 function noteName(key) {
   const x = notesBy.get(key), f = x ? FTStruct.refOf(x.L, x.r) : (field[key] || {}).ref || {};
+  if (f.list === 'sign' && f.note) return 'Sign ' + f.note;
   return (f.list === 'bridge' ? '' : (f.sheet ? `Sheet ${f.sheet} \u00b7 ` : '') + 'Note ') + (f.note || '\u2013');
 }
 let _tt; function showToast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), 2500); }

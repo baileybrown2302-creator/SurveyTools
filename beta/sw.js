@@ -30,6 +30,7 @@ const ASSETS = [
   './lib/aebread.js',
   './lib/sliexport.js',
   './lib/structlists.js',
+  './lib/signsheets.js',
   './lib/sumsheets.js',
   './manuals.html',
   './lib/manuals.js',

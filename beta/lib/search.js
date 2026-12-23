@@ -104,8 +104,8 @@
           const items = new Map((L.items || []).map(i => [i.key, i])), area = AREA[L.kind] || 'roadway', tab = L.kind === 'other' ? 'other:' + (L.title || L.label) : L.kind;
           for (const r of L.rows || []) {
             const at = r.sta || (r.plan ? r.plan.sta : ''), its = Object.keys(r.q || {}).map(k => { const i = items.get(k) || {}; return `${i.no || k} ${i.desc || ''}`.trim(); });
-            add(out, 'struct', p.id, r.struct ? join([r.struct, r.desc]) : r.desc || r.group || 'Note ' + (r.note || ''), join([L.label, r.struct ? '' : r.sheet && 'Sheet ' + r.sheet, r.struct ? '' : r.note && 'Note ' + r.note, at && 'Sta. ' + at]),
-              url(area, tab, r.struct || r.desc || 'NOTE ' + (r.note || '')), its.concat(r.group || '', r.plan ? r.plan.desc : ''), Object.keys(r.q || {}).join(' '));
+            add(out, 'struct', p.id, r.struct ? join([r.struct, r.desc]) : r.desc || r.group || 'Note ' + (r.note || ''), join([L.label, r.struct ? '' : r.sheet && 'Sheet ' + r.sheet, r.struct ? '' : r.note && (r.panels ? 'Sign ' : L.kind === 'striping' ? 'Item ' : 'Note ') + r.note, at && 'Sta. ' + at]),
+              url(area, tab, r.struct || r.desc || 'NOTE ' + (r.note || '')), its.concat(r.group || '', (r.panels || []).map(x => x.code).join(' '), r.plan ? r.plan.desc : ''), Object.keys(r.q || {}).join(' '));
           }
         }
         // what the crew typed on the notes: opens that note
