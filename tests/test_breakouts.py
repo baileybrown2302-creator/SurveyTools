@@ -181,9 +181,9 @@ def test_excel_export(new_page):
         pg.click('#bkExp')
     assert 'without a breakout' in msgs[0] and 'breakouts' in d.value.suggested_filename
     wb = openpyxl.load_workbook(open(d.value.path(), 'rb'))
-    assert wb.sheetnames == ['INFO', 'BREAKOUTS', 'STRUCTURE LISTS', 'SCHEDULES', 'TOTALS']
+    assert wb.sheetnames == ['INFO', 'BREAKOUTS', 'STRUCTURE LISTS', 'SCHEDULES', 'TOTALS', 'SHEET TOTALS']
     cols = pg.evaluate('FTBreak.COLS')
-    for tab, k in (('BREAKOUTS', 'breakouts'), ('STRUCTURE LISTS', 'struct'), ('SCHEDULES', 'sched'), ('TOTALS', 'totals')):
+    for tab, k in (('BREAKOUTS', 'breakouts'), ('STRUCTURE LISTS', 'struct'), ('SCHEDULES', 'sched'), ('TOTALS', 'totals'), ('SHEET TOTALS', 'sheetTotals')):
         assert [c.value for c in wb[tab][1]] == cols[k]
     info = {r['Field']: r['Value'] for r in rows(wb['INFO'])}
     assert info['Format'] == 'FT-BREAKOUTS 1' and info['Contract No.'] == '3998'
@@ -406,3 +406,30 @@ def test_aeb_import_reads_long_descriptions_and_county(new_page):
       put(80, 100, '7 I000 ROADWAY Mineral County 1,000.00', 2);
       const b = importedBreakouts(parseAgreementEstimate(out))[0]; return [b.no, b.description, b.county, b.fromStation, b.toStation]; }""")
     assert r == ['07', 'ROADWAY WITH OPEN GRADE SAFETY SR-999 MINERAL', 'Mineral County', '100+00.00', '900+00.00']
+
+
+def test_sheet_totals_tab(new_page):
+    """The Total and USE TOTAL rows of the structure list sheets are on a tab of their own and change nothing else"""
+    pg = new_page(1280, downloads=True); pg.on('dialog', lambda d: d.accept())
+    pg.goto(pg.base + 'project_manager.html'); pg.evaluate(COUNTY, P)
+
+    def export():
+        pg.goto(pg.base + f'export.html?project={P}'); pg.wait_for_selector('#bkExp:enabled')
+        with pg.expect_download() as d: pg.click('#bkExp')
+        return openpyxl.load_workbook(open(d.value.path(), 'rb'))
+    before = export()
+    assert rows(before['SHEET TOTALS']) == [] and not pg.locator('#oldTotals').count()
+    put = """async ([P, totals]) => { const r = await ftGetStructureLists(P); r.lists[0].totals = totals; await ftSaveStructureLists(r); }"""
+    pg.evaluate(put, [P, [
+        {'label': 'Total', 'county': '', 'scope': 'LYON', 'sheet': 'D9', 'q': {'2020285': 3}, 'use': {'2020285': 3.3}},
+        {'label': 'Total', 'county': '', 'scope': 'MINERAL', 'sheet': 'D9', 'q': {'2020285': 5}, 'off': {'2020285': 2}},
+        {'label': 'USE TOTAL', 'county': '', 'scope': '', 'sheet': 'D9', 'q': {}, 'use': {'2020285': 'LS'}}]])
+    wb = export()
+    for t in ('BREAKOUTS', 'STRUCTURE LISTS', 'SCHEDULES', 'TOTALS'): assert rows(wb[t]) == rows(before[t])
+    a, b, c = rows(wb['SHEET TOTALS'])
+    assert (a['Contract'], a['Breakout'], a['Bid Item'], a['Total'], a['Use Total'], a['County'], a['Plan Sheet'], a['List'], a['Check']) == ('3997', '01', 2020285, 3, 3.3, 'LYON', 'D9', 'Drainage Structure List', '')
+    assert (b['Breakout'], b['Total'], b['Use Total'], b['Check']) == ('02', 5, '', 'The notes read add up to 2')
+    assert (c['Breakout'], c['Total'], c['Use Total'], c['Unit'], c['County']) == ('01, 02', '', 1, 'LS', '')
+    # a list saved by an older version: says to read the plan set again
+    pg.evaluate(put, [P, [{'label': 'Total', 'county': '', 'q': {'2020285': 3}}]]); export()
+    assert 'Import the plan set again' in pg.locator('#oldTotals').inner_text()
