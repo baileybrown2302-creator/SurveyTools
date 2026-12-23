@@ -127,7 +127,10 @@
       for (const i of b.items || []) {
         const k = bidKey(i.bidItem); if (!k) continue;
         const o = items.get(k) || { key: k, desc: i.description || '', unit: i.unitMeas || '', qty: 0 };
-        o.qty = round(o.qty + (+i.quantity || 0)); items.set(k, o);
+        o.qty = round(o.qty + (+i.quantity || 0));
+        const p = i.unitPrice == null || i.unitPrice === '' ? null : +i.unitPrice;
+        o.price = items.has(k) && o.price !== p ? null : p;      // listed twice with different prices: none to give
+        items.set(k, o);
       }
       const aeb = aebRange(b);
       out.push({ key, no: String(b.no || ''), desc: b.description || '', type: b.constructionType || '', contract: c.contractNo || '', cid: c.id, from: b.fromStation || '', to: b.toStation || '',
@@ -489,8 +492,8 @@
     breakouts: ['Contract', 'Breakout', 'Breakout Description', 'Construction Type', 'AEB From Station', 'AEB To Station', 'Alignment', 'From Station', 'To Station', 'From (ft)', 'To (ft)', 'Stations Edited', 'County'],
     struct: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'Quantity', 'Assigned By', 'Check', 'Split', 'List', 'County', 'Plan Sheet', 'Group', 'Note', 'Description', 'Station', 'Offset', 'Alignment', 'From (ft)', 'To (ft)', 'Line ID'],
     sched: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'Quantity', 'Assigned By', 'Check', 'Split', 'Discipline', 'Schedule', 'Kind', 'Plan Sheet', 'Number', 'Parent Number', 'Component', 'Count', 'Length (LF)', 'Type', 'From', 'To', 'Station', 'Offset', 'Alignment', 'From (ft)', 'To (ft)', 'County', 'Line ID'],
-    totals: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'AEB Quantity', 'Structure List Quantity', 'Schedule Quantity', 'Check'],
-    sheetTotals: ['Contract', 'Breakout', 'Bid Item', 'Bid Description', 'Unit', 'Total', 'Use Total', 'Check', 'List', 'County', 'Plan Sheet', 'Label'],
+    totals: ['Contract', 'Breakout', 'Breakout Description', 'Bid Item', 'Bid Description', 'Unit', 'AEB Quantity', 'Structure List Quantity', 'Schedule Quantity', 'Check', 'Unit Price'],
+    sheetTotals: ['Contract', 'Breakout', 'Bid Item', 'Bid Description', 'Unit', 'Total', 'Use Total', 'Check', 'List', 'County', 'Plan Sheet', 'Label', 'AEB Quantity (Breakouts Listed)', 'Unit Price'],
   };
   const NO_BREAKOUT = '#fef3c7';
   // The TOTAL and USE TOTAL rows printed on the structure lists, one row per total and bid item. Breakout: where the notes under
@@ -504,8 +507,13 @@
         const under = ctx.lines.filter(l => l.src === 'struct' && !l.sum && l.list === L.label && l.bid === it.key && (!cs.length || cs.includes(l.cty)));
         const bs = [...new Map(under.flatMap(l => ctx.res.get(l.id).parts.map(p => [p.b.key, p.b]))).values()].sort((a, b) => natCmp(a.no, b.no));
         const off = (t.off || {})[it.key];
+        // the AEB's quantity in the breakouts named on this row only, never the whole project's
+        const aeb = bs.map(b => b.items.get(it.key)).filter(Boolean), ps = [...new Set((aeb.length ? aeb : ctx.breakouts.map(b => b.items.get(it.key)).filter(Boolean)).map(i => i.price))];
         out.push({ contract: [...new Set(bs.map(b => b.contract))].join(', '), no: bs.map(b => b.no).join(', '), key: it.key, desc: it.desc, ls: q[it.key] === 'LS' || use[it.key] === 'LS' || isLS(it.unit), unit: it.unit, total: val(q[it.key]), use: val(use[it.key]),
-          check: off === undefined ? '' : off === null ? 'Doesn\u2019t match the notes read' : `The notes read add up to ${off}`, list: L.label, county: t.scope || t.county || '', sheet: t.sheet || '', label: t.label || '' });
+          check: off === undefined ? '' : off === null ? 'Doesn\u2019t match the notes read' : `The notes read add up to ${off}`, list: L.label, county: t.scope || t.county || '', sheet: t.sheet || '', label: t.label || '',
+          aeb: !aeb.length ? '' : aeb.some(i => isLS(i.unit)) ? 1 : round(aeb.reduce((s, i) => s + i.qty, 0)), 
+          // lump sums have their own price in each breakout: listed in the order of the Breakout column
+          price: ps.length === 1 ? ps[0] ?? '' : aeb.length ? bs.map(b => (b.items.get(it.key) || {}).price ?? '\u2013').join(', ') : '' });
       }
     }
     return out;
@@ -537,8 +545,8 @@
     for (const b of ctx.breakouts) for (const r of b.ranges.length && !b.wide ? b.ranges : [null])   // blank = stations not used to pick; no To = to the end
       bk.push([b.contract, { v: b.no, bold: true }, b.desc, b.type, b.from, b.to, r ? r.a : '', r ? fmtSta(r.f) : '', r && r.t < FAR ? fmtSta(r.t) : '', r ? r.f : '', r && r.t < FAR ? r.t : '', b.edited ? 'X' : '', b.counties.join(', ')]);
     const chk = new Map(verify(ctx).flatMap(v => v.rows.map(x => [x.t.b.key + '|' + v.key, x])));
-    const tot = totals(ctx).map(t => [t.b.contract, { v: t.b.no, bold: true }, t.b.desc, num(t.key), t.desc, t.unit, t.aeb ?? '', t.struct ?? '', t.sched ?? '', (x => !x ? '' : x.ok ? x.text : { v: x.text, fill: NO_BREAKOUT })(chk.get(t.b.key + '|' + t.key))]);
-    const sht = sheetTotals(ctx).map(t => [t.contract, t.no ? { v: t.no, bold: true } : '', /^\d+$/.test(t.key) ? +t.key : '', (any.get(t.key) || {}).desc || t.desc, t.ls ? 'LS' : t.unit, t.total, t.use, t.check ? { v: t.check, fill: NO_BREAKOUT } : '', t.list, t.county, t.sheet, t.label]);
+    const tot = totals(ctx).map(t => [t.b.contract, { v: t.b.no, bold: true }, t.b.desc, num(t.key), t.desc, t.unit, t.aeb ?? '', t.struct ?? '', t.sched ?? '', (x => !x ? '' : x.ok ? x.text : { v: x.text, fill: NO_BREAKOUT })(chk.get(t.b.key + '|' + t.key)), (t.b.items.get(t.key) || {}).price ?? '']);
+    const sht = sheetTotals(ctx).map(t => [t.contract, t.no ? { v: t.no, bold: true } : '', /^\d+$/.test(t.key) ? +t.key : '', (any.get(t.key) || {}).desc || t.desc, t.ls ? 'LS' : t.unit, t.total, t.use, t.check ? { v: t.check, fill: NO_BREAKOUT } : '', t.list, t.county, t.sheet, t.label, t.aeb, t.price]);
     const c = count(ctx);
     const info = [['Field', 'Value'], ['Format', FORMAT], ['Project', (meta && meta.project) || ''], ['Contract No.', (meta && meta.contractNo) || ''], ['NDOT EA', (meta && meta.ea) || ''], ['Exported', (meta && meta.at) || new Date().toLocaleString()],
       ['Assignment Mode', { auto: 'Automatic', suggest: 'Suggest', manual: 'Manual' }[ctx.rec.mode]], ['Lines', c.all], ['Lines without a breakout', c.none], ['Lines to check', c.check], ['Structure List Rows', st.length], ['Schedule Rows', sc.length],
@@ -548,8 +556,8 @@
       { name: 'BREAKOUTS', rows: [COLS.breakouts].concat(bk), widths: [11, 10, 40, 20, 18, 18, 11, 12, 12, 11, 11, 10, 14] },
       { name: 'STRUCTURE LISTS', rows: [COLS.struct].concat(st), widths: [11, 10, 30, 11, 38, 8, 11, 10, 34, 8, 26, 14, 8, 12, 9, 45, 30, 16, 11, 11, 11, 40] },
       { name: 'SCHEDULES', rows: [COLS.sched].concat(sc), widths: [11, 10, 30, 11, 38, 8, 11, 10, 34, 8, 11, 28, 15, 8, 11, 10, 26, 8, 10, 18, 20, 20, 26, 12, 11, 11, 11, 12, 40] },
-      { name: 'TOTALS', rows: [COLS.totals].concat(tot), widths: [11, 10, 34, 11, 42, 8, 13, 13, 13, 34] },
-      { name: 'SHEET TOTALS', rows: [COLS.sheetTotals].concat(sht), widths: [11, 10, 11, 42, 8, 11, 11, 30, 28, 14, 10, 24] },
+      { name: 'TOTALS', rows: [COLS.totals].concat(tot), widths: [11, 10, 34, 11, 42, 8, 13, 13, 13, 34, 12] },
+      { name: 'SHEET TOTALS', rows: [COLS.sheetTotals].concat(sht), widths: [11, 10, 11, 42, 8, 11, 11, 30, 28, 14, 10, 24, 30, 12] },
     ];
   }
   // The SLI structure list and its sheet totals, for the SLI schedule files (FTSli.sheets): the same columns as in the breakout workbook
