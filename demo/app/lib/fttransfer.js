@@ -378,18 +378,18 @@
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
     const body = concat([new TextEncoder().encode('FTR1'), iv, ct]);
-    const t = withTimeout(30000);
+    const t = withTimeout(Math.max(30000, body.length / 100));   // a big package gets longer (100 KB a second)
     try {
       // POST with an untyped Blob is a "simple" request: no CORS preflight.
       const res = await fetch(FTX.RELAY + '/' + topic + '?filename=fieldtools.bin', { method: 'POST', body: new Blob([body]), signal: t.signal, cache: 'no-store' });
-      if (!res.ok) throw new Error('Relay said ' + res.status);
+      if (!res.ok) { const e = new Error('Relay said ' + res.status); e.status = res.status; throw e; }
       return true;
     } finally { t.done(); }
   };
   // Fetch the bytes stored for `code`. Resolves null when there's nothing under that code.
   FTX.relayGet = async function (code) {
     const { topic, key } = await relayKeys(code);
-    const t = withTimeout(20000);
+    const t = withTimeout(120000);
     let blob;
     try {
       const res = await fetch(FTX.RELAY + '/' + topic + '/json?poll=1&since=all', { signal: t.signal, cache: 'no-store' });
