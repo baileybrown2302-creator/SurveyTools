@@ -161,6 +161,7 @@
             <button class="btn btn-secondary btn-xs" onclick="treeExpandAll('sendTreeWrap',false)">Collapse All</button>
         </div>
         <div class="tree-wrap" id="sendTreeWrap"><div class="tree-empty">Loading projects…</div></div>
+        <label class="tree-item-row hidden" id="planSheetsRow" style="padding-left:4px;"><input type="checkbox" class="tree-cb" id="planSheetsCb"> <span>Include plan sheets on the map <span id="planSheetsN"></span></span></label>
         <div class="msg-area" id="sendStep1Msg"></div>
         <button class="btn btn-primary" style="width:100%;" id="startSendBtn" onclick="startSend()">Next &#8594;</button>
     </div>
@@ -459,6 +460,7 @@ function buildProjectTreeHtml(proj, manifest, sfx) {
     html += buildCatHtml(projId, 'bidContracts', 'Bid Items', m.bidContracts, b => b.contractNo || b.id, null, sfx);
     html += buildCatHtml(projId, 'alignments', 'Alignments (LandXML)', m.alignments || [], a => a.name || 'Alignment', null, sfx);
     html += buildCatHtml(projId, 'scheduleItems', 'Schedules (lighting / signal / ITS)', m.scheduleItems || [], it => (it.itemNo || '') + ' · ' + (it.schedule || '') + ' ' + (it.kind || ''), null, sfx);
+    html += buildCatHtml(projId, 'planSheets', 'Plan sheets on the map', m.planSheets || [], s => (s.sheetNo ? 'Sheet ' + s.sheetNo : 'Page ' + s.page) + (s.part ? ' (' + s.part + ')' : '') + (s.file ? ' · ' + s.file : ''), null, sfx);
     return html + '</div></div>';
 }
 
@@ -503,7 +505,7 @@ function getSelectionFromScope(scopeId) {
         const pid = projCb.dataset.pid;
         const checked = scope.querySelectorAll(`.tree-item-cb[data-pid="${pid}"]:checked`);
         if (checked.length === 0) return;
-        const sel = { projectId: pid, levelLoops: [], controlPoints: [], stakeSessions: [], materialIndices: [], compactionTests: [], soilTests: [], bidContracts: [], alignments: [], scheduleItems: [] };
+        const sel = { projectId: pid, levelLoops: [], controlPoints: [], stakeSessions: [], materialIndices: [], compactionTests: [], soilTests: [], bidContracts: [], alignments: [], scheduleItems: [], planSheets: [] };
         checked.forEach(cb => {
             const cat = cb.dataset.cat, id = cb.dataset.id;
             if (cat === 'materials') sel.materialIndices.push(parseInt(id));
@@ -534,6 +536,10 @@ async function buildSendTree() {
         html += buildProjectTreeHtml(proj, manifest, 'send');
     }
     container.innerHTML = html || '<div class="tree-empty">No projects found.</div>';
+    let nSheets = 0;
+    for (const p of active) nSheets += await ftCountSheets(p.id);
+    document.getElementById('planSheetsN').textContent = `(${nSheets} sheet${nSheets === 1 ? '' : 's'}, best sent as a file)`;
+    document.getElementById('planSheetsRow').classList.toggle('hidden', !nSheets);
 }
 
 function buildRecvTree(pkg) {
@@ -547,6 +553,7 @@ function buildRecvTree(pkg) {
             bidContracts: pd.bidContracts || [],
             alignments: pd.alignments || [],
             scheduleItems: pd.scheduleItems || [],
+            planSheets: (pd.planSheets && pd.planSheets.sheets) || [],
         };
         html += buildProjectTreeHtml(pd.project, manifest, 'recv');
     }
@@ -607,10 +614,12 @@ function countRecords(pkg) {
     (pkg.projects || []).forEach(pd => {
         ['levelLoops','controlPoints','stakeSessions','compactionTests','soilTests','bidContracts','alignments','scheduleItems'].forEach(k => n += (pd[k] || []).length);
         if (pd.materials) n += (pd.materials.materials || []).length;
+        if (pd.planSheets) n += pd.planSheets.sheets.length;
     });
     return n;
 }
 
+const QR_MAX_BYTES = 1000000;   // about 10 minutes of scanning
 async function startSend() {
     const sel = getSelectionFromScope('sendTreeWrap');
     if (!sel.length) { setMsg('sendStep1Msg', 'Select at least one item to send.'); return; }
@@ -621,7 +630,7 @@ async function startSend() {
     btn.textContent = 'Preparing…';
 
     try {
-        sendExportPkg = await ftExportSelected(sel);
+        sendExportPkg = await ftExportSelected(sel, { planSheets: document.getElementById('planSheetsCb').checked, onStatus: t => { btn.textContent = t; } });
         sendPacked = await FTX.pack(sendExportPkg);
     } catch(e) {
         setMsg('sendStep1Msg', 'Error building package: ' + e.message);
@@ -633,7 +642,9 @@ async function startSend() {
     const np = sendExportPkg.projects.length, nr = countRecords(sendExportPkg);
     document.getElementById('sendSummary').innerHTML = `Ready to send <b>${np} project${np === 1 ? '' : 's'}</b>, ${nr} record${nr === 1 ? '' : 's'} &middot; ${fmtKB(sendPacked.length)}`;
     const k = Math.ceil(sendPacked.length / FTX.QR_SIZES.normal);
-    document.getElementById('qrEstimate').textContent = 'Takes ' + fmtSecs(k * 1.15 / 6) + ' to scan';
+    const qrTooBig = sendPacked.length > QR_MAX_BYTES;
+    document.getElementById('qrEstimate').textContent = qrTooBig ? 'Too big for a QR code. Use Share / AirDrop below.' : 'Takes ' + fmtSecs(k * 1.15 / 6) + ' to scan';
+    document.getElementById('showQRBtn').disabled = qrTooBig;
     showSendStep(2);
 }
 
@@ -689,9 +700,9 @@ function startCodeSend() {
             if (sendCode !== myCode) return;
             setPath('pathRelay', 'ok', 'Ready for 3 hours');
             document.getElementById('codeHint').textContent = 'The receiver can enter the code now or later. You can leave this screen.';
-        }).catch(() => {
+        }).catch(e => {
             if (sendCode !== myCode) return;
-            setPath('pathRelay', 'error', 'Blocked on this network');
+            setPath('pathRelay', 'error', e && e.status === 413 ? 'Too big for a code. Share a file.' : 'Blocked on this network');
             codeTrouble();
         });
     } else setPath('pathRelay', 'off', 'Not available here');

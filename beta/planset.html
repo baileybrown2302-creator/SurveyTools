@@ -890,12 +890,19 @@ function reviewItems() {
   const rows = res.items.filter(i => i.kind !== 'head' && i.flags && i.flags.length);
   if (!rows.length) return;
   const K = FTSched.KINDS;
+  let split = false;
+  const entry = it => ({ label: `${it.itemNo} \u00b7 ${K[it.kind] ? K[it.kind].short || it.kind : it.kind} \u00b7 ${it.schedule}${it.sheet ? ' \u00b7 sheet ' + it.sheet : ''} \u00b7 PDF page ${pageLabel(it.page)}`,
+    why: it.flags.join('; '), pdf: pdfDoc, src: FTSched.snipOf(it), fields: FTSched.reviewFields(it) });
   FTSnip.review({
     title: 'Check the rows the reader wasn\u2019t sure of',
-    list: rows.map(it => ({ label: `${it.itemNo} \u00b7 ${K[it.kind] ? K[it.kind].short || it.kind : it.kind} \u00b7 ${it.schedule}${it.sheet ? ' \u00b7 sheet ' + it.sheet : ''} \u00b7 PDF page ${pageLabel(it.page)}`,
-      why: it.flags.join('; '), pdf: pdfDoc, src: FTSched.snipOf(it), fields: FTSched.reviewFields(it) })),
+    list: rows.map(entry),
     save: (j, vals) => { const r = FTSched.applyReview(rows[j], vals, res.items); if (typeof r === 'string') return r; },
-    done: n => { if (n) { rerender(); showToast(`${plural(n, 'row')} checked`); } }
+    split: (j, vals) => {
+      const a = rows[j], b = FTSched.splitRow(a, vals);
+      res.items.splice(res.items.indexOf(a) + 1, 0, b); rows.splice(j, 1, a, b); split = true;
+      return [a, b].map(entry);
+    },
+    done: n => { if (n || split) { rerender(); if (n) showToast(`${plural(n, 'row')} checked`); } }
   });
 }
 // The AEB: what was read, whether it adds up, and the lines to check. The record saved is the same as from Import PDF in Bid Items
