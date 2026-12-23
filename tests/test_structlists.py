@@ -49,6 +49,9 @@ def test_finds_reads_and_saves_structure_lists(new_page):
     assert [(r['sheet'], r['note'], r['county']) for r in dr['rows'][2:]] == [('6', 'D3', 'LYON'), ('D2', 'D1', 'MINERAL')]
     assert dr['items'][0]['desc'] == '18-INCH RCP, CLASS III'
     lt = lists['lighting']
+    # the sheet's Total and USE TOTAL rows, with the county they cover
+    assert [(t['label'], t['scope'], t['sheet'], t['q'], t['use']) for t in lt['totals']] == [('TOTAL', 'LYON', 'SL3', {'6230100': 4, '6231820': 405, '6240500': 1}, {'6230100': 4, '6231820': 446, '6240500': 1})]
+    assert [t['scope'] for t in lists['drainage']['totals']] == ['LYON', 'MINERAL', ''] and 'use' not in lists['drainage']['totals'][0]
     assert [(r['sheet'], r['group'], r['note'], r['desc']) for r in lt['rows']] == [('', 'LIGHTING', 'LT03', ''), ('', 'ITS', 'ITS05', '')]
     assert lt['rows'][1]['sta'] == "'S1' 20+00 to 'S1' 20+40" and lt['rows'][1]['county'] == 'LYON'
     assert not any(L['warnings'] for L in rec['lists'])
@@ -221,3 +224,30 @@ def test_locate_and_project_wide(new_page):
     assert p.get('off') is None and p['side'] == 'RT'
     assert pg.evaluate("FTStruct.tag({ sheet: '6', note: 'D1' })") == 'SHT6-D1'
     assert pg.evaluate("FTStruct.tag({ sheet: '', note: 'LT03' })") == 'LT03'
+
+
+def test_sli_list_under_any_title(new_page):
+    """The title names the work in it, in any mix and order; every one is the same SLI list, Total rows included"""
+    pg = new_page(); pg.goto(pg.base + 'planset.html')
+    got = pg.evaluate("""async titles => {
+      const lib = await FTPlans.loadPdfJs(), doc = await lib.getDocument({ data: await (await fetch('tests/data/sample_structlists.pdf')).arrayBuffer() }).promise;
+      const run = async (n, t, plain) => {
+        const px = await FTStruct.pageItems(lib, await doc.getPage(n)), old = px.words.filter(w => w.h > 11 && w.y < 120);
+        const h = old[0].h, y0 = Math.min(...old.map(w => w.y)), xc = (Math.min(...old.map(w => w.x0)) + Math.max(...old.map(w => w.x1))) / 2;
+        px.words = px.words.filter(w => !old.includes(w));
+        if (plain) for (const w of px.words) { if (/^(LT|ITS)\\d/.test(w.s)) w.s = w.s.replace(/\\D+/, ''); if (/^(LIGHTING|ITS)$/.test(w.s)) w.s = 'WORK'; }
+        t.split('|').forEach((line, i) => { let x = xc - line.length * h * 0.3; for (const s of line.split(' ')) { const x1 = x + s.length * h * 0.6; px.words.push({ ...old[0], s, x0: x, x1, xc: (x + x1) / 2, y: y0 + i * h * 1.25 }); x = x1 + h * 0.3; } });
+        const r = FTStruct.readItems(px, n); return r && [r.kind, r.rows.length, r.totals.length && r.totals[r.totals.length - 1].use ? 1 : 0];
+      };
+      const out = {}; for (const t of titles) out[t] = await run(3, t, true);
+      return { out, plain: await run(3, 'STRUCTURE LIST'), road: await run(1, 'STRUCTURE LIST'), road2: await run(1, 'ROADWAY|STRUCTURE LIST'), drain: await run(2, 'DRAINAGE|STRUCTURE LIST'), sign: await run(1, 'SIGN STRUCTURE LIST') };
+    }""", SLI_TITLES)
+    assert {t: v for t, v in got['out'].items() if v != ['lighting', 2, 1]} == {}
+    assert got['plain'] == ['lighting', 2, 1]                       # told by its notes (LT03, ITS05)
+    assert (got['road'][0], got['road2'][0], got['drain'][0], got['sign'][0]) == ('roadway', 'roadway', 'drainage', 'other')
+
+
+SLI_TITLES = ['LIGHTING STRUCTURE LIST', 'ITS STRUCTURE LIST', 'SIGNAL STRUCTURE LIST', 'SIGNALS STRUCTURE LIST', 'TRAFFIC SIGNAL|STRUCTURE LIST', 'LIGHTING AND ITS|STRUCTURE LIST', 'ITS AND LIGHTING|STRUCTURE LIST',
+              'SIGNAL AND LIGHTING|STRUCTURE LIST', 'LIGHTING, SIGNALS, AND ITS|STRUCTURE LIST', 'SIGNALS, LIGHTING & ITS|STRUCTURE LIST', 'ITS/SIGNAL|STRUCTURE LIST', 'LIGHTING/ITS/SIGNALS|STRUCTURE LIST', 'I.T.S. STRUCTURE LIST',
+              'SLI STRUCTURE LIST', 'SLI|STRUCTURES LIST', 'S.L.I.|STRUCTURE LIST', 'INTELLIGENT TRANSPORTATION SYSTEMS|STRUCTURE LIST', 'INTELLIGENT TRANSPORTATION SYSTEM (ITS)|STRUCTURE LIST', 'SIGNALS, LIGHTING, AND|INTELLIGENT TRANSPORTATION|SYSTEMS (ITS)|STRUCTURE LIST',
+              'LIGHTING, TRAFFIC SIGNALS AND INTELLIGENT TRANSPORTATION SYSTEMS|STRUCTURE LIST', 'STREET LIGHTS|STRUCTURE LIST', 'ELECTRICAL STRUCTURE LIST', 'STRUCTURE LIST - ITS', 'STRUCTURE LIST|(LIGHTING AND SIGNALS)']
