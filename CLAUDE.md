@@ -73,6 +73,9 @@ what they do. What the names don't tell you:
   format for project data. `build_desktop.py` fails if `desktop/app/` differs from main beyond its listed patches.
 - The Office version **never asks for location or compass** (owner, 2026-12-21); its maps open on the project. New code that
   uses either must check `window.FT_NO_GPS`.
+- **Crew sync (beta):** `lib/sync.js` (FTSync) + `beta/sync.html` keep shared projects the same on every device through the crew's own
+  Cloudflare Worker (`crew-mailbox/`). Who may change what is in `CLASS` / `FIELD` there. A new kind of project record has to be added to
+  `gather` and `takeRecord` (and `KINDS` raised), or it won't sync. `tests/mailbox_fake.py` copies the Worker's rules.
 - `manual/`: the crew's How-To Manual and Quick Start PDFs. Read `manual/README.md` before touching either.
 
 ## Release checklist (every change)

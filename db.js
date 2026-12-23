@@ -6,6 +6,7 @@ const FT_IS_BETA = typeof location !== 'undefined' && /\/beta\//.test(location.p
 const FT_DB_NAME = FT_IS_BETA ? 'FieldToolsBetaDB' : 'FieldToolsDB';
 const FT_AP_DB_NAME = FT_IS_BETA ? 'FieldToolsBetaStationPhotos' : 'FieldToolsStationPhotos';
 const FT_BACKUP_LS = FT_IS_BETA ? 'ftLastBackupBeta' : 'ftLastBackup';
+const FT_SYNC_LS = FT_IS_BETA ? 'ftCrewSyncBeta' : 'ftCrewSync';   // set once this device joins a crew (lib/sync.js)
 const FT_DB_VERSION = 7;
 let _dbPromise = null;
 
@@ -823,3 +824,10 @@ ftOpenDB().then(() => ftRequestPersistentStorage()).catch(console.error);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').then(r => r.update().catch(() => {})).catch(() => {});
 }
+
+// --- Crew sync: once this device has joined a crew (sync.html, Beta), every page sends its changes ---
+try {
+  if (typeof document !== 'undefined' && localStorage.getItem(FT_SYNC_LS) && !window.FT_SYNC_PAGE) {
+    const s = document.createElement('script'); s.src = new URL('lib/sync.js', document.currentScript.src).href; document.head.appendChild(s);
+  }
+} catch (e) {}

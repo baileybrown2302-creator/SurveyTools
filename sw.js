@@ -36,6 +36,7 @@ const ASSETS = [
   './lib/qrcode.min.js',
   './lib/peerjs.min.js',
   './lib/fttransfer.js',
+  './lib/sync.js',
   './lib/jsQR.js',
   './stationing.html',
   './alignment_photo.html',
