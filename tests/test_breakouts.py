@@ -433,3 +433,28 @@ def test_sheet_totals_tab(new_page):
     # a list saved by an older version: says to read the plan set again
     pg.evaluate(put, [P, [{'label': 'Total', 'county': '', 'q': {'2020285': 3}}]]); export()
     assert 'Import the plan set again' in pg.locator('#oldTotals').inner_text()
+
+
+def test_sli_file_has_the_structure_list(new_page):
+    """The SLI schedule file ends with the SLI structure list and its Total rows; the tabs before them stay the same"""
+    pg = new_page(1280, downloads=True); pg.on('dialog', lambda d: d.accept())
+    pg.goto(pg.base + 'project_manager.html'); pg.evaluate(SEED, P)
+
+    def export():
+        pg.goto(pg.base + f'export.html?project={P}'); pg.wait_for_selector('#expBtns [data-d="Lighting"]')
+        with pg.expect_download() as d: pg.click('#expBtns [data-d="Lighting"]')
+        return openpyxl.load_workbook(open(d.value.path(), 'rb'))
+    before = export()
+    assert before.sheetnames[-4:] == ['QUANTITIES', 'INFO', 'SLI STRUCTURE LIST', 'SLI SHEET TOTALS'] and rows(before['SLI STRUCTURE LIST']) == []   # the roadway and bridge lists stay out
+    assert 'no structure list yet' in pg.locator('#sliLine').inner_text()
+    pg.evaluate("""async P => { const r = await ftGetStructureLists(P); r.lists.push({ kind: 'lighting', label: 'Lighting & ITS Structure List', items: [{ key: '6231790', no: '623 1790', desc: '2-INCH CONDUIT', unit: 'LINFT' }],
+      rows: [{ id: 'l1', sheet: 'SL2', county: '', group: 'LIGHTING', note: 'LT01', desc: '', sta: "'S1' 12+00", q: { '6231790': 200 } }], totals: [{ label: 'Total', county: '', scope: '', sheet: 'SL2', q: { '6231790': 200 }, use: { '6231790': 220 } }] });
+      await ftSaveStructureLists(r); }""", P)
+    wb = export()
+    for t in wb.sheetnames[:-3]: assert list(wb[t].iter_rows(values_only=True)) == list(before[t].iter_rows(values_only=True)), t
+    cols = pg.evaluate('FTBreak.COLS')
+    assert [c.value for c in wb['SLI STRUCTURE LIST'][1]] == cols['struct'] and [c.value for c in wb['SLI SHEET TOTALS'][1]] == cols['sheetTotals']
+    a, = rows(wb['SLI STRUCTURE LIST']); t, = rows(wb['SLI SHEET TOTALS'])
+    assert (a['Breakout'], a['Bid Item'], a['Quantity'], a['Note']) == ('01', 6231790, 200, 'LT01') and (t['Total'], t['Use Total']) == (200, 220)
+    info = {r['Field']: r['Value'] for r in rows(wb['INFO'])}
+    assert info['Format'] == 'FT-SLI 2' and info['Structure List Rows'] == 1 and '1 note' in pg.locator('#sliLine').inner_text()

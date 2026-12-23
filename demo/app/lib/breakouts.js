@@ -552,6 +552,14 @@
       { name: 'SHEET TOTALS', rows: [COLS.sheetTotals].concat(sht), widths: [11, 10, 11, 42, 8, 11, 11, 30, 28, 14, 10, 24] },
     ];
   }
+  // The SLI structure list and its sheet totals, for the SLI schedule files (FTSli.sheets): the same columns as in the breakout workbook
+  function sliTabs(ctx) {
+    const own = new Set(ctx.lists.filter(L => L.kind === 'lighting').map(L => L.label)), all = sheets(ctx, {});
+    return [['STRUCTURE LISTS', 'SLI STRUCTURE LIST', COLS.struct], ['SHEET TOTALS', 'SLI SHEET TOTALS', COLS.sheetTotals]].map(([from, name, cols]) => {
+      const s = all.find(x => x.name === from), i = cols.indexOf('List');
+      return { ...s, name, rows: [cols].concat(s.rows.slice(1).filter(r => own.has(r[i]))) };
+    });
+  }
   // Do the quantities assigned to each breakout add up to the AEB's? For every bid item on the plans:
   //   { key, desc, unit, open: lines not assigned yet, status, rows: [{ t: totals row, val, diff: val - AEB, ok, text }] }
   // status: 'ok'; 'moved' (the item's total is right, its breakouts are not); 'plus' (the AEB is the
@@ -595,5 +603,5 @@
   // For the SLI export: the breakouts of one schedule item component -> [{ no, desc, q }] ([] when it has none)
   function partsOf(ctx, it, c) { const r = ctx.res.get(lineId(it, c)); return r ? r.parts.map(p => ({ no: p.b.no, desc: p.b.desc, q: p.q })) : []; }
 
-  root.FTBreak = { FORMAT, MODES, COLS, parseStation, aebRange, rangeText, fmtSta, breakouts, structLines, sumLines, schedLines, bidFor, inside, propose, resolve, resolveAll, countiesIn, workOf, FAR, load, rebuild, assign, lock, rangeFromLines, sheets, sheetTotals, totals, verify, count, partsOf, placeText, natCmp, bidKey };
+  root.FTBreak = { FORMAT, MODES, COLS, parseStation, aebRange, rangeText, fmtSta, breakouts, structLines, sumLines, schedLines, bidFor, inside, propose, resolve, resolveAll, countiesIn, workOf, FAR, load, rebuild, assign, lock, rangeFromLines, sheets, sheetTotals, sliTabs, totals, verify, count, partsOf, placeText, natCmp, bidKey };
 })(typeof window !== 'undefined' ? window : globalThis);

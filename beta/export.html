@@ -107,7 +107,7 @@
       <h2>For the quantity tracker</h2>
       <div class="xr"><div class="m"><b>Breakouts</b><span class="muted" id="bkLine"></span></div><div class="b"><button class="btn btn-primary" id="bkExp" onclick="exportBreakouts()">Excel</button></div></div>
       <div id="bkWarn"></div>
-      <div class="xr"><div class="m"><b>SLI schedules</b><span class="muted" id="sliLine"></span></div><div class="b" id="expBtns"></div></div>
+      <div class="xr"><div class="m"><b>SLI schedules and structure list</b><span class="muted" id="sliLine"></span></div><div class="b" id="expBtns"></div></div>
       <div id="sliWarn"></div>
     </div>
 
@@ -270,7 +270,8 @@ async function renderTrack() {
     : c.none || c.check ? `<div class="box warn">${[c.none ? plural(c.none, 'line') + ' without a breakout' : '', c.check ? plural(c.check, 'line') + ' to check' : ''].filter(Boolean).join(' and ')}. ${goBk('', 'Go to Breakouts')}</div>` : '<div class="box ok">&#10003; Every line has a breakout.</div>';
   if (old) $('bkWarn').insertAdjacentHTML('beforeend', `<div class="box warn" id="oldTotals">The sheets\u2019 USE TOTAL rows weren\u2019t kept when these lists were imported. <a href="${FTQty.url('planset.html', projId)}"><b>Import the plan set again</b></a> to have them in the export.</div>`);
   const need = needCheck().length, no = new Set(allLines().filter(l => !bidFor(l.component, l.unit)).map(l => l.component)).size;
-  $('sliLine').textContent = items.length ? `Standard schedule tabs with quantities and breakouts, a file per discipline: ${plural(items.length, 'item')}` : 'No schedule items in this project yet';
+  const sl = ((rec && rec.lists) || []).filter(L => L.kind === 'lighting').reduce((s, L) => s + L.rows.length, 0);
+  $('sliLine').textContent = items.length ? `Schedule tabs, quantities and the SLI structure list in one file per discipline: ${plural(items.length, 'item')}${sl ? ' and ' + plural(sl, 'note') : ', no structure list yet'}` : sl ? 'No schedule items yet. The structure list is in the Breakouts file' : 'No schedule items in this project yet';
   const open = [need ? plural(need, 'item') + ' to check' : '', no ? plural(no, 'component') + ' without a bid item' : ''].filter(Boolean).join(' and ');
   $('sliSum').textContent = open || (items.length ? 'All set' : '');
   $('sliWarn').innerHTML = open ? `<div class="box warn">${open}. <a href="#sliPanel" onclick="foldSli(true)"><b>See details</b></a></div>` : '';
@@ -441,7 +442,11 @@ async function exportFiles(list) {
   const proj = projects.find(p => p.id === projId) || {}, bid = bidMap();
   const meta = { project: ftProjectTitle(proj), contractNo: proj.contractNumber || (contracts[0] || {}).contractNo || '', ea: proj.projectId || '', at: new Date().toLocaleString(), skip: skip() };
   // AEB breakouts (Breakouts page): FT BREAKOUT and the Breakout columns of QUANTITIES
-  if (contracts.length) { const bk = await FTBreak.load(projId).catch(() => null); if (bk) meta.parts = (it, c) => FTBreak.partsOf(bk, it, c); }
+  // and the SLI structure list with its Total rows, so the tracker needs one file for SLI
+  const b = await FTBreak.load(projId).catch(e => { console.error('[export]', e); return null; });
+  if (b && contracts.length) meta.parts = (it, c) => FTBreak.partsOf(b, it, c);
+  if (b) meta.list = FTBreak.sliTabs(b);
+  else if (!confirm('The breakouts and the structure list could not be read, so they will be missing from the file. Export anyway?')) return;
   let n = 0;
   for (const d of list) {
     const data = FTXlsx.build(X.sheets(items, d, meta, bid));
