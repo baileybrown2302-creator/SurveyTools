@@ -160,3 +160,56 @@ def test_plan_set_import_step_through_and_saved_pictures(new_page):
     fixed = [i for i in pbs if i.get('offAbs') == 7.5 and not i['flags']]
     still = [i for i in pbs if i['flags']]
     assert len(fixed) == 1 and fixed[0].get('checked') and len(still) == 1 and still[0]['snip']['img'].startswith('data:image/jpeg')
+
+
+def test_joined_rows_are_split_automatically_and_by_hand(new_page):
+    # 0520 + 0521 read as one item 052021 (the dividing line not found on a scan), as on a real plan set
+    pg = new_page(); open_schedules(pg)
+    r = pg.evaluate("""(() => {
+      const mk = (no, y0, y1, extra) => ({ kind: 'conduit', schedule: 'Lighting', page: 1, itemNo: no, flags: ['number unreadable'], fields: { FROM: 'x', LENGTH: "30'" }, sub: [],
+        src: { page: 1, x0: 0, x1: 100, y0, y1, cols: {} }, ...extra });
+      const tab = { rows: [0, 10, 20, 30, 50].map(y => ({ y0: y, y1: y + (y === 30 ? 20 : 10) })) };
+      const joined = mk('052021', 30, 50, { from: 'PULL BOX (05l) PULL BOX (05m)', to: 'PULL BOX (05m) PULL BOX (05n)', fields: { FROM: 'PULL BOX (05l) PULL BOX (05m)', LENGTH: "30' 362'" } });
+      const its = FTSched.splitJoinedItems([mk('0517', 0, 10), mk('0518', 10, 20), joined, mk('0524', 50, 60)], tab);
+      const tall = FTSched.splitJoinedItems([mk('0102', 30, 50, { itemNo: '01A' })], tab);
+      return { nos: its.map(i => i.itemNo), a: its[2], b: its[3], tall: tall.length,
+        t: [FTSched.splitText("30' 362'"), FTSched.splitNumber('052324'), FTSched.splitNumber('05a05b')] }; })()""")
+    assert r['nos'] == ['0517', '0518', '0520', '0521', '0524'], r['nos']
+    a, b = r['a'], r['b']
+    assert a['from'] == 'PULL BOX (05l)' and b['from'] == 'PULL BOX (05m)' and a['to'] == 'PULL BOX (05m)' and b['to'] == 'PULL BOX (05n)'
+    assert a['lengthFt'] == 30 and b['lengthFt'] == 362
+    assert a['src']['y1'] == 40 and b['src']['y0'] == 40
+    assert all('split from a joined row' in ' '.join(x['flags']) for x in (a, b)) and not any('number' in ' '.join(x['flags']) for x in (a, b))
+    assert r['tall'] == 1
+    assert r['t'] == [["30'", "362'"], ['0523', '0524'], ['05a', '05b']]
+
+    # by hand, in the import: the scissors button on any row, then Split
+    import_pdf(pg, TEXT_PDF, '1')
+    i = pg.evaluate("preview.findIndex(i => i.kind === 'conduit')")
+    n0, no0 = pg.evaluate("preview.length"), pg.evaluate(f"preview[{i}].itemNo")
+    pg.evaluate(f"preview[{i}].itemNo = '052021'; renderPreview()")
+    pg.eval_on_selector('#pvTable tr:has(input[value="052021"]) .pv-split', 'b => b.click()')   # (a sticky group header covers it in the test viewport)
+    pg.wait_for_selector('.ftrv')
+    pg.click('.ftrv [data-a="split"]')
+    assert pg.evaluate("preview.length") == n0 + 1
+    assert '1 of 2' in pg.inner_text('.ftrv-n') and field(pg, 'itemNo').input_value() == '0520'
+    pg.click('.ftrv [data-a="save"]')
+    assert field(pg, 'itemNo').input_value() == '0521'
+    pg.click('.ftrv [data-a="save"]')
+    assert pg.evaluate(f"[preview[{i}].itemNo, preview[{i + 1}].itemNo, preview[{i + 1}].flags.length]") == ['0520', '0521', 0]
+
+    # by hand, on a saved item: the first keeps its status; the second is new; the joined number is gone
+    pg.evaluate("closeImport()")
+    pg.evaluate(f"""(async () => {{ await ftSaveScheduleItem({{ id: '{P}|Lighting|conduit|052324', projectId: '{P}', schedule: 'Lighting', kind: 'conduit', itemNo: '052324',
+      from: 'PULL BOX (05f) PULL BOX (05c)', to: 'PULL BOX (05q) PULL BOX (05r)', fields: {{}}, sub: [], flags: [], status: 'installed', history: [{{ status: 'installed', at: '2026-12-20' }}], note: 'n', photos: 0 }}); await reload(); }})()""")
+    pg.evaluate(f"openItem('{P}|Lighting|conduit|052324')")
+    pg.click('#itemSheet >> text=Split it')
+    pg.wait_for_selector('.ftrv')
+    pg.click('.ftrv [data-a="split"]')
+    pg.wait_for_function("document.querySelector('.ftrv-n') && /of 2/.test(document.querySelector('.ftrv-n').textContent)")
+    pg.click('.ftrv [data-a="close"]')
+    pg.wait_for_function(f"items.some(i => i.id === '{P}|Lighting|conduit|0524')")
+    db = {i['itemNo']: i for i in items_in_db(pg) if i['kind'] == 'conduit' and i['itemNo'].startswith('052')}
+    assert set(db) == {'0523', '0524'}, list(db)
+    assert db['0523']['status'] == 'installed' and db['0523']['note'] == 'n' and db['0523']['from'] == 'PULL BOX (05f)'
+    assert db['0524']['status'] == 'not_started' and db['0524']['to'] == 'PULL BOX (05r)'

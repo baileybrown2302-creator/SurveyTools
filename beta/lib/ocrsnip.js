@@ -238,6 +238,8 @@ html.ftsnip-off .ftsnip:not(.ftsnip-keep),html.ftsnip-off tr.ftsnip-tr{display:n
   //   list[i] = { label, why, pdf + src (live PDF) | saved (FTSnip.keep), fields: [{ k, label, value, bad, options: [{ v, label }], mode }] }
   //   save(i, vals) is called with every field's typed value when the row is confirmed; return a string to show
   //   as an error (the row stays open), anything else moves on. done(checked) runs when the dialog closes.
+  //   split(i, vals), optional: the reader joined two rows into one. Return [first, second] list entries (they
+  //   replace row i; the first is shown), or a string to show as an error. Rows with canSplit === false get no button.
   function review(o) {
     css(); reviewCss();
     const list = o.list || [];
@@ -263,6 +265,7 @@ html.ftsnip-off .ftsnip:not(.ftsnip-keep),html.ftsnip-off tr.ftsnip-tr{display:n
           <div class="ftrv-fields">${(it.fields || []).map((f, j) => `<label class="ftrv-f${f.bad ? ' bad' : ''}"><span>${esc(f.label)}</span>
             <input type="text" data-k="${esc(f.k)}" value="${esc(f.value ?? '')}" autocomplete="off" autocapitalize="characters" ${f.mode ? `inputmode="${esc(f.mode)}"` : ''}>
             ${(f.options || []).length ? `<span class="ftrv-opts">${f.options.map(op => `<button type="button" data-j="${j}" data-v="${esc(op.v)}">${esc(op.label || op.v)}</button>`).join('')}</span>` : ''}</label>`).join('')}</div>
+          ${o.split && it.canSplit !== false ? '<button type="button" class="ftrv-split" data-a="split">\u2702 Split: these are two rows on the sheet</button>' : ''}
           <div class="ftrv-err"></div>
         </div>
         <div class="ftrv-btns">
@@ -283,6 +286,19 @@ html.ftsnip-off .ftsnip:not(.ftsnip-keep),html.ftsnip-off tr.ftsnip-tr{display:n
       if (a === 'close') close();
       else if (a === 'back') { if (i) { i--; show(); } }
       else if (a === 'skip') next();
+      else if (a === 'split') {
+        const vals = {};
+        ov.querySelectorAll('.ftrv-f input').forEach(inp => { vals[inp.dataset.k] = inp.value.trim(); });
+        busy = true;
+        let r;
+        try { r = await o.split(i, vals); } catch (err) { r = err.message || String(err); }
+        busy = false;
+        if (typeof r === 'string' || !Array.isArray(r) || r.length !== 2) { ov.querySelector('.ftrv-err').textContent = typeof r === 'string' ? r : 'Could not split this row'; return; }
+        list.splice(i, 1, r[0], r[1]);
+        const moved = [...checked].map(k => k > i ? k + 1 : k); checked.clear(); moved.forEach(k => { if (k !== i) checked.add(k); });
+        show();
+        ov.querySelector('.ftrv-err').textContent = 'Split in two: type the first row\u2019s values, then Correct, next for the second.';
+      }
       else if (a === 'save') {
         const vals = {};
         ov.querySelectorAll('.ftrv-f input').forEach(inp => { vals[inp.dataset.k] = inp.value.trim(); });
@@ -321,6 +337,7 @@ html.ftsnip-off .ftsnip:not(.ftsnip-keep),html.ftsnip-off tr.ftsnip-tr{display:n
 .ftrv-opts{display:flex;flex-wrap:wrap;gap:4px}
 .ftrv-opts button{font-size:13px;padding:4px 9px;border-radius:14px;border:1px solid #ea580c;background:#fff7ed;color:#9a3412;cursor:pointer}
 .ftrv-err{color:#dc2626;font-size:.85em;min-height:1em;margin-top:6px}
+.ftrv-split{margin-top:10px;font-size:14px;padding:7px 12px;border-radius:9px;border:1px dashed var(--ui-line-strong,#94a3b8);background:none;color:inherit;cursor:pointer}
 .ftrv-btns{display:flex;gap:8px;padding:10px 14px;border-top:1px solid var(--ui-line,#e2e8f0)}
 .ftrv-b{flex:1;padding:11px 6px;font-size:15px;font-weight:600;border-radius:10px;border:1px solid var(--ui-line-strong,#cbd5e1);background:var(--ui-surface-2,#f1f5f9);color:inherit;cursor:pointer}
 .ftrv-b.pri{flex:1.6;background:var(--ui-accent-strong,#2563eb);border-color:var(--ui-accent-strong,#2563eb);color:#fff}
