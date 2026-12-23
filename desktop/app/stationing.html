@@ -609,7 +609,10 @@ initTabs(['cur', 'nav', 'setup']);
 const _sw = window.switchTab;
 window.switchTab = t => { tab = t; if (t === 'nav') fillTargetForm(); _sw(t); };
 document.querySelectorAll('.mode-tab[data-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'nav') fillTargetForm(); }, true));
-stationingInit().then(() => { const q = new URLSearchParams(location.search); if (q.get('tab') === 'nav') switchTab('nav'); if (q.get('sched')) navToSchedItem(q.get('sched')); if (q.get('fit') === 'sched') showSchedOnMap(q.get('back')); });
+stationingInit().then(() => { const q = new URLSearchParams(location.search); if (q.get('tab') === 'nav') switchTab('nav'); if (q.get('sched')) navToSchedItem(q.get('sched')); if (q.get('fit') === 'sched') showSchedOnMap(q.get('back'));
+  // Opened from the search on the home page: ?project=<id>#list=<id>&stake=<id>
+  const hp = new URLSearchParams(location.hash.slice(1)), sid = hp.get('stake');
+  if (sid) { if (hp.get('list')) switchStakeList(hp.get('list')); switchTab('nav'); goStake(sid); } });
 // After a plan set import (Office SLI export): the Navigate map zoomed to the schedule items, to check them against the plans
 async function showSchedOnMap(back) {
   switchTab('nav');

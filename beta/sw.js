@@ -26,6 +26,7 @@ const ASSETS = [
   './lib/breakouts.js',
   './lib/structexport.js',
   './lib/qtynav.js',
+  './lib/search.js',
   './lib/aebread.js',
   './lib/sliexport.js',
   './lib/structlists.js',
