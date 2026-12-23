@@ -1299,7 +1299,11 @@ function closeConfirm(){document.getElementById('confirmModal').classList.add('h
 document.getElementById('confirmModal').addEventListener('click',e=>{if(e.target===document.getElementById('confirmModal'))closeConfirm();});
 
 // ── Init ───────────────────────────────────────────────
-(async function(){await loadData();await syncToSurveyRegistry();await syncFromRegistry();await loadData();renderContracts();})();
+(async function(){await loadData();await syncToSurveyRegistry();await syncFromRegistry();await loadData();renderContracts();
+    // Opened from the search on the home page: #contract=<id>&material=<id>
+    const hp=new URLSearchParams(location.hash.slice(1)),id=hp.get('material');
+    if(hp.get('contract')&&getContract(hp.get('contract'))){showContractView(hp.get('contract'));const b=id&&document.getElementById('body-'+id);if(b){toggleCard(id);b.parentElement.scrollIntoView({block:'center'});}}
+})();
 </script>
 </body>
 </html>

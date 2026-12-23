@@ -294,6 +294,8 @@ async function init() {
   $('projSel').classList.toggle('hidden', !projects.length);
   $('fSearch').value = F.q; $('fExisting').checked = F.existing; $('fHeads').checked = F.heads; $('fFrom').value = F.from || ''; $('fTo').value = F.to || '';
   if (want) await selectProject(want);
+  // Opened from the search on the home page: ?project=<id>#item=<id>
+  const item = new URLSearchParams(location.hash.slice(1)).get('item'); if (item) openItem(item);
 }
 async function selectProject(id) {
   projId = id; $('projSel').value = id;
