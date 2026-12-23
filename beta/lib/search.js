@@ -5,6 +5,7 @@
    FTSearch.load()                        reads everything into a list of entries { k, t, s, m, p, u }:
                                           kind, title, second line, more text (shown only when the search matches it), project id, link
    FTSearch.find(entries, text)           -> [{ k, hits }], best kind first
+   The picker under the box limits it to one project (setting ftSearchProject); it is shown when there are two or more.
    The list is read when the box is first used and again after the page was in the background. Links carry the item after a #
    (controlpoints.html#project=..&point=..), so the offline copy of a page is not stored once for every item opened. */
 (function () {
@@ -59,7 +60,7 @@
   const CP_STATUS = { undisturbed: 'Undisturbed', disturbed: 'Disturbed', missing: 'Missing', could_not_locate: 'Could not locate' };
   const READ = {
     async project({ live }, out) {
-      for (const p of live) add(out, 'project', '', ftProjectTitle(p), join([p.contractNumber && 'Contract ' + p.contractNumber, p.route, p.county]), 'project_manager.html#project=' + enc(p.id),
+      for (const p of live) add(out, 'project', p.id, ftProjectTitle(p), join([p.contractNumber && 'Contract ' + p.contractNumber, p.route, p.county]), 'project_manager.html#project=' + enc(p.id),
         [p.name, p.location, p.contractor, p.designer, p.projectId, p.projectNumber, p.description]);
     },
     async cp({ gone }, out) {
@@ -192,8 +193,8 @@
     const m = e.m.find(x => up(x).includes(w)), i = Math.max(0, up(m).indexOf(w) - 40);
     return (i ? '\u2026' : '') + m.slice(i, i + 120) + (m.length > i + 120 ? '\u2026' : '');
   }
-  function hitHtml(e, ws) {
-    const x = extra(e, ws), p = names.size > 1 ? names.get(e.p) : '';
+  function hitHtml(e, ws, one) {
+    const x = extra(e, ws), p = names.size > 1 && !one && e.k !== 'project' ? names.get(e.p) : '';
     return `<a class="fs-hit" href="${esc(e.u)}"><span class="fs-tx"><b>${mark(e.t, ws)}</b>${e.s ? `<span>${mark(e.s, ws)}</span>` : ''}${x ? `<span class="fs-x">${mark(x, ws)}</span>` : ''}${p ? `<span class="fs-p">${mark(p, ws)}</span>` : ''}</span><span class="fs-go">${FTUI.icon('chevron')}</span></a>`;
   }
   const CSS = `
@@ -201,6 +202,8 @@
     .fs-box input{width:100%;height:46px;padding:0 46px 0 42px;border:1px solid var(--ui-line-strong);border-radius:12px;background:var(--ui-surface);color:var(--ui-ink);font:500 16px var(--ui-font);-webkit-appearance:none;appearance:none;}
     .fs-box input::-webkit-search-cancel-button{display:none;} .fs-box input::placeholder{color:var(--ui-muted);opacity:1;}
     .fs-box button{position:absolute;right:1px;top:1px;width:44px;height:44px;border:0;background:none;cursor:pointer;} .fs-box button .ft-ic{position:static;}
+    .fs-in{display:flex;align-items:center;gap:8px;margin:8px 0 0 4px;font-size:.82em;color:var(--ui-muted);} .fs-in[hidden]{display:none;}
+    .fs-in select{flex:1;min-width:0;height:40px;padding:0 10px;border:1px solid var(--ui-line);border-radius:10px;background:var(--ui-surface);color:var(--ui-ink);font:600 16px var(--ui-font);text-overflow:ellipsis;}
     .ft-searching > :not(.fs-root){display:none!important;}
     .fs-out h2{margin:20px 4px 8px;display:flex;align-items:center;gap:7px;} .fs-out h2 .ft-ic{width:16px;height:16px;} .fs-n{font-weight:600;color:var(--ui-muted);}
     .fs-list{background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:14px;overflow:hidden;}
@@ -209,16 +212,26 @@
     .fs-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere;} .fs-tx b{font-size:.93em;line-height:1.3;} .fs-tx span{font-size:.79em;line-height:1.4;color:var(--ui-ink-2);}
     .fs-tx .fs-p{color:var(--ui-muted);} .fs-tx mark{background:color-mix(in srgb,var(--ui-accent) 38%,transparent);color:inherit;border-radius:3px;} .fs-go{color:var(--ui-faint);flex:none;}
     .fs-more{display:block;width:100%;min-height:46px;border:0;background:none;color:var(--ui-ink);font:650 .85em var(--ui-font);cursor:pointer;} .fs-msg{margin:16px 4px;font-size:.86em;line-height:1.5;color:var(--ui-muted);}
-    html.ftd .fs-box{max-width:640px;} html.ftd .fs-out{max-width:860px;}`;
+    html.ftd .fs-box,html.ftd .fs-in{max-width:640px;} html.ftd .fs-out{max-width:860px;}`;
 
   function mount(root, hideEl, tools) {
     const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     root.classList.add('fs-root');
-    root.innerHTML = `<div class="fs-box" role="search">${FTUI.icon('search')}<input id="homeSearch" type="search" placeholder="Search points, notes, tests\u2026" aria-label="Search everything" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button type="button" hidden aria-label="Clear search">${FTUI.icon('x')}</button></div><div class="fs-out" aria-live="polite"></div>`;
-    const inp = root.querySelector('input'), clr = root.querySelector('button'), out = root.querySelector('.fs-out'), own = [];
+    root.innerHTML = `<div class="fs-box" role="search">${FTUI.icon('search')}<input id="homeSearch" type="search" placeholder="Search points, notes, tests\u2026" aria-label="Search everything" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button type="button" hidden aria-label="Clear search">${FTUI.icon('x')}</button></div><label class="fs-in" hidden>Search in <select id="homeSearchProj"></select></label><div class="fs-out" aria-live="polite"></div>`;
+    const inp = root.querySelector('input'), clr = root.querySelector('button'), out = root.querySelector('.fs-out'), sel = root.querySelector('select'), own = [];
     for (const t of tools || []) add(own, 'tool', '', t.name, t.desc, t.href);
     let timer = 0, turn = 0, all = new Set();
-    const read = () => cache || (cache = load().catch(e => { cache = null; throw e; }));
+    // The project to search in, '' for all. A project that was archived or deleted since goes back to all.
+    let proj = '';
+    async function fillProjects() {
+      const live = (await ftGetAllProjects()).filter(p => !p.archived).map(p => [p.id, ftProjectTitle(p)]).sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true }));
+      const want = await ftGetSetting('ftSearchProject', ''); proj = live.length > 1 && live.some(p => p[0] === want) ? want : '';
+      sel.innerHTML = [['', 'All projects'], ...live].map(([id, n]) => `<option value="${esc(id)}">${esc(n)}</option>`).join('');
+      sel.value = proj; sel.parentNode.hidden = live.length < 2;
+    }
+    const setProject = async id => { proj = sel.value = id; all = new Set(); const saved = ftSetSetting('ftSearchProject', id); run(); await saved; };
+    sel.onchange = () => setProject(sel.value);
+    const read = () => cache || (cache = Promise.all([load(), fillProjects()]).then(r => r[0]).catch(e => { cache = null; throw e; }));
     async function run() {
       const q = inp.value.trim(), ws = wordsOf(q), me = ++turn;
       clr.hidden = !inp.value; hideEl.classList.toggle('ft-searching', !!ws.length);
@@ -228,21 +241,25 @@
       if (!out.innerHTML) out.innerHTML = '<p class="fs-msg">Searching\u2026</p>';
       let list; try { list = await read(); } catch (e) { if (me === turn) out.innerHTML = `<p class="fs-msg">Could not read the saved data: ${esc(e.message || e)}</p>`; return; }
       if (me !== turn) return;
-      const got = find(own.concat(list), q), old = archived ? ' Archived projects are not searched.' : '';
+      const inProj = proj ? list.filter(e => e.p === proj) : list, got = find(own.concat(inProj), q);
+      const others = proj ? find(list.filter(e => e.p !== proj), q).reduce((s, g) => s + g.hits.length, 0) : 0;
+      const wider = others ? `<div class="fs-list" style="margin-top:16px"><button type="button" class="fs-more" data-all>Search all projects (${others} more)</button></div>` : '';
+      const old = archived && !proj ? ' Archived projects are not searched.' : '';
       out.innerHTML = got.map(({ k, hits }) => { const n = all.has(k) ? MOST : FEW, rest = hits.length - FEW;
-        return `<section data-kind="${k}"><h2 class="ui-eyebrow">${FTUI.icon(KINDS[k][1])}${esc(KINDS[k][0])} <span class="fs-n">${hits.length}</span></h2><div class="fs-list">${hits.slice(0, n).map(e => hitHtml(e, ws)).join('')}` +
+        return `<section data-kind="${k}"><h2 class="ui-eyebrow">${FTUI.icon(KINDS[k][1])}${esc(KINDS[k][0])} <span class="fs-n">${hits.length}</span></h2><div class="fs-list">${hits.slice(0, n).map(e => hitHtml(e, ws, proj)).join('')}` +
           (rest > 0 && !all.has(k) ? `<button type="button" class="fs-more" data-more="${k}">Show ${hits.length > MOST ? 'the first ' + MOST : 'all ' + hits.length}</button>` : '') +
           (all.has(k) && hits.length > MOST ? `<p class="fs-msg" style="margin:12px 14px">First ${MOST} of ${hits.length} shown. Add a word to narrow it down.</p>` : '') + '</div></section>'; }).join('') +
-        (got.length ? (old ? `<p class="fs-msg">${old}</p>` : '') : `<p class="fs-msg">Nothing found for \u201c${esc(q)}\u201d. The search looks through every project on this device: control and stakeout points, bid items, plan notes, schedules, tests, level loops, photos and materials.${old}</p>`);
+        (got.length ? wider + (old ? `<p class="fs-msg">${old}</p>` : '') : `<p class="fs-msg">Nothing found for \u201c${esc(q)}\u201d. The search looks through ${proj ? esc(names.get(proj) || 'this project') : 'every project on this device'}: control and stakeout points, bid items, plan notes, schedules, tests, level loops, photos and materials.${old}</p>` + wider);
     }
     inp.oninput = () => { clearTimeout(timer); all = new Set(); timer = setTimeout(run, 150); };
     inp.onfocus = () => { read().catch(() => {}); };
     inp.onkeydown = e => { if (e.key === 'Enter') { clearTimeout(timer); run(); inp.blur(); } else if (e.key === 'Escape') { inp.value = ''; run(); } };
     clr.onclick = () => { inp.value = ''; clearTimeout(timer); run(); inp.focus(); };
-    out.onclick = e => { const b = e.target.closest('[data-more]'); if (b) { all.add(b.dataset.more); run(); } };
-    const again = () => { cache = null; if (inp.value.trim()) run(); };
+    out.onclick = e => { if (e.target.closest('[data-all]')) { setProject(''); return; } const b = e.target.closest('[data-more]'); if (b) { all.add(b.dataset.more); run(); } };
+    const again = () => { cache = null; if (inp.value.trim()) run(); else fillProjects().catch(() => {}); };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); });
     window.addEventListener('pageshow', e => { if (e.persisted) again(); });
+    fillProjects().catch(() => {});
     const q0 = new URLSearchParams(location.hash.slice(1)).get('q'); if (q0) { inp.value = q0; run(); }
   }
   window.FTSearch = { mount, load, find };

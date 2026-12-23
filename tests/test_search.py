@@ -96,3 +96,21 @@ def test_loop_opens_and_keeps_the_one_being_worked_on(new_page):
     assert pg.evaluate("ftGetSetting('levelingActiveLoop').then(a => a.loopId)") == 'loop_beta_sample'
     assert pg.evaluate("ftGetLevelLoop('l2').then(l => l.levelRows[0].pointName)") == 'TBM-77'
     pg.go_back(); pg.wait_for_url(re.compile('leveling_home.html$')); pg.wait_for_timeout(500); assert pg.url.endswith('leveling_home.html')
+
+
+def test_search_in_one_project(new_page):
+    pg = new_page(); start(pg); assert find(pg, '2030140', 'bid').count() == 2      # All projects to begin with
+    pg.select_option('#homeSearchProj', P2)
+    pg.wait_for_function("document.querySelectorAll('section[data-kind=\"bid\"] .fs-hit').length === 1")
+    assert '1,200 CUYD' in pg.inner_text('section[data-kind="bid"]') and pg.locator('.fs-p').count() == 0
+    # opening a result and coming back keeps the project, and so does a fresh start
+    pg.click('section[data-kind="bid"] .fs-hit'); pg.wait_for_selector('.item-row'); pg.go_back(); pg.wait_for_selector('section[data-kind="bid"] .fs-hit')
+    assert pg.input_value('#homeSearchProj') == P2 and pg.locator('section[data-kind="bid"] .fs-hit').count() == 1
+    assert find(pg, '2030140', 'bid').count() == 1 and find(pg, 'leveling', 'tool').count() == 1
+    # nothing here, but another project has it
+    pg.fill('#homeSearch', 'wv-1'); pg.wait_for_selector('.fs-msg:has-text("Nothing found")'); assert 'Breakout Sample' in pg.inner_text('.fs-msg')
+    pg.click('[data-all]'); pg.wait_for_selector('section[data-kind="stake"] .fs-hit'); assert pg.input_value('#homeSearchProj') == ''
+    # a chosen project that is archived later falls back to all
+    pg.select_option('#homeSearchProj', P2); pg.wait_for_selector('.fs-msg:has-text("Nothing found")')
+    pg.evaluate("async P => { const p = await ftGet('projects', P); p.archived = true; await ftSaveProject(p); }", P2)
+    assert find(pg, 'wv-1', 'stake').count() == 1 and not pg.is_visible('#homeSearchProj')       # one project left: no picker
