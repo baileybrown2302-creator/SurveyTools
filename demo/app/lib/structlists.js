@@ -832,7 +832,75 @@
     return { rows, found, withOff };
   }
 
-  const api = { isCandidate, isBridgeCandidate, isBridgeSheet, readTitleBlock, titleBlockOf, quantityTables, readBridge, structNo, pageItems, lines, sheetNo, readItems, readPlanNotes, readPlanPage, linkPlanNotes, parseSta, offPairs, locate, offText, tag, WIDE_FT, readPage, combine, mergeBridge, itemTotals, bidKey, fmtItem, kindOf, KINDS, ORDER };
+  // ── Field status of the notes (structures.html; saved by ftUpdateStructNotes in db.js) ──
+  // Same steps as FTSched.STATUSES
+  const STATUSES = [
+    { k: 'not_started', label: 'Not started', color: '#64748b' },
+    { k: 'staked', label: 'Staked out', color: '#7c3aed' },
+    { k: 'installed', label: 'Installed', color: '#2563eb' },
+    { k: 'inspected', label: 'Inspected', color: '#16a34a' },
+    { k: 'issue', label: 'Issue', color: '#dc2626' },
+  ];
+  // What a note is known by: made of what the sheet says, not of the row's position, so it holds when the plan set is
+  // read again. seen (a Map, one for all the lists) numbers the notes that say the same: n is 2 for the second one
+  function noteBase(L, r, seen) {
+    const base = ['S', L.kind === 'other' ? 'other:' + (L.title || L.label) : L.kind, r.county, r.sheet, r.group, r.struct || r.note, r.sta]
+      .map(v => clean(v == null ? '' : String(v)).toUpperCase().replace(/\|/g, '/')).join('|');
+    const n = (seen.get(base) || 0) + 1; seen.set(base, n);
+    return { base, n };
+  }
+  // Where a note stands (f: its field record, keys: its bid items). Bid items can be marked done one at a time. A status
+  // set on the whole note counts for the items it had then: Installed and Inspected make them all done, Not started
+  // and Staked out none, Issue changes nothing. The later mark wins.
+  // { k: a STATUSES key or 'partial', label, color, at, by, done: Map bid item key -> { at, by }, total }
+  const PARTIAL = { k: 'partial', label: 'Part done', color: '#b45309' };
+  function noteState(f, keys) {
+    const hist = (f && f.history) || [], marks = (f && f.items) || {}, done = new Map(), last = hist[hist.length - 1];
+    const whole = hist.filter(h => h.status !== 'issue').reverse();
+    for (const key of keys) {
+      const h = whole.find(x => !x.items || x.items.includes(key)), m = marks[key];
+      if (m && (!h || m.at > h.at)) { if (m.done) done.set(key, { at: m.at, by: m.by }); }
+      else if (h && (h.status === 'installed' || h.status === 'inspected')) done.set(key, { at: h.at, by: h.by });
+    }
+    let k = (last && last.status) || 'not_started', by = last;
+    const n = done.size, latest = Object.entries(marks).filter(([key]) => keys.includes(key)).map(([, m]) => m).sort((a, b) => a.at < b.at ? 1 : -1)[0];
+    if (k !== 'issue' && keys.length) {
+      const was = k;
+      if (n && n < keys.length) k = 'partial';
+      else if (n && k !== 'inspected') k = 'installed';
+      else if (!n && (k === 'installed' || k === 'inspected')) k = 'not_started';
+      if (latest && (!last || latest.at > last.at) && (k !== was || k === 'partial')) by = latest;
+    }
+    const s = k === 'partial' ? { ...PARTIAL, label: `${n} of ${keys.length} done` } : STATUSES.find(x => x.k === k) || STATUSES[0];
+    return { k: s.k, label: s.label, color: s.color, at: by ? by.at : '', by: by ? by.by : '', done, total: keys.length };
+  }
+  const upText = s => clean(s).toUpperCase();
+  const refOf = (L, r) => ({ list: L.kind === 'other' ? 'other:' + (L.title || L.label) : L.kind, label: L.label || '', sheet: r.sheet || '', note: r.struct || r.note || '', desc: r.desc || '', sta: r.sta || '' });
+  // Pairs the notes on the lists with the saved field records (notes: { key: record }).
+  // rows: Map key → { L, r, changed }, lost: keys of records whose note is not on the lists any more.
+  // A note whose station changed in a new plan set keeps its record when sheet, note number and description still agree.
+  function matchField(lists, notes) {
+    const seen = new Map(), rows = new Map(), loose = new Map(), looseKey = k => k.replace(/#\d+$/, '').replace(/\|[^|]*$/, '');
+    for (const L of lists || []) for (const r of L.rows || []) {
+      const { base, n } = noteBase(L, r, seen), key = base + (n > 1 ? '#' + n : ''), lk = looseKey(base);
+      rows.set(key, { L, r });
+      loose.set(lk, (loose.get(lk) || []).concat(key));
+    }
+    const left = Object.keys(notes || {}).filter(k => !rows.has(k)), lost = [], move = new Map();
+    for (const k of left) {
+      const lk = looseKey(k), to = loose.get(lk) || [], x = to.length === 1 && rows.get(to[0]), ref = notes[k].ref || {};
+      const ok = x && !notes[to[0]] && (x.r.note || x.r.struct) && upText(ref.desc) === upText(x.r.desc) && left.filter(j => looseKey(j) === lk).length === 1;
+      if (ok) move.set(to[0], k); else lost.push(k);
+    }
+    const out = new Map();                                    // in the order of the lists
+    for (const [k, x] of rows) {
+      const key = move.get(k) || k, ref = (notes || {})[key] && notes[key].ref;
+      out.set(key, { ...x, changed: !!ref && (upText(ref.sta) !== upText(x.r.sta) || upText(ref.desc) !== upText(x.r.desc)) });
+    }
+    return { rows: out, lost };
+  }
+
+  const api = { STATUSES, PARTIAL, noteState, noteBase, refOf, matchField, isCandidate, isBridgeCandidate, isBridgeSheet, readTitleBlock, titleBlockOf, quantityTables, readBridge, structNo, pageItems, lines, sheetNo, readItems, readPlanNotes, readPlanPage, linkPlanNotes, parseSta, offPairs, locate, offText, tag, WIDE_FT, readPage, combine, mergeBridge, itemTotals, bidKey, fmtItem, kindOf, KINDS, ORDER };
   root.FTStruct = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
