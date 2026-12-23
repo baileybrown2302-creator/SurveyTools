@@ -432,6 +432,11 @@ def test_sheet_totals_tab(new_page):
     assert (b['Breakout'], b['Total'], b['Use Total'], b['Check']) == ('02', 5, '', 'The notes read add up to 2')
     assert (c['Breakout'], c['Total'], c['Use Total'], c['Unit'], c['County']) == ('01, 02', '', 1, 'LS', '')
     assert [r['AEB Quantity (Breakouts Listed)'] for r in (a, b, c)] == [3, 2, 5] and a['Unit Price'] == ''     # no price in this AEB
+    # a lump sum has a price of its own in each breakout, and counts as 1 whatever the number of breakouts
+    pg.evaluate("async () => { const c = (await ftGetAllBidContracts()).find(c => c.id === 'k1'); c.breakouts.slice(0, 2).forEach((b, i) => Object.assign(b.items[0], { unitMeas: 'LS', quantity: 1, unitPrice: 1000.5 + i })); await ftSaveBidContract(c); }")
+    wb = export(); a, b, c = rows(wb['SHEET TOTALS'])
+    assert [(r['Breakout'], r['AEB Quantity (Breakouts Listed)'], r['Unit Price']) for r in (a, b)] == [('01', 1, 1000.5), ('02', 1, 1001.5)] and (c['Breakout'], c['AEB Quantity (Breakouts Listed)'], c['Unit Price']) == ('01, 02', 1, '1000.5, 1001.5')
+    assert [(r['AEB Quantity'], r['Unit Price']) for r in rows(wb['TOTALS']) if r['Bid Item'] == 2020285][:2] == [(1, 1000.5), (1, 1001.5)]
     # a list saved by an older version: says to read the plan set again
     pg.evaluate(put, [P, [{'label': 'Total', 'county': '', 'q': {'2020285': 3}}]]); export()
     assert 'Import the plan set again' in pg.locator('#oldTotals').inner_text()
