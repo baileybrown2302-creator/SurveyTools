@@ -6,8 +6,9 @@
    Sheets are grouped into layers by sheet type (Roadway, Drainage, SLI, …), each with show / hide and
    see-through. Pages with no station labels (details, typical sections, summaries) are left out; profile and
    cross-section sheets are skipped by their title. Where a sheet prints "MATCH LINE STA …", it is cut there.
-   Storage (this device only): setting 'ftSheetLayers:<projectId>' = { projectId, updatedAt, file, look, types, sheets }
-   and one picture per sheet in setting 'ftSheetImg:<sheetId>' (JPEG Blob).
+   Storage: setting 'ftSheetLayers:<projectId>' = { projectId, updatedAt, file, look, types, sheets, gone: {<removed sheet id>: ms} }
+   and one picture per sheet in setting 'ftSheetImg:<sheetId>' (JPEG or PNG Blob, never changed once saved).
+   sheet.at (ms) = when its place or type last changed. db.js sends the sheets to other devices and merges them by it.
    Needs lib/stationing.js (aligns, G, gridToLL, projectLL, esc) and Leaflet; pdf.js comes from lib/plansheets.js.
    ══════════════════════════════════════════════════════════════ */
 'use strict';
@@ -685,6 +686,8 @@ const FTSheets = (() => {
     return rec;
   }
   async function save() { if (!recFor) return; rec.updatedAt = Date.now(); await ftSetSetting(KEY(recFor), rec); }
+  const touch = s => { s.at = Date.now(); };
+  const markGone = ids => { rec.gone = rec.gone || {}; for (const id of ids) rec.gone[id] = Date.now(); };
   async function addSheets(pdf, found, opts = {}) {
     const r = await load(opts.projId || G.projId), px = opts.px || (isPhone() ? 3000 : 4500);
     let n = 0;
@@ -696,7 +699,7 @@ const FTSheets = (() => {
       // a sheet already here for the same page of the same file is replaced
       const old = r.sheets.find(s => s.file === opts.file && s.page === f.page && (s.part || 0) === (f.part || 0));
       if (old) { r.sheets.splice(r.sheets.indexOf(old), 1); await ftSetSetting(IMG(old.id), null); }
-      r.sheets.push({ id, file: opts.file || '', page: f.page, part: f.part || 0, sheetNo: f.sheetNo || '', title: f.title || '', type: f.type || 'other', on: true,
+      r.sheets.push({ id, at: Date.now(), file: opts.file || '', page: f.page, part: f.part || 0, sheetNo: f.sheetNo || '', title: f.title || '', type: f.type || 'other', on: true,
         W: f.W, H: f.H, imgW: img.w, imgH: img.h, fit: f.fit, clip: clipFor(f.fit, f.W, f.H, f.frame, f.keep), frame: f.frame || null, keep: f.keep || null, others: f.others || [], adj: { dE: 0, dN: 0, rot: 0 } });
       n++;
       await save();
@@ -705,7 +708,7 @@ const FTSheets = (() => {
     await save(); redrawAll();
     return n;
   }
-  async function removeSheet(id) { const r = rec; if (!r) return; r.sheets = r.sheets.filter(s => s.id !== id); await ftSetSetting(IMG(id), null); urls.delete(id); await save(); redrawAll(); }
+  async function removeSheet(id) { const r = rec; if (!r) return; r.sheets = r.sheets.filter(s => s.id !== id); markGone([id]); await ftSetSetting(IMG(id), null); urls.delete(id); await save(); redrawAll(); }
   const urls = new Map();   // sheet id → object URL of its picture (only sheets in view)
 
   // ═══════════════════════ On the map ═══════════════════════
@@ -839,10 +842,10 @@ const FTSheets = (() => {
     const lsel = pn.querySelector('[data-look]'); if (lsel) lsel.onchange = () => { r.look = lsel.value; save(); maps.forEach(applyLook); };
     // one sheet on / off; turning a sheet on also turns its layer on
     pn.querySelectorAll('[data-sh]').forEach(i => i.onchange = () => { const s = r.sheets.find(x => x.id === i.dataset.sh); s.on = i.checked; if (i.checked) (r.types[s.type] = r.types[s.type] || {}).on = true; save(); redrawAll(); });
-    pn.querySelectorAll('[data-ty]').forEach(i => i.onchange = () => { const s = r.sheets.find(x => x.id === i.dataset.ty); s.type = i.value; (st.openTypes = st.openTypes || new Set()).add(i.value); save(); redrawAll(); });
+    pn.querySelectorAll('[data-ty]').forEach(i => i.onchange = () => { const s = r.sheets.find(x => x.id === i.dataset.ty); s.type = i.value; touch(s); (st.openTypes = st.openTypes || new Set()).add(i.value); save(); redrawAll(); });
     pn.querySelectorAll('[data-alt]').forEach(b => b.onclick = async () => {
       const s = rec && rec.sheets.find(x => x.id === b.dataset.alt); if (!s || !s.others || !s.others.length) return;
-      s.others.push(s.fit); s.fit = s.others.shift(); s.clip = clipFor(s.fit, s.W, s.H, s.frame, s.keep); s.adj = { dE: 0, dN: 0, rot: 0 };
+      s.others.push(s.fit); s.fit = s.others.shift(); s.clip = clipFor(s.fit, s.W, s.H, s.frame, s.keep); s.adj = { dE: 0, dN: 0, rot: 0 }; touch(s);
       await save(); redrawAll(); zoomTo(st, s.id);
     });
     pn.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => zoomTo(st, b.dataset.zoom));
@@ -853,7 +856,7 @@ const FTSheets = (() => {
       if (clr.dataset.sure !== '1') { clr.dataset.sure = '1'; clr.textContent = 'Tap again to remove all ' + r.sheets.length + ' sheets'; return; }
       setAdjust(st, null);
       for (const s of r.sheets) await ftSetSetting(IMG(s.id), null);
-      r.sheets = []; urls.clear(); await save(); redrawAll();
+      markGone(r.sheets.map(s => s.id)); r.sheets = []; urls.clear(); await save(); redrawAll();
     };
     const fi = pn.querySelector('[data-file]'); if (fi) fi.onchange = () => { if (fi.files[0]) importFile(st, fi.files[0]); };
     bindFound(st);
@@ -923,7 +926,7 @@ const FTSheets = (() => {
     bar.innerHTML = `<div class="ftsheet-adj-t"><b>${sh.sheetNo ? 'Sheet ' + E(sh.sheetNo) : 'Page ' + sh.page}</b> <span data-i>${info()}</span></div>
       <div class="ftsheet-adj-b"><button data-m="-1,0">\u2190</button><button data-m="0,1">\u2191</button><button data-m="0,-1">\u2193</button><button data-m="1,0">\u2192</button>
       <button data-r="0.1" title="Turn left">\u27f2</button><button data-r="-0.1" title="Turn right">\u27f3</button><button data-reset>Reset</button><button data-done>Done</button></div>`;
-    const moved = () => { bar.querySelector('[data-i]').textContent = info(); const ly = st.layers.get(id); if (ly) { ly.corners = [llOf(sh, 0, 0), llOf(sh, sh.W, 0), llOf(sh, 0, sh.H)]; ly._reset(); }
+    const moved = () => { touch(sh); bar.querySelector('[data-i]').textContent = info(); const ly = st.layers.get(id); if (ly) { ly.corners = [llOf(sh, 0, 0), llOf(sh, sh.W, 0), llOf(sh, 0, sh.H)]; ly._reset(); }
       st.outlines.clearLayers(); L.polygon((sh.clip || []).map(([x, y]) => llOf(sh, x, y)), { color: '#f59e0b', weight: 2, fill: false, dashArray: '6 4', interactive: false }).addTo(st.outlines);
       clearTimeout(st.adjT); st.adjT = setTimeout(save, 300); };
     bar.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.m.split(',').map(Number); sh.adj.dE += x * step; sh.adj.dN += y * step; moved(); });

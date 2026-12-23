@@ -118,6 +118,12 @@
     .fchip .n{opacity:.75;margin-left:4px;font-weight:600;}
     .field-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 14px;border-bottom:1px solid var(--border-primary);font-size:0.82em;}
     .field-row .txt{flex:1;min-width:0;}
+    .item-row.tick{align-items:center;padding-left:6px;}
+    .item-row.tick:not(:has(.tickbox)){padding-left:14px;}
+    .tickbox{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-9px 0;flex-shrink:0;cursor:pointer;}
+    .tickbox input{width:22px;height:22px;}
+    .item-row.done .item-desc,.item-row.done .item-qty{color:var(--text-tertiary);}
+    .item-done{color:var(--ok-text);font-weight:700;font-size:.95em;}
     .btn-small{padding:6px 10px;font-size:0.95em;}
     .stbtn{border:1.5px solid var(--c);color:var(--c);background:var(--bg-secondary);border-radius:8px;padding:8px 10px;font-weight:800;font-size:0.82em;cursor:pointer;font-family:inherit;}
     .stbtn.on{background:var(--c);color:#fff;}
@@ -217,7 +223,9 @@ const AREAS = { roadway: { title: 'Roadway', tabs: [['roadway', 'Structure list'
 // Field status (ftStructField in db.js). field: the saved records by note key, notesBy: key -> { L, r, changed }, keyOf: row -> key
 const ST = Object.fromEntries(FTStruct.STATUSES.map(s => [s.k, s]));
 let field = {}, notesBy = new Map(), keyOf = new Map(), lost = [], photoN = {}, stF = 'all', selectMode = false, selected = new Set(), openKey = null;
-const stOf = key => (field[key] && ST[field[key].status]) ? field[key].status : 'not_started';
+ST.partial = FTStruct.PARTIAL;
+const itemsOf = key => { const x = notesBy.get(key), f = field[key] || {}; return x ? Object.keys(x.r.q || {}) : [...new Set([...(f.history || []).flatMap(h => h.items || []), ...Object.keys(f.items || {})])]; };
+const stateOf = key => FTStruct.noteState(field[key], itemsOf(key)), stOf = key => stateOf(key).k;
 let area = new URLSearchParams(location.search).get('area'); if (!AREAS[area]) area = '';
 const memKey = () => projId + (area ? ':' + area : '');
 const sums = () => (rec && rec.sums) || [];           // the 3-sheets: paving, earthwork, guide posts (lib/sumsheets.js)
@@ -322,7 +330,7 @@ function noteCard(L, r) {
       <div class="note-side">${pill(key)}<span class="note-count">${plural(keys.length, 'item')}${photoCount(key) ? ` \u00b7 ${plural(photoCount(key), 'photo')}` : ''}</span></div><span class="chev">▾</span>
     </div>
     <div class="note-body">${fieldRow(key)}${keys.map(k => { const it = items.get(k) || {}; const v = r.q[k];
-      return `<div class="item-row"><span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}${r.src && r.src[k] ? `<span class="muted"> \u00b7 sheet ${escHtml(r.src[k])}</span>` : ''}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('') || '<div class="item-row muted">No quantities on this note.</div>'}
+      return `<div class="item-row tick${isDone(key, k) ? ' done' : ''}">${tick(key, k)}<span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}${r.src && r.src[k] ? `<span class="muted"> \u00b7 sheet ${escHtml(r.src[k])}</span>` : ''}${doneLine(key, k)}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('') || '<div class="item-row muted">No quantities on this note.</div>'}
       ${r.county ? `<div class="item-row muted">${escHtml(titleCase(r.county))} County</div>` : ''}
       ${r.plan ? `<div class="item-row muted plan-note">Plan sheet ${escHtml(r.sheet)}, note ${escHtml(r.plan.note)}: ${escHtml(r.plan.sta)} ${escHtml(r.plan.desc)}</div>` : ''}
       ${wideNote(r) ? '<div class="item-row muted">Project-wide note: hidden on the map unless turned on in the map filter.</div>' : ''}
@@ -411,7 +419,7 @@ function renderItems(q) {
     const shown = q ? uses.filter(u => matches(u.L, u.r, q) || `${t.no} ${t.key} ${itemDesc(t.key, t)}`.toUpperCase().includes(q)) : uses;
     if (!shown.length) continue;
     n++;
-    const a = aeb.get(t.key), id = 'i:' + t.key;
+    const a = aeb.get(t.key), id = 'i:' + t.key, nDone = uses.filter(u => isDone(keyOf.get(u.r), t.key)).length;
     const unit = t.unit === 'LS' ? '' : t.unit;
     let cmp = '';
     if (a) {
@@ -421,10 +429,10 @@ function renderItems(q) {
     h += `<div class="note-card${open.has(id) ? ' open' : ''}" data-id="${escHtml(id)}">
       <div class="note-header" onclick="toggleCard(this)">
         <span class="note-badge badge-item">${escHtml(t.no || t.key)}</span>
-        <div class="note-info"><div class="note-title">${escHtml(itemDesc(t.key, t) || '(no description)')}</div><div class="note-sta">${escHtml(t.lists.join(', '))}</div></div>
+        <div class="note-info"><div class="note-title">${escHtml(itemDesc(t.key, t) || '(no description)')}</div><div class="note-sta">${escHtml(t.lists.join(', '))}${nDone ? ` \u00b7 <span class="item-done">${nDone} of ${plural(uses.length, 'note')} done</span>` : ''}</div></div>
         <span class="item-qty">${fmtQ(t.unit === 'LS' && t.qty === 1 ? 'LS' : +t.qty.toFixed(3))} ${escHtml(unit || '')}</span><span class="chev">▾</span>
       </div>
-      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row"><span class="item-bid">${escHtml(r.struct ? 'Sh ' + ((r.src && r.src[t.key]) || r.sheet) + ' · ' : r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc || (r.group ? groupName(r.group) : ''))}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}</span>${stOf(keyOf.get(r)) !== 'not_started' ? pill(keyOf.get(r)) : ''}<span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
+      <div class="note-body">${cmp}${shown.map(({ L, r }) => `<div class="item-row tick${isDone(keyOf.get(r), t.key) ? ' done' : ''}">${tick(keyOf.get(r), t.key)}<span class="item-bid">${escHtml(r.struct ? 'Sh ' + ((r.src && r.src[t.key]) || r.sheet) + ' · ' : r.sheet ? 'Sh ' + r.sheet + ' · ' : '')}${escHtml(r.note || '–')}</span><span class="item-desc">${escHtml(r.desc || (r.group ? groupName(r.group) : ''))}${r.sta ? `<div class="muted">${escHtml(r.sta)}</div>` : ''}${doneLine(keyOf.get(r), t.key)}</span><span class="item-qty">${fmtQ(r.q[t.key])}</span></div>`).join('')}</div>
     </div>`;
   }
   return { h: n ? h + '</div>' : '', n };
@@ -451,19 +459,38 @@ async function loadField() {
 }
 const tracking = () => tab !== 'sums' && view === 'list';
 const photoCount = key => photoN[ftStructPhotoItem(projId, key)] || 0;
-const lastHist = key => ((field[key] || {}).history || []).slice(-1)[0];
 const day = at => new Date(at).toLocaleDateString();
-const pill = key => { const k = stOf(key); return `<button type="button" class="pill${k === 'not_started' ? ' none' : ''}" style="--c:${ST[k].color}" data-key="${escHtml(key)}" onclick="event.stopPropagation();${selectMode ? 'toggleSel' : 'openNote'}(this.dataset.key)">${ST[k].label}</button>`; };
+const pill = key => { const s = stateOf(key); return `<button type="button" class="pill${s.k === 'not_started' ? ' none' : ''}" style="--c:${s.color}" data-key="${escHtml(key)}" onclick="event.stopPropagation();${selectMode ? 'toggleSel' : 'openNote'}(this.dataset.key)">${escHtml(s.label)}</button>`; };
 function fieldRow(key) {
-  const f = field[key] || {}, h = lastHist(key), x = notesBy.get(key);
-  return `<div class="field-row"><div class="txt">${h ? `<b style="color:${ST[stOf(key)].color}">${ST[stOf(key)].label}</b> ${escHtml([day(h.at), h.by].filter(Boolean).join(' \u00b7 '))}` : '<span class="muted">Not started</span>'}${f.note ? `<div>${escHtml(f.note)}</div>` : ''}${x && x.changed ? '<div class="warn">The plans changed since this was marked</div>' : ''}</div>
+  const f = field[key] || {}, s = stateOf(key), x = notesBy.get(key);
+  return `<div class="field-row"><div class="txt">${s.at ? `<b style="color:${s.color}">${escHtml(s.label)}</b> ${escHtml([day(s.at), s.by].filter(Boolean).join(' \u00b7 '))}` : '<span class="muted">Not started</span>'}${s.k === 'issue' && s.done.size ? `<div class="muted">${s.done.size} of ${plural(s.total, 'item')} done</div>` : ''}${f.note ? `<div>${escHtml(f.note)}</div>` : ''}${x && x.changed ? '<div class="warn">The plans changed since this was marked</div>' : ''}</div>
     <button type="button" class="btn btn-secondary btn-small" data-key="${escHtml(key)}" onclick="openNote(this.dataset.key)">Status and photos</button></div>`;
+}
+// bid items of a note, done one at a time
+const isDone = (key, item) => stateOf(key).done.has(item);
+const tick = (key, item) => selectMode ? '' : `<label class="tickbox"><input type="checkbox" aria-label="Done" data-key="${escHtml(key)}" data-item="${escHtml(item)}" ${isDone(key, item) ? 'checked' : ''} onchange="setItemDone(this)"></label>`;
+const doneLine = (key, item) => { const d = stateOf(key).done.get(item); return d ? `<div class="item-done">Done ${escHtml([day(d.at), d.by].filter(Boolean).join(' \u00b7 '))}</div>` : ''; };
+async function setItemDone(box) {
+  const { key, item } = box.dataset, done = box.checked, modal = openKey === key;
+  if (modal) await saveNote($('noteBox').value);
+  const by = (modal && $('initials').value.trim().toUpperCase()) || await needInitials();
+  if (by === null) { box.checked = !done; return; }
+  try { await ftUpdateStructNotes(projId, [markOf(key)], { item, done, by }); }
+  catch (e) { box.checked = !done; showToast('Not saved: ' + e.message); return; }
+  await loadField(); render(); if (modal && openKey === key) await openNote(key);
+  const s = stateOf(key); showToast(`${noteName(key)}: ${s.label}`);
+}
+// Not started and Staked out are for the whole note, so they take the done marks off its bid items
+function okToClear(keys, k) {
+  if (k !== 'not_started' && k !== 'staked') return true;
+  const n = keys.reduce((s, key) => s + stateOf(key).done.size, 0);
+  return !n || confirm(`This takes the done mark off ${plural(n, 'bid item')}. Continue?`);
 }
 function renderStatusChips(q) {
   const n = { all: 0 };
   for (const L of tabLists()) for (const r of L.rows) if (matches(L, r, q)) { const k = stOf(keyOf.get(r)); n.all++; n[k] = (n[k] || 0) + 1; }
   $('stChips').classList.remove('hidden');
-  $('stChips').innerHTML = [{ k: 'all', label: 'Any status' }, ...FTStruct.STATUSES].map(s =>
+  $('stChips').innerHTML = [{ k: 'all', label: 'Any status' }, ...FTStruct.STATUSES.slice(0, 2), FTStruct.PARTIAL, ...FTStruct.STATUSES.slice(2)].map(s =>
     `<button type="button" class="fchip${stF === s.k ? ' on' : ''}" data-st="${s.k}"${s.color ? ` style="--c:${s.color}"` : ''} onclick="setStatusFilter('${s.k}')">${s.label}<span class="n">${n[s.k] || 0}</span></button>`).join('');
 }
 function setStatusFilter(k) { stF = k; selected.clear(); render(); }
@@ -499,7 +526,7 @@ function renderBulk() {
   b.innerHTML = `<span class="n">${selected.size} selected</span><button type="button" class="stbtn" style="--c:#64748b" onclick="selectAllShown()">${ks.length && selected.size === ks.length ? 'None' : 'All ' + ks.length}</button>`
     + FTStruct.STATUSES.map(s => `<button type="button" class="stbtn" data-st="${s.k}" style="--c:${s.color}" ${selected.size ? '' : 'disabled'} onclick="bulkStatus('${s.k}')">${s.label}</button>`).join('');
 }
-const markOf = key => { const x = notesBy.get(key); return { key, ref: x ? FTStruct.refOf(x.L, x.r) : null }; };
+const markOf = key => { const x = notesBy.get(key); return { key, ref: x ? FTStruct.refOf(x.L, x.r) : null, items: itemsOf(key) }; };
 async function needInitials() {
   let v = (await ftGetSetting('ftInitials', '')) || ''; if (v) return v;
   v = prompt('Your initials (saved on this device, added to each status change):', '');
@@ -508,6 +535,7 @@ async function needInitials() {
   return v;
 }
 async function bulkStatus(k) {
+  if (!okToClear([...selected], k)) return;
   const by = await needInitials(); if (by === null) return;
   const ks = [...selected];
   try { await ftUpdateStructNotes(projId, ks.map(markOf), { status: k, by }); }
@@ -530,6 +558,8 @@ async function openNote(key) {
       <div class="row" style="margin-top:8px"><label class="muted" for="initials">Initials</label><input class="input" id="initials" style="width:90px" maxlength="5" autocapitalize="characters" value="${escHtml(initials)}" onchange="ftSetSetting('ftInitials', this.value.trim().toUpperCase())"></div>
       <div class="hist">${(f.history || []).slice().reverse().map(h => `<div><b style="color:${(ST[h.status] || ST.not_started).color}">${escHtml((ST[h.status] || { label: h.status }).label)}</b> \u00b7 ${escHtml(new Date(h.at).toLocaleString())}${h.by ? ' \u00b7 ' + escHtml(h.by) : ''}</div>`).join('') || '<span class="muted">No status changes yet.</span>'}</div>
     </div>
+    ${x && itemsOf(key).length ? `<div class="sec" id="noteItems"><h4>Bid items done: ${stateOf(key).done.size} of ${itemsOf(key).length}</h4>${itemsOf(key).map(k => { const it = x.L.items.find(i => i.key === k) || {}, v = x.r.q[k];
+      return `<div class="item-row tick${isDone(key, k) ? ' done' : ''}">${tick(key, k)}<span class="item-bid">${escHtml(it.no || '?')}</span><span class="item-desc">${escHtml(itemDesc(k, it))}${doneLine(key, k)}</span><span class="item-qty">${fmtQ(v)} ${v === 'LS' ? '' : escHtml(it.unit || '')}</span></div>`; }).join('')}</div>` : ''}
     <div class="sec"><h4>Field note</h4><textarea class="input" id="noteBox" rows="3" placeholder="Anything to remember about this one" onchange="saveNote(this.value)">${escHtml(f.note || '')}</textarea></div>
     <div class="sec"><h4>Photos</h4><div class="photos" id="photoBox"></div></div>`;
   $('noteModal').classList.remove('hidden');
@@ -542,6 +572,7 @@ function closeNote() {
 async function setStatus(k) {
   const key = openKey; if (!key) return;
   await saveNote($('noteBox').value);
+  if (!okToClear([key], k)) return;
   let by = $('initials').value.trim().toUpperCase();
   if (by) await ftSetSetting('ftInitials', by); else { by = await needInitials(); if (by === null) return; }
   try { await ftUpdateStructNotes(projId, [markOf(key)], { status: k, by }); }

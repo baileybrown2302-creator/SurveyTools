@@ -434,8 +434,8 @@ const FTMap = (() => {
   // Field status of a note, with the way to its status buttons and photos (structures.html)
   function strStatus(r) {
     const key = strCache.keys.get(r); if (!key) return '';
-    const f = strCache.field[key] || {}, s = FTStruct.STATUSES.find(x => x.k === f.status) || FTStruct.STATUSES[0], h = (f.history || []).slice(-1)[0];
-    return `<b style="color:${s.color}">\u25cf ${esc(s.label)}</b>${h ? ' ' + esc([new Date(h.at).toLocaleDateString(), h.by].filter(Boolean).join(' \u00b7 ')) : ''} <a class="ftmap-strst" href="structures.html?project=${encodeURIComponent(strCache.projId)}&note=${encodeURIComponent(key)}">Status and photos</a>`;
+    const s = FTStruct.noteState(strCache.field[key], Object.keys(r.q || {}));
+    return `<b style="color:${s.color}">\u25cf ${esc(s.label)}</b>${s.at ? ' ' + esc([new Date(s.at).toLocaleDateString(), s.by].filter(Boolean).join(' \u00b7 ')) : ''} <a class="ftmap-strst" href="structures.html?project=${encodeURIComponent(strCache.projId)}&note=${encodeURIComponent(key)}">Status and photos</a>`;
   }
   function strPopup(L0, r, w) {
     const items = new Map(L0.items.map(i => [i.key, i])), keys = Object.keys(r.q || {}), u = PS().units;

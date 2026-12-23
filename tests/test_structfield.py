@@ -68,6 +68,58 @@ def test_first_mark_asks_for_initials(new_page):
     pg.wait_for_function("document.getElementById('out').textContent.includes('typed more')")
 
 
+def test_bid_items_done_one_at_a_time(new_page):
+    pg = new_page(); open_lists(pg, '&tab=drainage')
+    card = pg.locator('.note-card').first
+    card.locator('.note-header').click()
+    box = card.locator('.tickbox input')
+    assert box.count() == 2
+    box.nth(0).click()
+    pg.wait_for_selector('.note-card .pill:text-is("1 of 2 done")')
+    assert 'BB' in card.locator('.item-row.done').inner_text() and card.locator('.item-row.done').count() == 1
+    pg.click('#stChips [data-st="partial"]'); assert pg.locator('.note-card').count() == 1
+    pg.click('#stChips [data-st="all"]')
+    # the last one makes the note Installed; taking one off makes it part done again
+    card.locator('.pill').click()
+    pg.locator('#noteItems .tickbox input').nth(1).click()
+    pg.wait_for_selector('#noteSheet .stbtn.on[data-st="installed"]')
+    pg.locator('#noteItems .tickbox input').nth(0).click()
+    pg.wait_for_selector('#noteItems h4:has-text("1 of 2")')
+    assert pg.locator('#noteSheet .stbtn.on').count() == 0
+    # Installed on the whole note is every item; Staked out asks first, then takes the marks off
+    pg.click('#noteSheet [data-st="installed"]'); pg.wait_for_selector('#noteItems h4:has-text("2 of 2")')
+    said = []
+    pg.on('dialog', lambda d: (said.append(d.message), d.accept()))
+    pg.click('#noteSheet [data-st="staked"]'); pg.wait_for_selector('#noteItems h4:has-text("0 of 2")')
+    assert '2 bid items' in said[0]
+    pg.click('#noteSheet .x')
+    # by bid item: the same marks
+    pg.click('#viewSeg button[data-v="item"]')
+    c = pg.locator('.note-card', has_text='603 0170'); c.locator('.note-header').click()
+    c.locator('.tickbox input').first.click()
+    pg.wait_for_selector('.note-card .item-done:has-text("1 of 2 notes done")')
+
+
+def test_note_state_rules_and_item_merge(new_page):
+    pg = new_page(); open_lists(pg)
+    r = pg.evaluate("""() => {
+      const at = d => `2026-12-${d}T10:00:00.000Z`, h = (status, d, items) => ({ status, at: at(d), by: 'BB', items }), m = (done, d) => ({ done, at: at(d), by: 'JD' });
+      const s = (f, ks) => { const x = FTStruct.noteState(f, ks); return [x.k, [...x.done.keys()].join(), x.by]; }, ks = ['a', 'b'];
+      const A = { history: [h('installed', 10, ks)], items: { a: m(false, 12) }, note: '', updatedAt: 1 }, B = { history: [h('installed', 10, ks)], items: { a: m(true, 11), b: m(false, 13) }, note: '', updatedAt: 2 };
+      const ab = ftMergeStructNote(A, B), ba = ftMergeStructNote(B, A);
+      return { none: s(undefined, ks), old: s({ history: [{ status: 'installed', at: at(10), by: 'BB' }] }, ks), added: s({ history: [h('inspected', 10, ks)] }, ['a', 'b', 'c']),
+        issue: s({ history: [h('issue', 12, ks)], items: { a: m(true, 11) } }, ks), staked: s({ history: [h('staked', 12, ks)], items: { a: m(true, 11) } }, ks),
+        ticks: s({ history: [h('staked', 10, ks)], items: { a: m(true, 11), b: m(true, 12) } }, ks), off: s({ history: [h('installed', 10, ['a'])], items: { a: m(false, 11) } }, ['a']),
+        noItems: s({ history: [h('installed', 10, [])] }, []), same: _ftSameJson(ab) === _ftSameJson(ba), merged: [ab.items.a.done, ab.items.b.done] }; }""")
+    assert r['none'] == ['not_started', '', '']
+    assert r['old'] == ['installed', 'a,b', 'BB']
+    assert r['added'][:2] == ['partial', 'a,b']                   # a bid item the new plans added is still to do
+    assert r['issue'] == ['issue', 'a', 'BB'] and r['staked'] == ['staked', '', 'BB']
+    assert r['ticks'] == ['installed', 'a,b', 'JD'] and r['off'] == ['not_started', '', 'JD']
+    assert r['noItems'][0] == 'installed'
+    assert r['same'] and r['merged'] == [False, False]
+
+
 def test_several_at_once(new_page):
     pg = new_page(); open_lists(pg, '&tab=drainage')
     pg.click('#selectBtn')

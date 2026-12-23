@@ -73,6 +73,9 @@ what they do. What the names don't tell you:
   format for project data. `build_desktop.py` fails if `desktop/app/` differs from main beyond its listed patches.
 - The Office version **never asks for location or compass** (owner, 2026-12-21); its maps open on the project. New code that
   uses either must check `window.FT_NO_GPS`.
+- **Crew sync (beta):** `lib/sync.js` (FTSync) + `beta/sync.html` keep shared projects the same on every device through the crew's own
+  Cloudflare Worker (`crew-mailbox/`). Who may change what is in `CLASS` / `FIELD` there. A new kind of project record has to be added to
+  `gather` and `takeRecord` (and `KINDS` raised), or it won't sync. `tests/mailbox_fake.py` copies the Worker's rules.
 - `manual/`: the crew's How-To Manual and Quick Start PDFs. Read `manual/README.md` before touching either.
 
 ## Release checklist (every change)
@@ -117,7 +120,7 @@ Finish (once, just before asking the owner to merge):
   `{g: {projId, …}, p: {<projectId>: {zone, units, cf, stakeList, stakeLists, stakeListId, target, …}}}`.
 - Field status of structure list notes (status, date, initials, note) is `ftStructField:<projectId>` in settings, apart from the
   lists (`ftStructLists:…`, replaced by each plan import). It is keyed by `FTStruct.noteBase`; `ftMergeStructField` (db.js) merges two
-  devices' copies note by note. Installed quantities stay out of the app: the office tracker has them (owner, 2026-12-22).
+  devices' copies note by note. Bid items can be done one at a time: always read the status through `FTStruct.noteState`. Installed quantities stay out of the app: the office tracker has them (owner, 2026-12-22).
 - Alignment elements: `{t:'L', s:{x:E,y:N}, e}` or `{t:'C', s, e, c, rot:'cw'|'ccw'}`, plus `staStart`,
   `eqs: [{internal, back, ahead}]`, units `usft`.
 - Bid contracts link to a project by `pmProjectId`, else by contract number, else by NDOT Project ID (EA).

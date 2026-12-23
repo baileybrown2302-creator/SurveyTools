@@ -22,6 +22,7 @@ BETA_DIFFERS = {'index.html', 'project_manager.html', 'sw.js', 'manifest.json', 
 BETA_FIRST = set((
     'structures.html',
     'lib/stationmap.js',
+    'sync.html',
 ))
 BETA_DIFFERS = BETA_DIFFERS | BETA_FIRST
 BETA_ONLY = {'lib/betaseed.js', 'lib/sample_alignment.xml'}
