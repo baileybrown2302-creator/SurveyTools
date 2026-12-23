@@ -13,6 +13,7 @@
     <link rel="icon" type="image/png" href="./icon.png">
     <link rel="apple-touch-icon" href="./icon.png">
     <script src="db.js"></script><script src="lib/betaseed.js"></script>
+    <script src="lib/search.js"></script>
     <title>Field Tools</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -147,6 +148,7 @@
 
     <!-- Home -->
     <div id="homeView">
+        <div id="homeSearchBox"></div>
         <div class="backup-row hidden" id="backupRow">
             <span class="b-dot"></span>
             <div class="backup-text"><b id="backupTitle">Back up your data</b><span id="backupSub"></span></div>
@@ -674,6 +676,7 @@
                 <h2 class="ui-eyebrow">${g.title}</h2><div class="tlist${g.quick ? ' has-quick' : ''}"${g.guides ? ' id="guideList"' : ''}>${g.tools.map(t => toolRow(t)).join('')}${g.quick ? `<div class="quick">${g.quick.map(t => `<a href="${t.href}">${I(t.icon)}<span>${t.name}</span></a>`).join('')}</div>` : ''}</div></section>`).join('');
         // The two PDF guides sit at the end of Reference & files
         document.getElementById('guideList').append(document.getElementById('quickCard'), document.getElementById('manualCard'));
+        FTSearch.mount(document.getElementById('homeSearchBox'), document.getElementById('homeView'), groups.flatMap(g => g.tools.concat((g.quick || []).map(t => ({ ...t, desc: 'Quantities' })))));
         document.getElementById('clChevron').innerHTML = I('down');
         document.getElementById('manualIc').innerHTML = I('file');
         document.getElementById('manualSaveBtn').innerHTML = I('download') + 'Save';

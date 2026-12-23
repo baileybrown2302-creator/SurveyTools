@@ -1,0 +1,98 @@
+"""Home page search (beta/lib/search.js): one box over every project's points, bid items, plan notes, schedules, tests, level
+loops, photos and materials. Each result opens its item, Back returns to the results, archived projects are left out."""
+import re
+from conftest import open_beta_with_sample
+from test_breakouts import P as P2, SEED
+
+P = 'beta_test'
+MORE = """async P => {
+  await ftSaveCompactionTest({ id: 'thin1', projectId: P, created: '2026-12-05T10:00:00Z', date: '2026-12-05', materialType: 'PLANTMIX 2C', stationType: 'station', beginStation: 1200, endStation: 1850,
+    testedBy: 'Casey', remarks: 'Cold joint near the driveway', tests: [] });
+  await ftSaveSoilTest({ id: 'soil1', projectId: null, contractNumber: '7001', created: '2026-12-04T10:00:00Z', date: '2026-12-04', remarks: '', runs: [{ testCode: 'EM-4', station: '14+25', materialType: 'BORROW', densityCounts: [], wetDensities: [], moistureCounts: [], moisturePcf: [], moisturePct: [] }] });
+  await ftSaveMaterials({ id: P, number: '0000', materials: [{ id: 'mat1', category: 'Granular', gran_name: 'Pit Run Borrow', gran_source: 'Sandhill Pit', photos: ['data:image/png;base64,ZZTOPZZ'] }] });
+  await FTAlign.apPut('photos', { id: 'ph1', projId: P, takenAt: Date.parse('2026-12-03T12:00:00'), staText: '15+20.0', offText: '12.0 RT', desc: 'Broken headwall', thumb: 'data:,', stored: false, fileName: 'a.jpg' });
+  const cp = await ftGetControlPoint('betacp-CP102'); cp.note = 'Cap bent <img src=x onerror=boom()>'; await ftSaveControlPoint(cp);
+  await ftSaveProject({ id: 'old', name: 'Finished job', archived: true, created: '2026-01-01' });
+  await ftSaveControlPoint({ id: 'oldcp', projectId: 'old', name: 'CP 101 OLD' });
+}"""
+
+
+def start(pg):
+    open_beta_with_sample(pg)
+    pg.evaluate("() => new Promise(r => { const s = document.createElement('script'); s.src = 'lib/alignments.js'; s.onload = r; document.head.append(s); })")
+    pg.evaluate(SEED, P2); pg.evaluate(MORE, P)
+    pg.goto(pg.base + 'beta/index.html?t=1')
+
+
+def find(pg, text, kind):
+    """Search on a fresh home page; the hits of one kind"""
+    pg.goto('about:blank'); pg.goto(pg.base + 'beta/index.html'); pg.fill('#homeSearch', text)
+    pg.wait_for_selector(f'section[data-kind="{kind}"] .fs-hit')
+    return pg.locator(f'section[data-kind="{kind}"] .fs-hit')
+
+
+def test_finds_every_kind(new_page):
+    pg = new_page(); start(pg)
+    h = find(pg, 'cp 101', 'cp'); assert h.count() == 1 and 'Undisturbed' in h.inner_text()      # not the archived project's
+    assert 'Archived projects are not searched' in pg.inner_text('.fs-out') and not pg.is_visible('#homeGroups')
+    h = find(pg, 'bent', 'cp'); assert '<img' in h.inner_text() and pg.locator('.fs-out img').count() == 0
+    assert find(pg, 'mh-1', 'stake').count() == 1
+    assert '10+00' not in find(pg, 'water valve', 'stake').inner_text()                          # a list that isn't the open one
+    for q in ('203 0140', '2030140', 'roadway excav'):
+        h = find(pg, q, 'bid'); assert h.count() == 2 and '203 0140 ROADWAY EXCAVATION' in h.all_inner_texts()[0], q
+    assert '1,200 CUYD \u00b7 Breakouts 01, 02' in find(pg, '3998 2030140', 'bid').inner_text()  # word from the project's name
+    assert 'Sheet 3 \u00b7 Note 2' in find(pg, 'install sign r2-1', 'struct').inner_text()
+    assert 'G-9002' in find(pg, 'G-9002', 'struct').inner_text()
+    assert 'Pull box 01c' in find(pg, 'pull box 01c beta', 'sched').inner_text()
+    for q in ('driveway', '12/5/2026', 'casey'):
+        assert 'PLANTMIX 2C' in find(pg, q, 'test').inner_text(), q
+    assert 'Sta. 14+25' in find(pg, 'borrow 7001', 'test').inner_text()                          # a test without a project
+    assert 'Point TP1' in find(pg, 'tp1', 'loop').inner_text()
+    assert 'Sta. 15+20.0' in find(pg, 'headwall', 'photo').inner_text()
+    assert 'Sandhill Pit' in find(pg, 'sandhill', 'mat').inner_text()
+    assert find(pg, 'leveling', 'tool').count() == 1 and find(pg, 'breakout sample', 'project').count() == 1
+    pg.fill('#homeSearch', 'zztopzz'); pg.wait_for_selector('.fs-msg:has-text("Nothing found")')  # pictures are not text
+    find(pg, 'signal', 'sched'); assert 'false' not in pg.inner_text('.fs-out')
+    pg.click('.fs-box button'); assert pg.is_visible('#homeGroups') and '#' not in pg.url
+
+
+def test_best_match_first_and_show_all(new_page):
+    pg = new_page(); start(pg); find(pg, 'bm-1', 'cp')
+    assert pg.locator('.fs-out section').first.get_attribute('data-kind') == 'cp'
+    h = find(pg, 'light', 'sched'); assert h.count() == 4
+    n = int(pg.inner_text('section[data-kind="sched"] .fs-n')); assert n > 4
+    pg.click('[data-more="sched"]'); pg.wait_for_function("n => document.querySelectorAll('section[data-kind=\"sched\"] .fs-hit').length === n", arg=n)
+
+
+def test_results_open_the_item_and_back_returns(new_page):
+    pg = new_page(); start(pg)
+    def go(q, kind): find(pg, q, kind).first.click()
+    go('cp 103', 'cp'); pg.wait_for_selector('#editorView:not(.hidden)'); assert pg.input_value('#e_name') == 'CP 103'
+    pg.go_back(); pg.wait_for_selector('section[data-kind="cp"] .fs-hit'); assert pg.input_value('#homeSearch') == 'cp 103'
+    go('wv-1', 'stake'); pg.wait_for_selector('#tab-nav:not(.hidden)')
+    pg.wait_for_function("typeof PS === 'function' && PS().stakeListId === 'bl_util' && PS().stakeActive === 'u1' && PS().target.sta === 1250")
+    assert pg.evaluate("stakeLists().find(l => l.id === 'bl_struct').points.length") == 5
+    go('6180100', 'bid'); pg.wait_for_selector('.breakout-card.open .item-row'); assert pg.locator('.item-row:visible').count() == 1
+    go('west roadway', 'bid'); pg.wait_for_selector('#bcard-1.open')
+    go('install sign r2-1', 'struct'); pg.wait_for_selector('.note-card'); assert pg.locator('.note-card').count() == 1
+    go('G-9002', 'struct'); pg.wait_for_selector('.note-card:has-text("G-9002")')
+    go('pull box 01c beta', 'sched'); pg.wait_for_function(f"typeof openId !== 'undefined' && openId === '{P}|Lighting|pullbox|01c'")
+    go('driveway', 'test'); pg.wait_for_function("typeof currentRecord !== 'undefined' && currentRecord && currentRecord.id === 'thin1'")
+    go('em-4', 'test'); pg.wait_for_selector('#editorView:not(.hidden)')
+    go('headwall', 'photo'); pg.wait_for_selector('.sheet-title:has-text("15+20.0")')
+    go('sandhill', 'mat'); pg.wait_for_selector('#body-mat1:not(.hidden)')
+    go('breakout sample', 'project'); pg.wait_for_function(f"typeof currentDetailProjectId !== 'undefined' && currentDetailProjectId === '{P2}'")
+
+
+def test_loop_opens_and_keeps_the_one_being_worked_on(new_page):
+    pg = new_page(); start(pg)
+    # another loop is open, with a reading that is only in the working copy so far
+    pg.evaluate("""async P => { const p = await ftGetLevelProject(P); p.loops.push({ id: 'l2', name: 'Night loop', date: '2026-12-06', operator: '', closed: false }); await ftSaveLevelProject(p);
+      await ftSaveLevelLoop({ id: 'l2', projectId: P, levelRows: [] });
+      await ftSaveLevelLoop({ id: 'legacy', projectId: P, projectDetails: {}, levelRows: [{ id: 'x', pointName: 'TBM-77', type: 'BM', elevation: 10, remarks: '' }] });
+      await ftSetSetting('levelingActiveLoop', { projectId: P, loopId: 'l2' }); }""", P)
+    assert 'Night loop' in find(pg, 'tbm-77', 'loop').inner_text()
+    find(pg, 'sample loop', 'loop').first.click(); pg.wait_for_url('**/leveling.html')
+    assert pg.evaluate("ftGetSetting('levelingActiveLoop').then(a => a.loopId)") == 'loop_beta_sample'
+    assert pg.evaluate("ftGetLevelLoop('l2').then(l => l.levelRows[0].pointName)") == 'TBM-77'
+    pg.go_back(); pg.wait_for_url(re.compile('leveling_home.html$')); pg.wait_for_timeout(500); assert pg.url.endswith('leveling_home.html')
