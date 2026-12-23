@@ -349,6 +349,84 @@ async function ftGetSchedulePhotosForProject(projectId) { return ftGetByIndex('s
 async function ftGetStructureLists(projectId) { return ftGetSetting('ftStructLists:' + projectId, null); }
 async function ftSaveStructureLists(rec) { rec.updatedAt = Date.now(); return ftSetSetting('ftStructLists:' + rec.projectId, rec); }
 
+// --- Field status of the structure list notes: status, date, initials, note and photos ---
+// Kept apart from the lists, so reading the plan set again doesn't touch it. One record per project in the settings store:
+//   { projectId, updatedAt, notes: { <key>: { status, history: [{ status, at, by }], note, noteAt, noteBy, ref, updatedAt } } }
+// key: FTStruct.noteBase (the same on every device), ref: what the plans said when it was last marked (FTStruct.refOf).
+// Photos are in schedulePhotos with itemId ftStructPhotoItem(projectId, key).
+async function ftGetStructField(projectId) { return ftGetSetting('ftStructField:' + projectId, null); }
+// Read, change and save in one transaction. fn(notes) changes the notes in place and returns false when nothing changed
+async function _ftEditStructField(projectId, fn) {
+  const db = await ftOpenDB(), id = 'ftStructField:' + projectId;
+  return new Promise((res, rej) => {
+    const tx = db.transaction('settings', 'readwrite'), os = tx.objectStore('settings'), q = os.get(id);
+    let rec, err;
+    q.onsuccess = () => {
+      try {
+        rec = q.result || { projectId, updatedAt: 0, notes: {} };
+        if (fn(rec.notes) !== false) { rec.updatedAt = Date.now(); os.put(rec, id); }
+      } catch (e) { err = e; tx.abort(); }
+    };
+    tx.oncomplete = () => res(rec); tx.onabort = tx.onerror = () => rej(err || tx.error);
+  });
+}
+// marks: [{ key, ref }]; change: { status, by } or { note, by }
+async function ftUpdateStructNotes(projectId, marks, change) {
+  return _ftEditStructField(projectId, notes => {
+    for (const { key, ref } of marks) {
+      const o = notes[key] || { status: 'not_started', history: [], note: '' }, now = Date.now();
+      if (change.status) {
+        // never before the last entry, also when the clock of another phone was ahead
+        const last = o.history.length ? Date.parse(o.history[o.history.length - 1].at) || 0 : 0;
+        o.history = o.history.concat([{ status: change.status, at: new Date(Math.max(now, last + 1)).toISOString(), by: change.by || '' }]);
+        o.status = change.status;
+      }
+      if (change.note !== undefined) { o.note = change.note; o.noteAt = Math.max(now, (o.noteAt || 0) + 1); o.noteBy = change.by || ''; }
+      if (ref) o.ref = ref;
+      o.updatedAt = Math.max(now, (o.updatedAt || 0) + 1);
+      notes[key] = o;
+    }
+  });
+}
+// Two copies of the same note's record: every status change of both is kept and the latest one is the status; the
+// newer note text wins. The order of a and b doesn't matter, so phones that swap copies end up the same.
+function ftMergeStructNote(a, b) {
+  const seen = new Set(), history = [...(a.history || []), ...(b.history || [])]
+    .filter(h => { const k = h.at + '|' + h.status + '|' + (h.by || ''); return seen.has(k) ? false : seen.add(k); })
+    .sort((x, y) => { const p = x.at + '|' + x.status + '|' + (x.by || ''), q = y.at + '|' + y.status + '|' + (y.by || ''); return p < q ? -1 : p > q ? 1 : 0; });
+  const newer = (x, y, k) => (x[k] || 0) !== (y[k] || 0) ? ((x[k] || 0) > (y[k] || 0) ? x : y) : (_ftSameJson(x) >= _ftSameJson(y) ? x : y);
+  const t = newer(a, b, 'noteAt'), n = newer(a, b, 'updatedAt'), out = { ...n, history, status: history.length ? history[history.length - 1].status : 'not_started', note: t.note || '' };
+  for (const k of ['noteAt', 'noteBy']) if (t[k] !== undefined) out[k] = t[k]; else delete out[k];
+  return out;
+}
+// Merge the field record of another device into this one's, note by note. Returns { added, updated, same, kept }
+async function ftMergeStructField(projectId, incoming) {
+  const n = { added: 0, updated: 0, same: 0, kept: 0 };
+  await _ftEditStructField(projectId, notes => {
+    for (const [key, inc] of Object.entries((incoming && incoming.notes) || {})) {
+      const ex = notes[key];
+      if (!ex) { notes[key] = inc; n.added++; continue; }
+      if (_ftSameJson(ex) === _ftSameJson(inc)) { n.same++; continue; }
+      const m = ftMergeStructNote(ex, inc);
+      if (_ftSameJson(m) === _ftSameJson(ex)) n.kept++; else { notes[key] = m; n.updated++; }
+    }
+    return !!(n.added || n.updated);
+  });
+  return n;
+}
+const ftStructPhotoItem = (projectId, key) => 'sn|' + projectId + '|' + key;
+const _ftStructPhotoRange = projectId => IDBKeyRange.bound('sn|' + projectId + '|', 'sn|' + projectId + '|\uffff');
+async function ftGetStructPhotosForProject(projectId) { return ftGetByIndex('schedulePhotos', 'itemId', _ftStructPhotoRange(projectId)); }
+// { itemId: number of photos }, without loading the pictures
+async function ftCountStructPhotos(projectId) {
+  const db = await ftOpenDB(), out = {};
+  return new Promise((res, rej) => {
+    const r = db.transaction('schedulePhotos', 'readonly').objectStore('schedulePhotos').index('itemId').openKeyCursor(_ftStructPhotoRange(projectId));
+    r.onsuccess = () => { const c = r.result; if (!c) return res(out); out[c.key] = (out[c.key] || 0) + 1; c.continue(); };
+    r.onerror = () => rej(r.error);
+  });
+}
+
 // --- AEB breakouts of the structure list and schedule lines (lib/breakouts.js), one record per project in settings ---
 async function ftGetBreakouts(projectId) { return ftGetSetting('ftBreakouts:' + projectId, null); }
 async function ftSaveBreakouts(rec) { rec.updatedAt = Date.now(); return ftSetSetting('ftBreakouts:' + rec.projectId, rec); }
@@ -359,6 +437,7 @@ async function ftDeleteSchedulesForProject(projectId) {
   await ftDeleteByIndex('scheduleItems', 'projectId', projectId);
   await ftDeleteByIndex('schedulePhotos', 'projectId', projectId);
   await ftDelete('scheduleProjects', projectId);
+  await ftDelete('settings', 'ftStructField:' + projectId);   // the photos of the structure list notes went with schedulePhotos
 }
 // Photos go into an export only when asked (they make the file big): { id, itemId, projectId, at, type, data: base64 }
 async function _ftPhotoToJson(ph) {
@@ -464,7 +543,7 @@ async function ftGetProjectManifest(projectId) {
 //   stakeSessions: [id,...], materialIndices: [0,1,...], compactionTests: [id,...],
 //   soilTests: [id,...], bidContracts: [id,...], scheduleItems: [id,...] }]
 // Each array is the exact list of IDs (or material indices) to include.
-// opts.schedulePhotos: also include the photos of the selected schedule items (off by default: big files)
+// opts.schedulePhotos: also include the photos of the selected schedule items and of the structure list notes (off by default: big files)
 async function ftExportSelected(selProjects, opts = {}) {
   const allProjects = await ftGetAllProjects();
   const pick = (arr, ids) => arr.filter(r => ids.includes(r.id));
@@ -509,6 +588,14 @@ async function ftExportSelected(selProjects, opts = {}) {
     const schedItems = pick(m.scheduleItems, sel.scheduleItems || []), pd = result.projects[result.projects.length - 1];
     // structure lists travel with the project (they are set up in the office) unless the selection leaves them out
     if (sel.structureLists !== false) { const sl = await ftGetStructureLists(sel.projectId); if (sl) pd.structureLists = sl; }
+    if (sel.structureLists !== false) {                          // and what the crew marked on their notes
+      const sf = await ftGetStructField(sel.projectId);
+      if (sf && Object.keys(sf.notes).length) pd.structField = sf;
+      if (opts.schedulePhotos) {
+        const ph = []; for (const p of await ftGetStructPhotosForProject(sel.projectId)) if (p.blob) ph.push(await _ftPhotoToJson(p));
+        if (ph.length) pd.structPhotos = ph;
+      }
+    }
     { const bk = await ftGetBreakouts(sel.projectId); if (bk) pd.breakouts = bk; }   // breakout ranges and picks go with them
     if (schedItems.length) {
       pd.scheduleProject = m.scheduleProject;
@@ -623,6 +710,11 @@ async function ftImportSelected(pkg, selProjects) {
       else if (_ftSameJson(ex) === _ftSameJson(inc)) n.same++;
       else if ((inc.updatedAt || 0) > (ex.updatedAt || 0)) { await ftSetSetting('ftStructLists:' + projId, inc); n.updated++; }
       else n.kept++;
+    }
+    // field status of the notes: merged note by note, so two phones can mark notes of the same project
+    if (pd.structField && sel?.structureLists !== false) { const m = await ftMergeStructField(projId, pd.structField); for (const k in m) n[k] += m[k]; }
+    if (pd.structPhotos && sel?.structureLists !== false) {
+      for (const j of pd.structPhotos) if (!(await ftGet('schedulePhotos', j.id))) { await ftSaveSchedulePhoto(_ftPhotoFromJson({ ...j, projectId: projId })); n.added++; }
     }
     if (pd.breakouts) {
       const inc = { ...pd.breakouts, projectId: projId }, ex = await ftGetBreakouts(projId);

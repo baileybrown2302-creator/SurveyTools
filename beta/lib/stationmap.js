@@ -369,15 +369,17 @@ const FTMap = (() => {
   }
   // ── Structure lists (structures.html): each note placed from its station text ──
   const STR_COL = { roadway: '#ea580c', drainage: '#0891b2', lighting: '#ca8a04', bridge: '#78716c', other: '#db2777' };
-  let strCache = { projId: null, at: 0, lists: [] }, strBusy = null;
+  let strCache = { projId: null, at: 0, lists: [], field: {}, keys: new Map() }, strBusy = null;
   const strKey = L0 => L0.kind === 'other' ? 'other:' + L0.title : L0.kind;
   function strLoad(force) {
     if (typeof ftGetStructureLists !== 'function') return Promise.resolve();
     const pid = G.projId || '';
     if (!force && strCache.projId === pid && Date.now() - strCache.at < 15000) return Promise.resolve();
     if (strBusy) return strBusy;
-    strBusy = (pid ? ftGetStructureLists(pid) : Promise.resolve(null)).then(rec => {
-      strCache = { projId: pid, at: Date.now(), lists: (rec && rec.lists) || [] };
+    strBusy = (pid ? Promise.all([ftGetStructureLists(pid), ftGetStructField(pid)]) : Promise.resolve([])).then(([rec, sf]) => {
+      const lists = (rec && rec.lists) || [], field = (sf && sf.notes) || {}, keys = new Map();
+      if (window.FTStruct) for (const [k, x] of FTStruct.matchField(lists, field).rows) keys.set(x.r, k);
+      strCache = { projId: pid, at: Date.now(), lists, field, keys };
     }).catch(() => {}).finally(() => { strBusy = null; maps.forEach(s => { s.strKey = ''; drawStruct(s); }); });
     return strBusy;
   }
@@ -429,12 +431,19 @@ const FTMap = (() => {
     return (strPl = { key, placed, notPlaced });
   }
   const fmtQ = v => v === 'LS' ? 'LS' : (+v).toLocaleString('en-US', { maximumFractionDigits: 3 });
+  // Field status of a note, with the way to its status buttons and photos (structures.html)
+  function strStatus(r) {
+    const key = strCache.keys.get(r); if (!key) return '';
+    const f = strCache.field[key] || {}, s = FTStruct.STATUSES.find(x => x.k === f.status) || FTStruct.STATUSES[0], h = (f.history || []).slice(-1)[0];
+    return `<b style="color:${s.color}">\u25cf ${esc(s.label)}</b>${h ? ' ' + esc([new Date(h.at).toLocaleDateString(), h.by].filter(Boolean).join(' \u00b7 ')) : ''} <a class="ftmap-strst" href="structures.html?project=${encodeURIComponent(strCache.projId)}&note=${encodeURIComponent(key)}">Status and photos</a>`;
+  }
   function strPopup(L0, r, w) {
     const items = new Map(L0.items.map(i => [i.key, i])), keys = Object.keys(r.q || {}), u = PS().units;
     const away = pos ? Math.min(...w.pts.map(p => Math.hypot(pos.N - p.N, pos.E - p.E))) : null;
     const rows = [
       `<b style="font-size:1.05em">${esc(strTag(r))}</b>${r.sheet ? ' · Sheet ' + esc(r.sheet) + ', note ' + esc(r.note || '–') : ''} <span style="color:${STR_COL[L0.kind] || STR_COL.other};font-weight:700">${esc(L0.label)}</span>`,
       r.desc ? `<b>${esc(r.desc)}</b>` : '',
+      strStatus(r),
       `Sta. ${esc(r.sta || (r.plan && r.plan.sta) || '')}`,
       w.wide ? '<span style="color:#666">Project-wide note (hidden on the map unless turned on in the filter)</span>' : '',
       `<span style="color:#666">On map: ${w.pts.map(p => fmtStaEq(w.al, p.internal) + (p.off ? ' · ' + fmtOff(p.off * w.k, unitsOf(w.al)) : p.side ? ' · ' + esc(p.side) : '')).join(w.range ? ' to ' : ', ')} (${esc(w.al.name)})${w.from === 'plan' ? ' · offset from plan sheet ' + esc(r.sheet) : ''}</span>`,

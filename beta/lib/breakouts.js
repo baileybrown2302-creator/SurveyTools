@@ -171,8 +171,7 @@
     for (const L of lists || []) for (const r of L.rows || []) {
       const loc = r.struct ? null : S().locate(r), at = placeOf(loc);
       // the id is made of what the sheet says, not of the row's position, so it holds when the plan set is read again
-      const base = ['S', L.kind === 'other' ? 'other:' + (L.title || L.label) : L.kind, r.county, r.sheet, r.group, r.struct || r.note, r.sta].map(v => clean(v).toUpperCase().replace(/\|/g, '/')).join('|');
-      const n = (seen.get(base) || 0) + 1; seen.set(base, n);
+      const { base, n } = S().noteBase(L, r, seen);
       const from = r.struct ? '' : r.sta || (r.plan ? r.plan.sta : '');
       for (const k of Object.keys(r.q || {})) {
         const it = (L.items || []).find(i => i.key === k) || {}, ls = r.q[k] === 'LS';

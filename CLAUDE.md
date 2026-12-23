@@ -115,6 +115,9 @@ Finish (once, just before asking the owner to merge):
   demo build. Moving data between them goes through Backup / Restore.
 - Station / Offset settings live in `ftGetSetting('ftStationing')`:
   `{g: {projId, …}, p: {<projectId>: {zone, units, cf, stakeList, stakeLists, stakeListId, target, …}}}`.
+- Field status of structure list notes (status, date, initials, note) is `ftStructField:<projectId>` in settings, apart from the
+  lists (`ftStructLists:…`, replaced by each plan import). It is keyed by `FTStruct.noteBase`; `ftMergeStructField` (db.js) merges two
+  devices' copies note by note. Installed quantities stay out of the app: the office tracker has them (owner, 2026-12-22).
 - Alignment elements: `{t:'L', s:{x:E,y:N}, e}` or `{t:'C', s, e, c, rot:'cw'|'ccw'}`, plus `staStart`,
   `eqs: [{internal, back, ahead}]`, units `usft`.
 - Bid contracts link to a project by `pmProjectId`, else by contract number, else by NDOT Project ID (EA).

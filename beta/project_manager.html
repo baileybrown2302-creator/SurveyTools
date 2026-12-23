@@ -404,7 +404,7 @@
             <button class="btn btn-secondary btn-xs" onclick="treeExpandAll('selTreeWrap',false)">Collapse All</button>
         </div>
         <div class="tree-wrap" id="selTreeWrap"><div class="tree-empty">Loading projects…</div></div>
-        <label class="tree-item-row hidden" id="schedPhotosRow" style="margin-top:8px;"><input type="checkbox" id="schedPhotosCb"> <span>Include schedule photos (makes the file much bigger)</span></label>
+        <label class="tree-item-row hidden" id="schedPhotosRow" style="margin-top:8px;"><input type="checkbox" id="schedPhotosCb"> <span>Include schedule and structure list photos (makes the file much bigger)</span></label>
         <div class="modal-btn-row">
             <button class="btn btn-secondary" onclick="closeModal('backupExportModal')">Cancel</button>
             <button class="btn btn-primary" id="backupExportConfirmBtn" onclick="confirmBackupExport()">Download</button>
@@ -1285,7 +1285,7 @@ async function openBackupExport() {
     allProjects.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
     await buildSelectionTree(allProjects.filter(p => !p.archived));
     document.getElementById('schedPhotosCb').checked = false;
-    document.getElementById('schedPhotosRow').classList.toggle('hidden', !document.querySelector('#selTreeWrap .tree-item-cb[data-cat="scheduleItems"]'));
+    document.getElementById('schedPhotosRow').classList.toggle('hidden', !document.querySelector('#selTreeWrap .tree-item-cb[data-cat="scheduleItems"]') && !(await Promise.all(allProjects.map(p => ftCountStructPhotos(p.id)))).some(c => Object.keys(c).length));
 }
 
 async function confirmBackupExport() {
