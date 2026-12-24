@@ -23,6 +23,9 @@
   <script src="lib/ocrsnip.js"></script>
   <script src="lib/qtynav.js"></script>
   <script src="lib/aebread.js"></script>
+  <script src="lib/sliexport.js"></script>
+  <script src="lib/breakouts.js"></script>
+  <script src="lib/ctyask.js"></script>
   <title>Plan Set Import — Field Tools</title>
   <style>
     :root {
@@ -1288,6 +1291,12 @@ function showDone(done, errs, what) {
   $('doneLinks').innerHTML = links.join('');
   show('step4');
   showToast(errs.length ? 'Saved, with problems' : 'Saved', 3000);
+  if (what.sl || what.sum || what.sch || what.aeb) askCountyLines(projId);
+}
+// The county lines that what was just saved points to: is each station right?
+async function askCountyLines(id) {
+  try { const b = await FTBreak.load(id); if (id === projId && !$('step4').classList.contains('hidden')) FTCtyAsk.auto(b, { onChange: () => showToast('County line saved') }); }
+  catch (e) { console.error('[county lines]', e); }
 }
 
 window.addEventListener('ftdesktopchange', () => {});

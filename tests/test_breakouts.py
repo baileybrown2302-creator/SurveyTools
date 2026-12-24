@@ -28,15 +28,22 @@ SEED = """async P => {
 }"""
 
 
-def open_page(pg, extra=''):
+def open_page(pg, extra='', ask=False):
     pg.goto(pg.base + f'beta/breakouts.html?project={P}{extra}')
     pg.wait_for_selector('#main:not(.hidden)')
+    if not ask and pg.locator('.cty-ask').count():       # the county line question: test_county_lines.py
+        pg.click('.cty-ask [data-later]')
 
 
 def setup(pg):
     open_beta_with_sample(pg)
     pg.evaluate(SEED, P)
     open_page(pg)
+
+
+def unfold(pg):                                             # already open when a county is to be checked
+    if 'shut' in pg.get_attribute('#bkPanel', 'class'):
+        pg.click('#bkFold')
 
 
 def got(pg):
@@ -247,7 +254,7 @@ def test_whole_project_stations_go_by_county_and_type_of_work(new_page):
     assert n('L1', '6231820')[0] == '04' and n('L3', '6231820')[0] == '05'
     assert 'which county' in n('L2', '6231820')[3] and 'which county' in n('L4', '6231820')[3]
     # the stretch between the last Lyon note and the first Mineral one is asked for, and so is the alignment with no county
-    pg.click('#bkFold'); txt = pg.inner_text('#cos')
+    unfold(pg); txt = pg.inner_text('#cos')
     assert '"X" 200+00 and 400+00' in txt and 'Alignment "CA" (1 line)' in txt
     pg.click('[data-co="LYON"]')
     assert [[i.input_value() for i in r.locator('input').all()] for r in pg.locator('#rgs .rg').all()] == [['LE', '', ''], ['X', '', '200+00']]
@@ -268,7 +275,7 @@ def test_whole_project_stations_go_by_county_and_type_of_work(new_page):
 
 def test_export_with_counties_and_open_ranges(new_page):
     pg = new_page(1280, downloads=True); open_beta_with_sample(pg); pg.evaluate(COUNTY, P); open_page(pg)
-    pg.click('#bkFold'); pg.locator('.bk', has_text='TRAINING').click()
+    unfold(pg); pg.locator('.bk', has_text='TRAINING').click()
     pg.locator('#rgs [data-a]').fill('X'); pg.locator('#rgs [data-f]').fill('500+00'); pg.locator('#rgs [data-t]').fill(''); pg.click('#rgSave')
     pg.wait_for_selector('#modal', state='hidden')
     pg.on('dialog', lambda d: d.accept())
@@ -342,13 +349,13 @@ def test_county_of_a_side_street_is_worked_out_and_flagged(new_page):
     pg.evaluate(ALIGNS, P); open_page(pg)
     n = lambda: got(pg)['Sheet 3 \u00b7 Note L4 / 6231820']
     assert n()[:2] == ['05', 'auto'] and '"CA" is taken to be in LYON' in n()[2]
-    txt = pg.inner_text('#cos'); assert 'looks like it is in Lyon County' in txt and 'runs next to "X"' in txt and '1 county to check' in pg.inner_text('#bkSum')
+    txt = pg.inner_text('#cos'); assert 'looks like it is in Lyon County' in txt and 'runs next to "X"' in txt and '1 county line and 1 county to check' in pg.inner_text('#bkSum')
     pg.click('#cos [data-al="CA"][data-in="LYON"]'); pg.wait_for_function("ctx.guess.length === 0")
     assert n()[:3] == ['05', 'auto', '']
     open_page(pg); assert n()[:3] == ['05', 'auto', ''] and pg.evaluate("ctx.rec.aligns") == {'CA': 'LYON'}
     # the other answer, from a fresh start
     pg.evaluate("async () => { ctx.rec.aligns = {}; FTBreak.rebuild(ctx); render(); await save(); }")
-    pg.click('#bkFold')
+    unfold(pg)
     pg.click('#cos [data-al="CA"][data-in="MINERAL"]'); assert n()[:3] == ['04', 'auto', '']
 
 
