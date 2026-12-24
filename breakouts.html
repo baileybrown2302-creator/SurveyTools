@@ -20,6 +20,7 @@
   <script src="lib/xlsxwrite.js"></script>
   <script src="lib/sliexport.js"></script>
   <script src="lib/breakouts.js"></script>
+  <script src="lib/bkask.js"></script>
   <script src="lib/qtynav.js"></script>
   <title>Bid Items (AEB) — Field Tools</title>
   <style>
@@ -138,6 +139,7 @@
       <button class="fold" id="biFold"><h2>Bid items for schedules and summary sheets</h2><span class="muted" id="biSum"></span><span class="chev">&#9662;</span></button>
       <div class="body"><p class="muted" style="margin:6px 0">The schedules and the paving and earthwork summary sheets don&rsquo;t print bid item numbers, so they are matched to the AEB by name. Pick or type the ones that are missing. Your picks are saved for this project and used by the SLI schedules on the <a id="sliLink" href="export.html">Export page</a> too.</p><div id="bi"></div></div>
     </div>
+    <div class="panel hidden" id="quiet"></div>
     <div class="chips" id="show"></div>
     <div class="filters">
       <input class="input" id="q" type="search" placeholder="Search item no., note, station&hellip;">
@@ -224,6 +226,7 @@ function render() {
   $('fBk').value = bkF;
   $('bulkSel').innerHTML = `<option value="">Assign to\u2026</option>` + ctx.breakouts.map(b => `<option value="${esc(b.key)}">${esc(bkName(b))}</option>`).join('') + '<option value="!none">Not paid / no breakout</option><option value="!auto">Undo my pick</option>';
   renderBreakouts(); renderBids(); renderCheck(); renderList(); renderBulk();
+  FTBkAsk.render($('quiet'), ctx, { onChange: () => render() });
 }
 const multi = () => ctx.contracts.length > 1;
 const bkName = b => `${b.no} ${b.desc}${multi() && b.contract ? ' (' + b.contract + ')' : ''}`;

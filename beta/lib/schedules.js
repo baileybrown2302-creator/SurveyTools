@@ -526,8 +526,10 @@
         for (const [k, s] of subs.entries()) {
           // a head line has a type or a mount (OCR can lose the one-letter type: keep the line, flag it)
           const real = v => /[A-Za-z0-9]/.test(clean(v));
-          const ty = real(s[R.hType]) ? clean(s[R.hType]) : '';
+          const ty = real(s[R.hType]) ? headType(clean(s[R.hType])) : '';
           if (!ty && !real(s[R.hMount])) continue;
+          const dash = v => /^[-\u2013\u2014_.]+$/.test(clean(v));
+          if (!/\dW/i.test(ty) && dash(s[R.hMount]) && dash(s[R.hQuad])) continue;     // a row of dashes: no head here, the type is a misread dash
           n++;
           items.push({ kind: 'head', schedule: ctx.schedule, sheet: ctx.sheet, page: ctx.page, n, pole: it, src: it.src, type: ty, flags: ty ? [] : ['head type unreadable'], existing: isEx(ty ? R.hType : R.hMount, row.sub.length ? k : null), green: !!row.green, greenCells: [],
             fields: { QUAD: clean(s[R.hQuad]), MOUNT: clean(s[R.hMount]), TYPE: ty }, sub: [] });
@@ -542,6 +544,12 @@
       delete h.n;
     }
     return items;
+  }
+
+  // Ways and colors of a signal head: OCR doubles a letter now and then ("2wW3cC" is 2W3C)
+  function headType(t) {
+    const m = t.toUpperCase().replace(/\s+/g, '').match(/^(\d)W+(\d)C+(?:\/(\d)C+)?$/);
+    return m ? `${m[1]}W${m[2]}C${m[3] ? `/${m[3]}C` : ''}` : t;
   }
 
   // OCR repairs inside one table: one alignment label, numbering sequence, station digit count
@@ -784,9 +792,9 @@
     }
     // wire sizes by the shape of their digits: #6 is easily read as #5, #8 as #38
     for (const { c } of cols) {
-      const m = (c.path || '').match(/^(?:POWER|GROUND|CONDUCTORS?)\b.*#(\d{1,2})$/); if (!m || /\d ?#\d+$/.test(c.path)) continue;
+      const m = (c.path || '').match(/^(?:POWER|GROUND|CONDUCTORS?)(?: (?:GRD|GROUND|PWR|POWER|POW))?(?: ?#(\d{0,2}))?$/); if (!m) continue;
       const top = Math.max(tab.box.y0, ...model.rules.h.filter(r => crosses(r, c) && r.y > tab.box.y0 && r.y < tab.headerBottom - 4).map(r => r.y)), n = shapeNumber(model, c.x0, top, c.x1, tab.headerBottom, true);
-      if (n && n.sure && /^(1|2|3|4|6|8|10|12|14)$/.test(n.t)) c.path = c.path.replace(/#\d+$/, '#' + n.t);
+      if (n && (n.sure || !m[1]) && /^(1|2|3|4|6|8|10|12|14)$/.test(n.t)) c.path = c.path.replace(/ ?#\d*$/, '') + ' #' + n.t;
     }
     // ground and power have the same sizes side by side: one that is still missing is the one in the other half
     const sized = cols.filter(({ c }) => /^(POWER|CONDUCTORS?)( (GRD|GROUND|PWR|POWER|POW))?( ?#\S*)?$/.test(c.path || '')), half = sized.length / 2, size = x => (x.c.path.match(/#(\d\S*)$/) || [])[1] || '';
@@ -1195,7 +1203,7 @@
   // How much of an item is existing: 'all', 'part' (a run with new wires in existing conduit, a new luminaire on an
   // existing pole) or ''
   function modifiedHere(it) {        // a black X under MODIFY EXISTING on an existing item: new work
-    const h = Object.keys(it.fields || {}).find(k => /^MODIFYEXISTING$/.test(k.replace(/\s+/g, '')) && isX(it.fields[k]));
+    const h = Object.keys(it.fields || {}).find(k => /^MODIFYEXISTING(SERVICE)?$/.test(k.replace(/\s+/g, '')) && isX(it.fields[k]));
     return !!(h && it.existing && it.greenCells && !it.greenCells.includes(h));
   }
   function existingState(it) {
@@ -1320,7 +1328,7 @@
     return b;
   }
 
-  const api = { dedupePaths, KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
+  const api = { headType, dedupePaths, KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
     parseSta, parseOff, parseSide, itemNoOf, searchKey, fmtSta, idOf, endpointRef, findEndpoint, scheduleOfSheet, sheetNoOf, titlesFromWords, titlesFromOcr,
     pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf, applyEdit, existingState, reviewFields, applyReview, splitRow, splitText, splitNumber, splitJoinedItems };
   root.FTSched = api;
