@@ -829,9 +829,9 @@
     }
     // wire sizes by the shape of their digits: #6 is easily read as #5, #8 as #38
     for (const { c } of cols) {
-      const m = (c.path || '').match(/^(?:POWER|GROUND|CONDUCTORS?)\b.*#(\d{1,2})$/); if (!m || /\d ?#\d+$/.test(c.path)) continue;
+      const m = (c.path || '').match(/^(?:POWER|GROUND|CONDUCTORS?)(?: (?:GRD|GROUND|PWR|POWER|POW))?(?: ?#(\d{0,2}))?$/); if (!m) continue;
       const top = Math.max(tab.box.y0, ...model.rules.h.filter(r => crosses(r, c) && r.y > tab.box.y0 && r.y < tab.headerBottom - 4).map(r => r.y)), n = shapeNumber(model, c.x0, top, c.x1, tab.headerBottom, true);
-      if (n && n.sure && /^(1|2|3|4|6|8|10|12|14)$/.test(n.t)) c.path = c.path.replace(/#\d+$/, '#' + n.t);
+      if (n && (n.sure || !m[1]) && /^(1|2|3|4|6|8|10|12|14)$/.test(n.t)) c.path = c.path.replace(/ ?#\d*$/, '') + ' #' + n.t;
     }
     // ground and power have the same sizes side by side: one that is still missing is the one in the other half
     const sized = cols.filter(({ c }) => /^(POWER|CONDUCTORS?)( (GRD|GROUND|PWR|POWER|POW))?( ?#\S*)?$/.test(c.path || '')), half = sized.length / 2, size = x => (x.c.path.match(/#(\d\S*)$/) || [])[1] || '';

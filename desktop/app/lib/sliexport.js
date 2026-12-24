@@ -135,7 +135,11 @@
     const ty = up(it.type);
     if (it.kind === 'pullbox') add(!ty ? '' : /PULL\s*BOX|VAULT/.test(ty) ? ty : ty + ' PULL BOX', 1, 'EACH');
     else if (it.kind === 'lightpole') { if (!it.existing) add(label + (ty ? ' ' + ty : ''), 1, 'EACH'); if (it.lumType && !it.lumEx) add('LUMINAIRE ' + up(it.lumType), 1, 'EACH'); }
-    else add(label + (ty ? ' ' + ty : ''), 1, 'EACH');
+    else {
+      // a loop detector line can stand for several loops
+      const n = it.kind === 'loop' ? parseInt((Object.entries(it.fields || {}).find(([h]) => /^#\s*OF\s*LOOPS$/i.test(clean(h))) || [])[1], 10) : 1;
+      add(label + (ty ? ' ' + ty : ''), n > 0 ? n : 1, 'EACH');
+    }
     return out;
   }
 
@@ -217,6 +221,13 @@
       const size = m[1].trim();
       return pick(d => /PULL BOX/.test(d) && !/REMOV/.test(d) && (!size || has(d, size)), d => (/MODIFIED/.test(c) ? !/MODIFIED/.test(d) : /MODIFIED/.test(d)) ? 1 : 0);
     }
+    // signal cable, "15#14" on the schedules: "15 CONDUCTOR NO. 14 CABLE"
+    if ((m = c.match(/^(?:SIGNALS? )?(?:CABLE )?CONDUCTOR (\d+) ?NO\. (\d+)$/))) return pick(d => new RegExp(`^${m[1]}[- ]CONDUCTOR NO\\. ${m[2]}\\b.*CABLE`).test(d), () => 0);
+    if (/\bLOOPS?\b.*\bLEAD-IN\b/.test(c)) return pick(d => /\bLEAD-IN\b.*CABLE/.test(d) && /LOOP/.test(d) && !/REMOV/.test(d), () => 0);
+    if (/\bETHERNET\b/.test(c) && unit === 'LINFT') return pick(d => /\bETHERNET\b.*CABLE/.test(d) && !/REMOV/.test(d), () => 0);
+    // the type letter decides: LUMINAIRE (TYPE B) is not LUMINAIRE, TYPE A
+    if (/^LUMINAIRE\b/.test(c) && (m = c.match(/\bTYPE ([A-Z])\b/)) && list.some(b => /^LUMINAIRE\b.*\bTYPE [A-Z]\b/.test(norm(b.description)))) return pick(d => new RegExp(`^LUMINAIRE\\b.*\\bTYPE ${m[1]}\\b`).test(d), () => 0);
+    if ((m = c.match(/^LIGHT POLE (?:TYPE )?(\d+[A-Z]?)$/))) { const b = pick(d => new RegExp(`\\bPOLE,? TYPE ${m[1]}\\b`).test(d) && !/REMOV/.test(d), () => 0); if (b) return b; }
     // anything else: most of the component's words in the description, numbers all there, unit agrees
     const cw = words(c); if (!cw.length) return null;
     let best = null, bestS = 0;
@@ -417,7 +428,7 @@
     return { v, ft, p, nc };
   }
 
-  function standardSheet(name, list, discipline, items, parts) {
+  function standardSheet(name, list, discipline, items, parts, quiet) {
     const L = layout(name), t = L.t, gap = t.last + 1, rows = [];
     for (let r = 0; r < L.bot; r++) rows.push([]);
     for (const [r, c, x] of t.cells) rows[r - 1][c] = x;
@@ -426,8 +437,9 @@
     list.forEach((it, i) => {
       const heads = it.kind === 'signalpole' ? items.filter(h => h.kind === 'head' && h.schedule === discipline && (h.parentId === it.id || (!h.parentId && h.parentNo === it.itemNo))) : null;
       const { v, ft, p, nc } = itemCells(it, L, heads, i + 1), g = isGreen(it), color = g ? GREEN : undefined, part = g ? new Set() : greenCols(it, L, nc);
+      // quiet(item): breakout of a line with no quantity, from the lines around it (FTBreak.quietLines)
       // breakouts of the item's quantities (and of a pole's signal heads), "01, 03" when there is more than one
-      if (parts) ft[FTCOLS.length - 1] = [...new Set([it, ...(heads || [])].flatMap(o => components(o).flatMap(c => parts(o, c).map(b => b.no))))].sort(natCmp).join(', ');
+      if (parts) ft[FTCOLS.length - 1] = [...new Set([it, ...(heads || [])].flatMap(o => components(o).flatMap(c => parts(o, c).map(b => b.no))))].sort(natCmp).join(', ') || (quiet ? quiet(it) : '');
       const row = [];
       for (const [c, x] of v) row[c] = color || part.has(c) || (p.length && nc.some(n => n.c === c)) ? { v: x, color: color || (part.has(c) ? GREEN : undefined), bold: nc.some(n => n.c === c), fill: p.length && nc.some(n => n.c === c) ? CHECK : undefined } : x;
       ft.forEach((x, k) => { const fill = p.length && (k === 0 || (k === CHK && x)) ? CHECK : undefined; row[gap + k] = color || fill || k === 0 ? { v: x, color, fill, bold: k === 0 } : x; });
@@ -459,7 +471,7 @@
   }
   function sheets(items, discipline, meta, bid) {
     const groups = new Map(rowsFor(items, discipline)), out = [];
-    for (const name of TAB_ORDER) out.push(standardSheet(name, groups.get(name) || [], discipline, items, meta && meta.parts));
+    for (const name of TAB_ORDER) out.push(standardSheet(name, groups.get(name) || [], discipline, items, meta && meta.parts, meta && meta.quiet));
     const q = quantityLines(items, discipline, bid, meta && meta.skip, meta && meta.parts);
     out.push({ name: 'QUANTITIES', rows: [QCOLS].concat(q.map(l => [l.discipline, l.schedule, { v: l.number, bold: true, color: l.green ? GREEN : undefined }, l.component, l.count, l.length ?? '', l.qty ?? '', l.unit,
       l.bid && l.bid.bidItem ? (/^\d+$/.test(String(l.bid.bidItem).replace(/\s+/g, '')) ? +String(l.bid.bidItem).replace(/\s+/g, '') : String(l.bid.bidItem)) : '',

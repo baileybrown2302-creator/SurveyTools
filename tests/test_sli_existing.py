@@ -25,6 +25,7 @@ def test_only_the_green_part_of_a_line_is_existing(new_page):
                      'pullbox 05a': '', 'pullbox 05b': '', 'pullbox 05c': 'all'}      # 05b: X, but its type isn't green: a new box replaces the old one
     open_export(pg)
     assert 'partly existing' in pg.inner_text('#summary') and not pg.locator('#oldGreen').count()
+    pg.on('dialog', lambda d: d.accept())            # lines with nothing new still to be given a breakout (test_bkask.py)
     with pg.expect_download() as d:
         pg.click('#expBtns button[data-d="Lighting"]')
     wb, sh = sheets(d.value.path())
