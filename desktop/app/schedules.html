@@ -478,7 +478,7 @@ async function openItem(id) {
     ${parent ? `<div class="muted" style="margin-top:3px">On pole <a href="#" onclick="openItem('${escHtml(jsq(parent.id))}');return false">${escHtml(parent.itemNo)}</a></div>` : ''}
     ${flags.length ? `<div class="flags"><b>Check against the plans:</b> ${escHtml(flags.join('; '))}${FTSnip.pic(it.snip)}
       <div class="row" style="margin-top:6px">${(it.flags || []).length && it.kind !== 'head' ? `<button class="btn btn-primary btn-small" style="padding:3px 8px" onclick="reviewSaved(['${escHtml(jsq(it.id))}'])">Correct from the sheet</button>` : ''}<button class="btn btn-secondary btn-small" style="padding:3px 8px" onclick="clearFlags()">Checked, it\u2019s right</button></div></div>` : ''}
-    ${it.kind !== 'head' && !flags.length ? `<div style="margin-top:6px"><a href="#" class="muted" style="font-size:0.85em" onclick="reviewSaved(['${escHtml(jsq(it.id))}']);return false">Two rows on the sheet read as one? Split it</a></div>` : ''}
+    ${it.kind !== 'head' && !flags.length ? `<div style="margin-top:6px"><a href="#" class="muted" style="font-size:0.85em" onclick="reviewSaved(['${escHtml(jsq(it.id))}']);return false">Read wrong (existing, number, two rows in one\u2026)? Correct it from the sheet</a></div>` : ''}
     <div class="row" style="margin-top:10px">
       ${it.sta != null ? `<button class="btn btn-primary btn-small" onclick="navigateTo()" ${al ? '' : 'disabled title="Set the alignment for this label first (Alignments)"'}>➤ Navigate / map</button>` : ''}
       ${it.sta != null && !al ? `<span class="muted">Set an alignment for "${escHtml(it.align || '?')}" (Alignments button) to navigate.</span>` : ''}
@@ -855,7 +855,7 @@ function renderPreview() {
     if (g !== last) { h += `<tr><td class="g" colspan="10">${escHtml(g)}</td></tr>`; last = g; }
     const bad = badCells(it), inp = (k, v, w) => `<td class="${bad.has(k) ? 'bad' : ''}"><input type="text" style="width:${w}px" value="${escHtml(v ?? '')}" onchange="pvEdit(${it._i},'${k}',this.value)"></td>`;
     const heads = preview.filter(x => x.kind === 'head' && x.parentNo === it.itemNo && x.schedule === it.schedule).length;
-    h += `<tr class="${it.flags.length ? 'flag' : ''} ${it._on ? '' : 'off'}"><td style="white-space:nowrap"><input type="checkbox" ${it._on ? 'checked' : ''} onchange="pvOn(${it._i},this.checked)"><button type="button" class="pv-split" title="Two rows on the sheet read as one? Split it" aria-label="Split" onclick="pvReview(${it._i})">\u2702</button></td>
+    h += `<tr class="${it.flags.length ? 'flag' : ''} ${it._on ? '' : 'off'}"><td style="white-space:nowrap"><input type="checkbox" ${it._on ? 'checked' : ''} onchange="pvOn(${it._i},this.checked)"><button type="button" class="pv-split" title="Correct this row from the sheet (existing, number, station\u2026) or split it in two" aria-label="Correct this row" onclick="pvReview(${it._i})">\u270e</button></td>
       ${inp('itemNo', it.itemNo, 70)}<td>${escHtml(KINDS[it.kind]?.short || it.kind)}${heads ? ` <span class="muted">+${heads} heads</span>` : ''}</td>
       ${it.kind === 'conduit' || it.kind === 'loop' ? '<td></td><td></td><td></td><td></td>' : inp('align', it.align, 40) + inp('sta', fmtSta(it.sta), 70) + inp('off', it.offAbs, 44) + inp('side', it.side, 36)}
       <td><input type="checkbox" ${it.existing ? 'checked' : ''} onchange="pvEdit(${it._i},'existing',this.checked)"></td>
