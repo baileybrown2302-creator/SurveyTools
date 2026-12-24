@@ -81,7 +81,7 @@
   function compName(h) {
     const s = fixSplit(h); let m;
     if ((m = s.match(/^CONDUIT\s+(?:(PLASTIC|METAL)\s+)?(\d[\d\-\/ ]*"|MULTIDUCT)$/))) return (m[2] === 'MULTIDUCT' ? 'MULTIDUCT' : m[2].replace(/\s+/g, '')) + ' CONDUIT' + (m[1] === 'METAL' ? ' (METAL)' : '');
-    if ((m = s.match(/^(?:POWER|GROUND)\s+(?:(?:GRD|GROUND|PWR|POWER)\s+)?(?:#|NO\.\s*)(\d+(?:\/0)?)$/))) return '#' + m[1] + ' CONDUCTOR';
+    if ((m = s.match(/^(?:POWER|GROUND|CONDUCTORS?)\s+(?:(?:GRD|GROUND|PWR|POWER|POW)\s+)?(?:#|NO\.\s*)(\d+(?:\/0)?)$/))) return '#' + m[1] + ' CONDUCTOR';
     return s;
   }
 
@@ -106,8 +106,10 @@
     if (it.kind === 'conduit') {
       const L = lengthOf(it), exIn = i => new Set(((i == null ? it.exParts : (it.exSub || [])[i]) || []).map(fixSplit));
       const lines = (it.sub || []).filter(s => s && Object.keys(s).length);
-      (lines.length ? lines : [it.fields || {}]).forEach((r, i) => {
-        const groups = new Map(), ex = exIn(lines.length ? i : null);
+      // one per line, then what stands for the whole run (cells that aren't split into lines)
+      const rest = Object.fromEntries(Object.entries(it.fields || {}).filter(([h]) => !lines.some(s => h in s)));
+      [...lines, rest].forEach((r, i) => {
+        const groups = new Map(), ex = exIn(i < lines.length ? (it.sub || []).indexOf(r) : null);
         for (const [h0, v] of Object.entries(r)) {
           const h = fixSplit(h0); if (!h || NOT_QTY.test(h) || NOT_QTY2.test(h) || ex.has(h)) continue;
           const m = h.match(/^(.*?)\s*(SIZE|TYPE|QTY\.?|QUANTITY|NO\.|NUMBER|COUNT)$/);
@@ -415,7 +417,7 @@
     return { v, ft, p, nc };
   }
 
-  function standardSheet(name, list, discipline, items, parts) {
+  function standardSheet(name, list, discipline, items, parts, quiet) {
     const L = layout(name), t = L.t, gap = t.last + 1, rows = [];
     for (let r = 0; r < L.bot; r++) rows.push([]);
     for (const [r, c, x] of t.cells) rows[r - 1][c] = x;
@@ -424,8 +426,9 @@
     list.forEach((it, i) => {
       const heads = it.kind === 'signalpole' ? items.filter(h => h.kind === 'head' && h.schedule === discipline && (h.parentId === it.id || (!h.parentId && h.parentNo === it.itemNo))) : null;
       const { v, ft, p, nc } = itemCells(it, L, heads, i + 1), g = isGreen(it), color = g ? GREEN : undefined, part = g ? new Set() : greenCols(it, L, nc);
+      // quiet(item): breakout of a line with no quantity, from the lines around it (FTBreak.quietLines)
       // breakouts of the item's quantities (and of a pole's signal heads), "01, 03" when there is more than one
-      if (parts) ft[FTCOLS.length - 1] = [...new Set([it, ...(heads || [])].flatMap(o => components(o).flatMap(c => parts(o, c).map(b => b.no))))].sort(natCmp).join(', ');
+      if (parts) ft[FTCOLS.length - 1] = [...new Set([it, ...(heads || [])].flatMap(o => components(o).flatMap(c => parts(o, c).map(b => b.no))))].sort(natCmp).join(', ') || (quiet ? quiet(it) : '');
       const row = [];
       for (const [c, x] of v) row[c] = color || part.has(c) || (p.length && nc.some(n => n.c === c)) ? { v: x, color: color || (part.has(c) ? GREEN : undefined), bold: nc.some(n => n.c === c), fill: p.length && nc.some(n => n.c === c) ? CHECK : undefined } : x;
       ft.forEach((x, k) => { const fill = p.length && (k === 0 || (k === CHK && x)) ? CHECK : undefined; row[gap + k] = color || fill || k === 0 ? { v: x, color, fill, bold: k === 0 } : x; });
@@ -457,7 +460,7 @@
   }
   function sheets(items, discipline, meta, bid) {
     const groups = new Map(rowsFor(items, discipline)), out = [];
-    for (const name of TAB_ORDER) out.push(standardSheet(name, groups.get(name) || [], discipline, items, meta && meta.parts));
+    for (const name of TAB_ORDER) out.push(standardSheet(name, groups.get(name) || [], discipline, items, meta && meta.parts, meta && meta.quiet));
     const q = quantityLines(items, discipline, bid, meta && meta.skip, meta && meta.parts);
     out.push({ name: 'QUANTITIES', rows: [QCOLS].concat(q.map(l => [l.discipline, l.schedule, { v: l.number, bold: true, color: l.green ? GREEN : undefined }, l.component, l.count, l.length ?? '', l.qty ?? '', l.unit,
       l.bid && l.bid.bidItem ? (/^\d+$/.test(String(l.bid.bidItem).replace(/\s+/g, '')) ? +String(l.bid.bidItem).replace(/\s+/g, '') : String(l.bid.bidItem)) : '',

@@ -21,7 +21,8 @@ def test_only_the_green_part_of_a_line_is_existing(new_page):
     pg = new_page(1280, downloads=True); setup(pg)
     state = pg.evaluate(f"ftGetScheduleItems('{P}').then(l => Object.fromEntries(l.map(i => [i.kind + ' ' + i.itemNo, FTSched.existingState(i)])))")
     assert state == {'conduit 0501': 'part', 'conduit 0502': '', 'conduit 0503': 'part', 'conduit 0504': 'all', 'conduit 0505': 'part', 'conduit 0506': 'all',
-                     'conduit 0601': 'part', 'conduit 0602': '', 'conduit 0701': '', 'conduit 0702': 'part', 'lightpole 0501': '', 'lightpole 0502': 'part', 'lightpole 0503': 'all', 'pedestal SP-05a': 'part'}
+                     'conduit 0601': 'part', 'conduit 0602': '', 'conduit 0701': '', 'conduit 0702': 'part', 'lightpole 0501': '', 'lightpole 0502': 'part', 'lightpole 0503': 'all', 'pedestal SP-05a': 'part',
+                     'pullbox 05a': '', 'pullbox 05b': '', 'pullbox 05c': 'all'}      # 05b: X, but its type isn't green: a new box replaces the old one
     open_export(pg)
     assert 'partly existing' in pg.inner_text('#summary') and not pg.locator('#oldGreen').count()
     pg.on('dialog', lambda d: d.accept())            # lines with nothing new still to be given a breakout (test_bkask.py)
@@ -42,6 +43,7 @@ def test_only_the_green_part_of_a_line_is_existing(new_page):
     assert q[('STREET', '0501')] == {'LIGHT POLE 30-A': 1, 'LUMINAIRE LED-2': 1}
     assert q[('STREET', '0502')] == {'LUMINAIRE LED-2': 1} and ('STREET', '0503') not in q   # new luminaire, existing pole
     assert [v for k, v in q.items() if k[0] == 'SERVICE'] == [{'MODIFY SERVICE PEDESTAL': 1}]
+    assert q[('PULL', '05b')] == {'NO. 7 PULL BOX, MOD': 1} and ('PULL', '05c') not in q
     # the standard tab: green text only where the plans are green, EXISTING only when nothing on the line is new
     ws = wb['COND SCHED WORKSHEET']
     rows = {r['FT NUMBER']: r for r in std_rows(sh['COND SCHED WORKSHEET'], 8)}
@@ -68,3 +70,19 @@ def test_marking_existing_by_hand_and_older_imports(new_page):
     pg.evaluate(f"""async () => {{ for (const it of await ftGetScheduleItems('{P}')) {{ delete it.greenCells; delete it.exParts; delete it.exSub; delete it.lumEx; await ftSaveScheduleItem(it); }} }}""")
     open_export(pg)
     assert 'Import the plan set again' in pg.inner_text('#oldGreen')
+
+
+def test_scanned_run_with_several_circuits(new_page):
+    pg = new_page(1280)
+    pg.goto(pg.base + 'project_manager.html'); pg.evaluate(SEED)
+    pg.goto(pg.base + f'schedules.html?project={P}'); pg.wait_for_selector('#mainArea:not(.hidden)')
+    pg.click('text=Import plan PDF')
+    pg.set_input_files('#pdfInput', os.path.join(DATA, 'sample_schedules_circuits.pdf'))
+    pg.wait_for_selector('#readBtn:not([disabled])', timeout=60000)
+    pg.fill('#pageInput', '1'); pg.click('#readBtn'); pg.wait_for_selector('#impStep3:not(.hidden)', timeout=120000)
+    pg.click('#saveImpBtn'); pg.wait_for_selector('#importModal', state='hidden')
+    got = pg.evaluate(f"""async () => {{ const s = document.createElement('script'); s.src = 'lib/sliexport.js'; await new Promise(r => {{ s.onload = r; document.head.append(s); }});
+      return Object.fromEntries((await ftGetScheduleItems('{P}')).map(i => [i.itemNo, [i.lengthFt, Object.fromEntries(FTSli.components(i).map(c => [c.component, c.qty]))]])); }}""")
+    # the conduit is counted once for the run, the wires of its circuits are added up
+    assert got == {'0801': [16, {'3" CONDUIT': 16, '#6 CONDUCTOR': 16 * 5}], '0802': [144, {'2" CONDUIT': 144, '#8 CONDUCTOR': 144 * 7}],
+                   '0803': [57, {'3" CONDUIT': 57 * 2, '#8 CONDUCTOR': 57 * 7, '#6 CONDUCTOR': 57 * 4}]}

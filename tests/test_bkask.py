@@ -21,8 +21,8 @@ def quiet(pg):
 def test_from_the_lines_around_or_asked(new_page):
     pg = new_page(1280, downloads=True); setup(pg); pg.evaluate(AEB)
     pg.goto(pg.base + f'export.html?project={P}'); pg.wait_for_selector('#quiet .qr')
-    # 0504 is between two lines in 01. 0506 is between 01 and 02, and pole 0503 is the last one
-    assert quiet(pg) == {'conduit 0504': ['near', '01'], 'conduit 0506': ['', ''], 'lightpole 0503': ['', '']}
+    # 0504 is between two lines in 01. 0506 is between 01 and 02, and pole 0503 and box 05c are the last ones
+    assert quiet(pg) == {'conduit 0504': ['near', '01'], 'conduit 0506': ['', ''], 'lightpole 0503': ['', ''], 'pullbox 05c': ['', '']}
     txt = pg.inner_text('#quiet')
     assert 'different breakouts' in txt and 'Above 0505: 01 SLI LYON' in txt and 'Below 0601: 02 SLI MINERAL' in txt and 'No line below it' in txt
     # the export asks first, and leaves the open ones blank
@@ -32,10 +32,12 @@ def test_from_the_lines_around_or_asked(new_page):
         sh = sheets(d.value.path())[1]
         return {**{r['FT NUMBER']: r['FT BREAKOUT'] for r in std_rows(sh['COND SCHED WORKSHEET'], 8)}, 'pole': [r['FT BREAKOUT'] for r in std_rows(sh['STREET LUMINAIRE SCHEDULE'], 8)][-1]}, sh
     got, sh = export()
-    assert any('2 schedule lines with no new quantity' in m for m in msgs)
+    assert any('3 schedule lines with no new quantity' in m for m in msgs)
     assert got['0504'] == '01' and got['0506'] == '' and got['pole'] == '' and got['0601'] == '02'
     # answered: kept, and in the file
     pg.locator('#quiet .qr', has_text='Conduit run 0506').locator('[data-qb]', has_text='02').click()
+    pg.wait_for_function("document.querySelectorAll('#quiet > .bkask > .qr').length === 2")
+    pg.locator('#quiet > .bkask > .qr', has_text='05c').locator('select').select_option('!none')
     pg.wait_for_function("document.querySelectorAll('#quiet > .bkask > .qr').length === 1")
     pg.locator('#quiet > .bkask > .qr [data-qs]').select_option(label='01 SLI LYON')
     pg.wait_for_function("document.querySelectorAll('#quiet > .bkask > .qr').length === 0")

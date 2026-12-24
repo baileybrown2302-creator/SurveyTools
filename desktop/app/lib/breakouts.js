@@ -476,6 +476,37 @@
     for (const l of ctx.lines) l.cty = countiesIn(l.county)[0] || countyOf(l, ctx.counties).c;
     resolveAll(ctx); return ctx;
   }
+  // ── Schedule lines with no new quantity ──
+  // Existing items have no quantity, so no bid item to go by: they take the breakout of the schedule lines above and
+  // below (Bailey, 2026-12-24). The nearest line on each side that has one counts, in the order of the exported tab.
+  // Both sides the same single breakout: that one. Anything else is asked, and the answer is kept in rec.set under
+  // quietId(item). An answer counts as a line with a breakout for the lines next to it.
+  // -> [{ id, item, tab, how: 'near' | 'hand' | '', none, parts: [breakout], above, below: { number, bs } | null, why }]
+  const quietId = it => 'N|' + it.id;
+  function quietLines(ctx) {
+    const out = []; if (!ctx.breakouts.length) return out;
+    const by = new Map();
+    for (const l of ctx.lines) if (l.src === 'sched') { const id = l.group.slice(2); if (!by.has(id)) by.set(id, []); by.get(id).push(l); }
+    for (const d of X().DISCIPLINES) for (const [tab, list] of X().rowsFor(ctx.items, d)) {
+      const rows = list.map(it => {
+        // a signal pole's heads are on its line
+        const heads = it.kind === 'signalpole' ? ctx.items.filter(h => h.kind === 'head' && h.schedule === d && (h.parentId === it.id || (!h.parentId && h.parentNo === it.itemNo))) : [];
+        const ls = [it, ...heads].flatMap(x => by.get(x.id) || []), hand = ls.length ? null : ctx.rec.set[quietId(it)];
+        const keys = ls.length ? ls.flatMap(l => ctx.res.get(l.id).parts.map(p => p.b.key)) : (hand || []).map(p => p.b);
+        return { it, quiet: !ls.length, hand, bs: [...new Set(keys)].map(k => byKey(ctx.breakouts, k)).filter(Boolean).sort((a, b) => natCmp(a.no, b.no)) };
+      });
+      rows.forEach((r, i) => {
+        if (!r.quiet) return;
+        const side = o => o ? { number: String(o.it.itemNo || ''), bs: o.bs } : null, above = side(rows.slice(0, i).reverse().find(o => o.bs.length)), below = side(rows.slice(i + 1).find(o => o.bs.length));
+        const q = { id: quietId(r.it), item: r.it, tab, how: '', none: false, parts: [], above, below, why: '' };
+        if (r.hand && (r.bs.length || !r.hand.length)) Object.assign(q, { how: 'hand', none: !r.hand.length, parts: r.bs });
+        else if (above && below && above.bs.length === 1 && below.bs.length === 1 && above.bs[0] === below.bs[0]) Object.assign(q, { how: 'near', parts: above.bs });
+        else q.why = !above && !below ? 'No line in this schedule has a breakout yet' : !above ? 'No line above it has a breakout' : !below ? 'No line below it has a breakout' : above.bs.length === 1 && below.bs.length === 1 ? 'The lines above and below are in different breakouts' : 'The lines above and below are in more than one breakout';
+        out.push(q);
+      });
+    }
+    return out;
+  }
   const assign = (ctx, ids, parts) => { for (const id of ids) { if (parts) ctx.rec.set[id] = parts; else delete ctx.rec.set[id]; } resolveAll(ctx); };
   // Keep the automatic picks as they are now, so later range changes don't move them
   function lock(ctx, ids) { for (const l of ctx.lines) { const r = ctx.res.get(l.id); if ((!ids || ids.includes(l.id)) && r.how === 'auto') ctx.rec.set[l.id] = r.parts.map(p => r.parts.length > 1 ? { b: p.b.key, q: p.q } : { b: p.b.key }); } resolveAll(ctx); }
@@ -611,5 +642,5 @@
   // For the SLI export: the breakouts of one schedule item component -> [{ no, desc, q }] ([] when it has none)
   function partsOf(ctx, it, c) { const r = ctx.res.get(lineId(it, c)); return r ? r.parts.map(p => ({ no: p.b.no, desc: p.b.desc, q: p.q })) : []; }
 
-  root.FTBreak = { FORMAT, MODES, COLS, parseStation, aebRange, rangeText, fmtSta, breakouts, structLines, sumLines, schedLines, bidFor, inside, propose, resolve, resolveAll, countiesIn, workOf, FAR, load, rebuild, assign, lock, rangeFromLines, sheets, sheetTotals, sliTabs, totals, verify, count, partsOf, placeText, natCmp, bidKey };
+  root.FTBreak = { FORMAT, MODES, COLS, parseStation, aebRange, rangeText, fmtSta, breakouts, structLines, sumLines, schedLines, bidFor, inside, propose, resolve, resolveAll, countiesIn, workOf, FAR, load, rebuild, assign, lock, rangeFromLines, sheets, sheetTotals, sliTabs, quietLines, quietId, totals, verify, count, partsOf, placeText, natCmp, bidKey };
 })(typeof window !== 'undefined' ? window : globalThis);
