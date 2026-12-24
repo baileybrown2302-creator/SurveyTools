@@ -275,6 +275,12 @@ def sheet_existing(c):
            ('MODIFY EXISTING', 80, False), ('EX.', 22, False), ('COMMENTS', 120, False)]
     table(c, 640, H - 420, 'SERVICE PEDESTAL LOCATION SCHEDULE', ped, [{'cells': {0: 'SP-05a', 1: '"S1"', 2: sta(3050), 3: "52'", 4: 'RT', 5: '120/240V', 6: 'X', 7: 'X'}, 'gc': (0, 1, 2, 3, 4, 5, 7)}])
 
+    # a run in existing conduit whose old wires come out and new ones go in; ground and power sizes without a label over them
+    wires = [('CON. RUN', 22, False), ('CON. RUN', 22, False), ('FROM', 90, False), ('TO', 90, False), ('LENGTH (LF)', 56, False), ('CONDUIT|EX.', 24, False), ('CONDUIT|2"', 30, False),
+             ('CONDUCTOR|EX.', 24, False), ('CONDUCTOR|#8', 34, False), ('CONDUCTOR|#8 ', 34, False), ('COMMENTS', 190, False)]
+    run = lambda no, ex, n, gc, cm: {'cells': {0: '07', 1: no, 2: 'PULL BOX (05c)', 3: 'POLE (0501)', 4: '10', 5: ex, 6: '1', 8: '1', 9: n, 10: cm}, 'gc': gc}
+    table(c, 40, H - 580, 'CONDUIT RUN SCHEDULE', wires, [run('01', '', '2', (), ''), run('02', 'X', '4', (0, 1, 3, 4, 5, 6), 'REMOVE EXISTING LIGHTING CONDUCTORS')])
+
 
 def make_existing(path):
     c = canvas.Canvas(path, pagesize=(W, H))

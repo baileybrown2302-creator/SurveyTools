@@ -15,6 +15,7 @@
   <script src="lib/structlists.js"></script>
   <script src="lib/sliexport.js"></script>
   <script src="lib/breakouts.js"></script>
+  <script src="lib/bkask.js"></script>
   <script src="lib/sumsheets.js"></script>
   <script src="lib/structexport.js"></script>
   <script src="lib/rebar.js"></script>
@@ -109,6 +110,7 @@
       <div id="bkWarn"></div>
       <div class="xr"><div class="m"><b>SLI schedules and structure list</b><span class="muted" id="sliLine"></span></div><div class="b" id="expBtns"></div></div>
       <div id="sliWarn"></div>
+      <div class="hidden" id="quiet" style="margin-top:10px"></div>
     </div>
 
     <div class="panel" id="listPanel">
@@ -260,6 +262,7 @@ async function renderTrack() {
   const run = ++trackRun, b = await FTBreak.load(projId).catch(e => { console.error(e); return null; });
   if (run !== trackRun) return;
   bk = b;
+  FTBkAsk.render($('quiet'), bk);
   const c = bk && bk.breakouts.length && bk.lines.length ? FTBreak.count(bk) : null;
   $('bkExp').disabled = !c;
   $('bkLine').textContent = c ? `Every quantity with its AEB breakout, totals, and the sheets\u2019 Total and USE TOTAL rows: ${plural(bk.lines.length, 'line')}` : 'Every quantity with its AEB breakout, totals, and the sheets\u2019 Total and USE TOTAL rows';
@@ -446,7 +449,11 @@ async function exportFiles(list) {
   // and the SLI structure list with its Total rows, so the tracker needs one file for SLI
   const b = await FTBreak.load(projId).catch(e => { console.error('[export]', e); return null; });
   if (b && contracts.length) meta.parts = (it, c) => FTBreak.partsOf(b, it, c);
-  if (b) meta.list = FTBreak.sliTabs(b);
+  if (b) {
+    const ask = FTBreak.quietLines(b).filter(q => !q.how && list.includes(q.item.schedule)).length;
+    if (ask && !confirm(`${plural(ask, 'schedule line')} with no new quantity still need${ask === 1 ? 's' : ''} a breakout. Export anyway? Their FT BREAKOUT is left blank.`)) return;
+    meta.quiet = FTBkAsk.meta(b); meta.list = FTBreak.sliTabs(b);
+  }
   else if (!confirm('The breakouts and the structure list could not be read, so they will be missing from the file. Export anyway?')) return;
   let n = 0;
   for (const d of list) {

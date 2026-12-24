@@ -21,9 +21,10 @@ def test_only_the_green_part_of_a_line_is_existing(new_page):
     pg = new_page(1280, downloads=True); setup(pg)
     state = pg.evaluate(f"ftGetScheduleItems('{P}').then(l => Object.fromEntries(l.map(i => [i.kind + ' ' + i.itemNo, FTSched.existingState(i)])))")
     assert state == {'conduit 0501': 'part', 'conduit 0502': '', 'conduit 0503': 'part', 'conduit 0504': 'all', 'conduit 0505': 'part', 'conduit 0506': 'all',
-                     'conduit 0601': 'part', 'conduit 0602': '', 'lightpole 0501': '', 'lightpole 0502': 'part', 'lightpole 0503': 'all', 'pedestal SP-05a': 'part'}
+                     'conduit 0601': 'part', 'conduit 0602': '', 'conduit 0701': '', 'conduit 0702': 'part', 'lightpole 0501': '', 'lightpole 0502': 'part', 'lightpole 0503': 'all', 'pedestal SP-05a': 'part'}
     open_export(pg)
     assert 'partly existing' in pg.inner_text('#summary') and not pg.locator('#oldGreen').count()
+    pg.on('dialog', lambda d: d.accept())            # lines with nothing new still to be given a breakout (test_bkask.py)
     with pg.expect_download() as d:
         pg.click('#expBtns button[data-d="Lighting"]')
     wb, sh = sheets(d.value.path())
@@ -36,6 +37,8 @@ def test_only_the_green_part_of_a_line_is_existing(new_page):
     assert q[('COND', '0505')] == {'3" CONDUIT': 30}
     assert ('COND', '0504') not in q and ('COND', '0506') not in q                          # nothing new
     assert q[('COND', '0601')] == {'3" CONDUIT': 200, '#8 CONDUCTOR': 600, '#10 CONDUCTOR': 400}
+    # old wires out, new ones in (1 ground + 4 power): the new ones count, the existing conduit doesn't, no removal quantity
+    assert q[('COND', '0701')] == {'2" CONDUIT': 10, '#8 CONDUCTOR': 30} and q[('COND', '0702')] == {'#8 CONDUCTOR': 50}
     assert q[('STREET', '0501')] == {'LIGHT POLE 30-A': 1, 'LUMINAIRE LED-2': 1}
     assert q[('STREET', '0502')] == {'LUMINAIRE LED-2': 1} and ('STREET', '0503') not in q   # new luminaire, existing pole
     assert [v for k, v in q.items() if k[0] == 'SERVICE'] == [{'MODIFY SERVICE PEDESTAL': 1}]
