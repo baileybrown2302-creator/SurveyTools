@@ -306,7 +306,7 @@
   // EX. columns: one mark per cell. OCR can read an X as "xX", "X." or "XX" (two lines), or miss a faint (green) one.
   // On scanned sheets readTable notes the EX. cells with ink in them (row.exInk); once the cells are final (after the
   // second OCR pass) a cell with ink and no text gets an X, and its item is marked to check.
-  const EX_INK = 0.012;    // share of dark pixels, rules left out: empty cells read about 0, an X 0.02 to 0.08
+  const EX_INK = 0.006;    // densest text-line band of the cell, rules left out: empty cells read 0, an X 0.01 to 0.08
   function noteExInk(page, cols, row) {
     if (!page.inkAt) return;
     for (const [ci, c] of cols.entries()) if (/(^|\s)EX\.?$/.test(c.path || '') && page.inkAt(c.x0, row.y0, c.x1, row.y1) >= EX_INK) (row.exInk = row.exInk || []).push(ci);
@@ -690,7 +690,7 @@
     if (textOK) {
       model.words = tx.items.flatMap(splitItem);
     } else {
-      // share of dark (or green) pixels in a cell, its edges (the table's rules) left out
+      // share of dark (or green) pixels in a cell, its edges and rules left out, in its densest band one text line high
       model.inkAt = (x0, y0, x1, y1) => {
         const m = 1, X0 = Math.max(0, Math.floor((x0 + m) * scale)), X1 = Math.min(W, Math.ceil((x1 - m) * scale)), Y0 = Math.max(0, Math.floor((y0 + m) * scale)), Y1 = Math.min(H, Math.ceil((y1 - m) * scale));
         const w = X1 - X0, h = Y1 - Y0; if (w < 2 || h < 2) return 0;
@@ -700,9 +700,19 @@
         const skipR = new Uint8Array(h), skipC = new Uint8Array(w);
         for (let y = 0; y < h; y++) if (rowN[y] > w * 0.5) for (let d = -2; d <= 2; d++) if (y + d >= 0 && y + d < h) skipR[y + d] = 1;
         for (let x = 0; x < w; x++) if (colN[x] > h * 0.5) for (let d = -2; d <= 2; d++) if (x + d >= 0 && x + d < w) skipC[x + d] = 1;
-        let k = 0, n = 0;
-        for (let y = 0; y < h; y++) if (!skipR[y]) for (let x = 0; x < w; x++) if (!skipC[x]) { n++; k += dark[y * w + x]; }
-        return n ? k / n : 0;
+        // the densest band one text line high: a small X in a tall cell (several lines) still counts
+        let cols = 0; for (let x = 0; x < w; x++) if (!skipC[x]) cols++;
+        if (!cols) return 0;
+        const line = new Float64Array(h);
+        for (let y = 0; y < h; y++) if (!skipR[y]) { let k = 0; for (let x = 0; x < w; x++) if (!skipC[x]) k += dark[y * w + x]; line[y] = k; }
+        const win = Math.max(2, Math.min(h, Math.round(8 * scale)));
+        let best = 0, sum = 0, n = 0;
+        for (let y = 0; y < h; y++) {
+          sum += line[y]; n += skipR[y] ? 0 : 1;
+          if (y >= win) { sum -= line[y - win]; n -= skipR[y - win] ? 0 : 1; }
+          if (y >= win - 1 && n > win / 2) best = Math.max(best, sum / (n * cols));
+        }
+        return best;
       };
     }
     model.canvas = canvas; model.gray = gray; model.W = W; model.H = H;
