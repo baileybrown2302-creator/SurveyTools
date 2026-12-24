@@ -1190,6 +1190,7 @@ async function saveAll() {
       } catch (e) { errs.push('Manuals not saved: ' + e.message); console.error(e); }
     }
   } finally { $('saveBtn').disabled = false; }
+  if (THEN === 'tracker' && !errs.length && window.parent.trackerSaved) { window.parent.trackerSaved(projId, done); return; }     // open inside Quantity Tracker Exports
   if (THEN === 'sli' && wantSch && !errs.length) { location.href = `export.html?project=${encodeURIComponent(projId)}&imported=1`; return; }
   showDone(done, errs, { aeb: aebSaved, man: man && man.items.length, pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl, sum: wantSum, rebar: wantRebar });
 }

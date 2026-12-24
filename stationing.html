@@ -625,7 +625,7 @@ async function showSchedOnMap(back) {
   const miss = r.total - r.placed;
   bar.innerHTML = `<b>${r.placed} of ${r.total} schedule items on the map</b> (conduit runs are drawn between their ends). Check them against the plan sheets: tap one for its number, station and offset.` +
     (miss ? ` ${miss} ${miss === 1 ? 'has' : 'have'} no station, or ${miss === 1 ? 'its' : 'their'} alignment isn\u2019t set (Schedules \u203a Alignments).` : '') +
-    (back === 'sli' ? ` <a href="export.html" style="font-weight:700">\u2039 Back to Export</a>` : '');
+    (back === 'sli' ? ` <a href="export.html" style="font-weight:700">\u2039 Back to Export</a>` : back === 'tracker' ? ` <a href="quantity_tracker.html" style="font-weight:700">\u2039 Back to Quantity Tracker Exports</a>` : '');
   el.parentNode.insertBefore(bar, el);
 }
 </script>

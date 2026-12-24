@@ -195,6 +195,7 @@ const NAV = [
     ['structures.html?area=structures', '&#128450;&#65039;', 'Structures'],
     ['bidestimate.html', '&#128178;', 'Bid Items (AEB)'],
     ['export.html', '&#128202;', 'Export (Excel)'],
+    ['quantity_tracker.html', '&#128228;', 'Quantity Tracker Exports'],
   ]],
   ['Survey', [
     ['stationing.html', '&#129517;', 'Station / Offset &amp; alignments'],
@@ -215,7 +216,7 @@ const NAV = [
     ['csvconverter.html', '&#128260;', 'CSV Converter (LOIS)'],
   ]],
 ];
-const SAME_AS = { 'leveling.html': 'leveling_home.html', 'breakouts.html': 'bidestimate.html', 'sli_export.html': 'export.html', 'rebar.html': 'structures.html?area=structures' };
+const SAME_AS = { 'leveling.html': 'leveling_home.html', 'breakouts.html': 'bidestimate.html', 'rebar.html': 'structures.html?area=structures' };
 const ZONES = { NV_W: 'NV West', NV_W94: 'NV West (HARN)', NV_C: 'NV Central', NV_E: 'NV East', TM: 'Custom TM', LCC: 'Custom LCC' };
 const $ = id => document.getElementById(id);
 let frame = $('frame');
@@ -243,7 +244,8 @@ function toast(msg) {
 // ── Showing a tool in the frame. `then(win)` runs once `ready(win)` is true (the page has loaded its data). ──
 let pending = null;
 function go(page, then, ready) {
-  if (reading && /^planset\.html/.test(page)) { showReading(); return; }
+  page = page.replace(/^sli_export\.html/, 'quantity_tracker.html');     // the tracker's macro opens #sli_export.html
+  if (reading && isReadPage(page)) { showReading(); return; }
   parkReading();
   pending = then ? { then, ready: ready || (() => true), until: Date.now() + 10000 } : null;
   $('dash').classList.add('hidden');
@@ -268,8 +270,12 @@ const has = (w, expr) => { try { return !!w.eval(expr); } catch (e) { return fal
 
 // ── Plan Set Import keeps reading while other tools are open: its frame stays loaded behind them (visibility, not
 //    display:none, so the browser keeps drawing the PDF pages) and the sidebar shows how far it is. ──
+//    Quantity Tracker Exports has Plan Set Import open inside it (its ftReader()), so that page is kept instead.
 let reading = null, readTimer = 0;
-const isReading = () => !frame.classList.contains('hidden') && has(frame.contentWindow, "typeof bgState === 'function' && busy");
+const readerOf = f => { const w = f.contentWindow; try { return (w.ftReader && w.ftReader()) || w; } catch (e) { return w; } };
+const pageOf = f => f.contentWindow.location.pathname.split('/').pop();
+const isReadPage = page => /^planset\.html/.test(page) || page.split('?')[0] === pageOf(reading);
+const isReading = () => !frame.classList.contains('hidden') && has(readerOf(frame), "typeof bgState === 'function' && busy");
 function parkReading() {
   if (reading || !isReading()) return;
   reading = frame; reading.id = 'readFrame'; reading.classList.add('parked');
@@ -278,7 +284,7 @@ function parkReading() {
   $('readBox').classList.remove('hidden'); readState(); readTimer = setInterval(readState, 700);
 }
 function readState() {
-  const w = reading.contentWindow, on = has(w, 'busy'), st = w.document.getElementById('scanStatus');
+  const w = readerOf(reading), on = has(w, 'busy'), st = w.document.getElementById('scanStatus');
   $('readBox').classList.toggle('done', !on);
   $('readText').textContent = on ? (st && st.textContent) || 'Reading\u2026' : 'Finished. Go back to see what was found.';
 }
@@ -287,15 +293,15 @@ function showReading() {
   clearInterval(readTimer); $('readBox').classList.add('hidden'); pending = null;
   frame.remove(); frame = reading; reading = null; frame.id = 'frame'; frame.classList.remove('parked', 'hidden');
   $('dash').classList.add('hidden');
-  const page = 'planset.html' + frame.contentWindow.location.search;
-  markNav(page); history.replaceState(null, '', '#' + page); document.title = 'Plan Set Import \u2014 Field Tools Office';
+  const page = pageOf(frame) + frame.contentWindow.location.search;
+  markNav(page); history.replaceState(null, '', '#' + page); document.title = frame.contentDocument.title.replace(/\s*[\u2014-]\s*Field Tools\s*$/, '') + ' \u2014 Field Tools Office';
 }
 
 // Called by desktop_frame.js inside each page
 window.ftShell = {
   home() { home(); },
   framed(page, title) {
-    if (reading && /^planset\.html/.test(page)) { setTimeout(showReading); return; }     // a link to Plan Set Import in another tool: the one that is reading
+    if (reading && isReadPage(page)) { setTimeout(showReading); return; }     // a link to Plan Set Import in another tool: the one that is reading
     markNav(page);
     history.replaceState(null, '', '#' + page);
     document.title = (title ? title.replace(/\s*[—-]\s*Field Tools\s*$/, '') + ' — ' : '') + 'Field Tools Office';
