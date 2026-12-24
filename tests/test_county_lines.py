@@ -112,3 +112,11 @@ def test_county_line_printed_on_the_plans(new_page):
     pg.evaluate("async () => { ctx.rec.lines = {}; ctx.rec.marks = ctx.rec.marks.filter(m => !m.mp); await save(); }")
     open_page(pg, ask=True); assert 'Is the county line at 349+46.85?' in pg.inner_text(ASK)
     pg.click(f'{ASK} [data-ok]'); pg.wait_for_selector(ASK, state='detached'); assert l2(pg) == '05'
+
+
+def test_main_pages_ask_too(new_page):
+    pg = new_page(); pg.goto(pg.base + 'breakouts.html'); pg.wait_for_function("typeof ftSaveProject === 'function'"); pg.evaluate(COUNTY, P)
+    for page in ('breakouts', 'export'):
+        pg.goto(pg.base + f'{page}.html?project={P}'); pg.wait_for_selector(ASK)
+    pg.goto(pg.base + 'planset.html'); pg.wait_for_function("projects.length > 0")
+    pg.evaluate("P => { projId = P; res = { sl: [] }; showDone(['x'], [], { aeb: true }); }", P); pg.wait_for_selector(ASK)

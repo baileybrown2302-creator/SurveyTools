@@ -747,6 +747,24 @@
     const alignment = (/PROJECTALIGNMENT|ALIGNMENTCONTINUED/.test(all) && staRecs >= 2) || staRecs >= 6 && /C\.?C\./.test(lines.map(l => l.text).join(' '));
     return { control, alignment, locationControl: /LOCATIONCONTROL/.test(all) };
   }
+  // County lines printed with their station: in the milepost tabulation (sheet 2) '"X" 348+11.70 P.O.T. US95A-LY-0.00 MILEPOST 0.00/COUNTY LINE',
+  // and on the Location Control sheets '"X" 349+46.85 P.O.T. = (LY/MI COUNTY LINE)'
+  // -> [{ a: 'X', sta: 34946.85, cs: ['LYON', 'MINERAL'] (the counties named, maybe one or none), page, mp: milepost tabulation, lc: LC sheet }]. Only stations with decimals: a "COUNTY LINE" sign has its own.
+  const CO_CODES = { CC: 'CARSON CITY', CH: 'CHURCHILL', CL: 'CLARK', DO: 'DOUGLAS', EL: 'ELKO', ES: 'ESMERALDA', EU: 'EUREKA', HU: 'HUMBOLDT', LA: 'LANDER', LN: 'LINCOLN', LY: 'LYON', MI: 'MINERAL', NY: 'NYE', PE: 'PERSHING', ST: 'STOREY', WA: 'WASHOE', WP: 'WHITE PINE' };
+  function countyMarks(lines, page, lc) {
+    const out = [];
+    for (const l of lines) {
+      const t = String(l.text || l).toUpperCase().replace(/[\u201c\u201d\u2033]|''/g, '"'), at = t.search(/\bCO(?:UNTY|\.)\s*LINE\b/);
+      if (at < 0) continue;
+      const m = [...t.matchAll(/(?:"\s*([A-Z0-9-]{1,8})\s*"\s*)?\b(\d{1,4})\s*\+\s*(\d\d\.\d+)/g)].sort((x, y) => Math.abs(x.index - at) - Math.abs(y.index - at))[0];
+      if (!m) continue;
+      const two = t.slice(0, at).match(/\b([A-Z]{2,}(?: CITY| PINE)?)\s*[\/-]\s*([A-Z]{2,}(?: CITY| PINE)?)\s*$/), all = Object.values(CO_CODES);
+      const mp = /\bMILE\s*POST\b/.test(t), lrs = mp && t.match(/\b(?:US|SR|IR|I|FR|SPUR|[A-Z]{2})\s*\d+[A-Z]*\s*-\s*([A-Z]{2})\s*-\s*\d/);
+      const cs = lrs && CO_CODES[lrs[1]] ? [CO_CODES[lrs[1]]] : two ? [two[1], two[2]].map(c => CO_CODES[c] || (all.includes(c) ? c : '')) : [];
+      out.push({ a: (m[1] || '').replace(/[^A-Z0-9]/g, ''), sta: Math.round((+m[2] * 100 + +m[3]) * 100) / 100, cs: cs.length && cs.every(Boolean) ? cs : [], page, mp, lc: !!lc && !mp });
+    }
+    return out;
+  }
   function sheetInfo(lines) {
     const t = lines.map(l => l.text).join(' ');
     const zone = /83\s*\/?\s*94/.test(t) ? 'NAD83/94' : /NAD\s*83/i.test(t) ? 'NAD83' : '';
@@ -794,7 +812,7 @@
   async function readPages(pdf, pageNos, onStatus, opts = {}) {
     const pdfjs = await loadPdfJs();
     let worker = null, usedOCR = false;
-    const controlPts = [], recs = [], infoLines = [], labels = new Set(), warnings = [];
+    const controlPts = [], recs = [], infoLines = [], labels = new Set(), warnings = [], ctyMarks = [];
     try {
       for (const [n, p] of pageNos.entries()) {
         onStatus && onStatus(`Reading page ${p} (${n + 1} of ${pageNos.length})\u2026`);
@@ -813,6 +831,7 @@
         }
         infoLines.push(...lines.slice(0, 40));
         if (opts.debug) opts.debug.push({ page: p, lines: lines.map(l => l.text) });
+        ctyMarks.push(...countyMarks(lines, p, true));
         const kind = classify(lines);
         if (kind.control) {
           const { points, meta } = await parseControlTable(lines, { refine, page: p, unsureNames: !!refine });
@@ -827,7 +846,7 @@
     const lbl = [...labels][0] || '';
     const aligns = buildAlignments(recs, { namesReliable: !usedOCR, defaultName: lbl ? lbl.split(/\s+/)[0] : 'Alignment' });
     const sign = checkPoints(controlPts, aligns, root.FTAlign);
-    return { points: controlPts, alignments: aligns, usedOCR, info: sheetInfo(infoLines), warnings, offsetSign: sign.offsetSign };
+    return { points: controlPts, alignments: aligns, ctyMarks, usedOCR, info: sheetInfo(infoLines), warnings, offsetSign: sign.offsetSign };
   }
 
   // ── Control point (app record) checked by hand against the sheet: step-through check fields ──
@@ -934,7 +953,7 @@
       fromPlans: { other: base.name, how: tie.how, at: tie.at, otherAt: tie.otherAt, page: tie.page, text: tie.text, note } };
   }
 
-  const api = { findAlignmentTies, alignmentFromTie, tangentOf, pointReviewFields, applyPointReview, loadPdfJs, loadTesseract, createOcrWorker, freshWorker, OCR_RECYCLE, freePage, fitScale, renderRegion, titleBlock, ocrCached, cacheOcr, OCR_BASE, OCR_FILES, pageTextItems, textLooksUsable, OcrPage, wordsOf, cleanNum, findPages, findPagesOCR, readPages, groupLines, parseControlTable, parseAlignmentListing, buildAlignments, checkPoints, parseStation, staCandidates, fmtStation, numVariants, classify, sheetInfo, coordsOf, parseBearing };
+  const api = { countyMarks, findAlignmentTies, alignmentFromTie, tangentOf, pointReviewFields, applyPointReview, loadPdfJs, loadTesseract, createOcrWorker, freshWorker, OCR_RECYCLE, freePage, fitScale, renderRegion, titleBlock, ocrCached, cacheOcr, OCR_BASE, OCR_FILES, pageTextItems, textLooksUsable, OcrPage, wordsOf, cleanNum, findPages, findPagesOCR, readPages, groupLines, parseControlTable, parseAlignmentListing, buildAlignments, checkPoints, parseStation, staCandidates, fmtStation, numVariants, classify, sheetInfo, coordsOf, parseBearing };
   root.FTPlans = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

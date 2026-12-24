@@ -423,6 +423,7 @@ def test_sheet_totals_tab(new_page):
 
     def export():
         pg.goto(pg.base + f'export.html?project={P}'); pg.wait_for_selector('#bkExp:enabled')
+        if pg.locator('.cty-ask').count(): pg.click('.cty-ask [data-later]')
         with pg.expect_download() as d: pg.click('#bkExp')
         return openpyxl.load_workbook(open(d.value.path(), 'rb'))
     before = export()
