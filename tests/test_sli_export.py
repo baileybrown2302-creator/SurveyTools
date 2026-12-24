@@ -52,13 +52,13 @@ def test_lighting_file_layout_quantities_and_bid_items(new_page):
     pg = new_page(1280, downloads=True); setup(pg); open_export(pg)
     assert 'COND SCHED WORKSHEET' in pg.inner_text('#summary') and 'PULL BOX SCHEDULE' in pg.inner_text('#summary')
     # bid items suggested from the AEB: sizes, conductors, pull box types (plain NO. 7, not MODIFIED), removal
-    bids = pg.evaluate("Object.fromEntries(Object.entries(bidMap()).map(([k, v]) => [k, v.bidItem]))")
+    bids = pg.evaluate("Object.fromEntries(Object.entries(FTSliPanel.bidMap()).map(([k, v]) => [k, v.bidItem]))")
     assert bids['2" CONDUIT'] == '6231790' and bids['1" CONDUIT'] == '6231740' and bids['3" CONDUIT'] == '6231795'
     assert bids['#8 CONDUCTOR'] == '6231960' and bids['#10 CONDUCTOR'] == '6231985'
     assert bids['NO. 3 1/2 PULL BOX'] == '6230226' and bids['NO. 7 PULL BOX'] == '6230236' and bids['REMOVAL OF PULL BOX'] == '2020925'
     # a typed number is kept for the project
     pg.locator('#bidArea input[data-c="#8 CONDUCTOR"]').fill('6231999'); pg.locator('#bidArea input[data-c="#8 CONDUCTOR"]').dispatch_event('change')
-    assert pg.evaluate("bidMap()['#8 CONDUCTOR'].bidItem") == '6231999'
+    assert pg.evaluate("FTSliPanel.bidMap()['#8 CONDUCTOR'].bidItem") == '6231999'
 
     with pg.expect_download() as d:
         pg.click('#expBtns button[data-d="Lighting"]')
@@ -89,7 +89,7 @@ def test_lighting_file_layout_quantities_and_bid_items(new_page):
     assert cr['0105']['FT GREEN'] == 'X' and row[1].font.color is not None and row[1].font.color.rgb.endswith('008000')
     # quantities: count x length for conduit, existing items none, bid items filled
     qc = sh['QUANTITIES'][0]
-    assert qc == ['Discipline', 'Schedule', 'Number', 'Component', 'Count', 'Length (LF)', 'Quantity', 'Unit', 'Bid Item', 'Bid Description', 'Breakout', 'Breakout Description']
+    assert qc == ['Discipline', 'Schedule', 'Number', 'Component', 'Count', 'Length (LF)', 'Quantity', 'Unit', 'Bid Item', 'Bid Description', 'Breakout', 'Breakout Description', 'Notes']
     q = [dict(zip(qc, r)) for r in sh['QUANTITIES'][1:]]
     run3 = {r['Component']: r for r in q if r['Number'] == '0103'}
     assert run3['2" CONDUIT']['Count'] == 2 and run3['2" CONDUIT']['Quantity'] == 500 and run3['2" CONDUIT']['Bid Item'] == 6231790
@@ -141,13 +141,13 @@ def test_export_warns_when_items_left_to_check(new_page):
     assert r['FT OCR CHECK'] == 'station read uncertain'
 
 
-def test_old_address_opens_the_export_page(new_page):
+def test_old_address_opens_the_tracker_page(new_page):
     """The tracker's macro opens desktop/index.html#sli_export.html, so that address has to keep working."""
     pg = new_page(1280); setup(pg)
     pg.goto(pg.base + f'desktop/index.html#sli_export.html?project={P}')
-    pg.wait_for_function("location.hash.startsWith('#export.html?project=')")
-    pg.frame_locator('#frame').locator('#sliPanel').wait_for()
-    assert pg.locator('#nav a.on').get_attribute('data-page') == 'export.html'
+    pg.wait_for_function("location.hash.startsWith('#quantity_tracker.html?project=')")
+    pg.frame_locator('#frame').locator('#expPanel').wait_for()
+    assert pg.locator('#nav a.on').get_attribute('data-page') == 'quantity_tracker.html'
 
 
 def test_plan_set_import_makes_project_and_opens_map(new_page):
@@ -228,7 +228,7 @@ def test_possible_bid_items_and_aeb_import_from_the_export(new_page):
     pg.wait_for_url('**/export.html?*aeb=1*', timeout=10000)
     pg.wait_for_selector('#mainArea:not(.hidden)')
     assert not pg.is_visible('#aebBtn')
-    assert pg.evaluate("bidMap()['3\" CONDUIT'].bidItem") == '6231795'          # suggested from the new AEB
+    assert pg.evaluate("FTSliPanel.bidMap()['3\" CONDUIT'].bidItem") == '6231795'          # suggested from the new AEB
     # a component with no single match lists the possible AEB items; one click sets it
     cands = pg.locator('#bidArea .cand')
     assert cands.count() >= 1
@@ -239,7 +239,7 @@ def test_possible_bid_items_and_aeb_import_from_the_export(new_page):
     top = pg.evaluate("(() => { const s = document.querySelector('#bidArea .scroll'); s.scrollTop = 40; return s.scrollTop; })()")
     assert top > 0
     first.evaluate('b => b.click()')
-    pg.wait_for_function(f"bidMap()[{comp!r}] && bidMap()[{comp!r}].bidItem === {bid!r}")
+    pg.wait_for_function(f"FTSliPanel.bidMap()[{comp!r}] && FTSliPanel.bidMap()[{comp!r}].bidItem === {bid!r}")
     assert pg.evaluate("document.querySelector('#bidArea .scroll').scrollTop") == top
 
 
@@ -279,7 +279,7 @@ def test_directional_drilling_is_asked_and_left_out_when_not_a_bid_item(new_page
     pg = new_page(1280, downloads=True); setup(pg)    # the sample plan has directionally drilled runs
     open_export(pg)
     assert 'directionally drilled' in pg.inner_text('#ddBox')
-    has = "allLines().some(l => l.component === 'DIRECTIONAL DRILL')"
+    has = "FTSliPanel.lines().some(l => l.component === 'DIRECTIONAL DRILL')"
     assert pg.evaluate(has)
     pg.click('#ddNo'); pg.wait_for_selector('#ddBox:has-text("left out of QUANTITIES")')
     assert not pg.evaluate(has)

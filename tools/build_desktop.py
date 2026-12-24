@@ -12,12 +12,14 @@ sidebar, project setup dashboard, send-to-crew). desktop/app/ is a generated cop
   * Project Manager's "Open in Beta" link pointed at /beta/ (two folders up)
   * desktop_frame.js (hand-written, in desktop/) loaded on every page: when a page is shown inside the
     shell it hides the "Menu" links and sends "go home" back to the shell
+  * the Office-only pages in desktop/pages/ added (they use main's lib/ files; the phone app doesn't have them)
 Nothing else may differ from main; the build checks that before it finishes. Never edit desktop/app/ by hand.
 """
 import filecmp, os, re, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'desktop', 'app')
+PAGES = os.path.join(ROOT, 'desktop', 'pages')     # hand-written pages only the Office version has
 SKIP = {'sw.js', 'README.md', 'CLAUDE.md'}
 TAG = '<script src="../desktop_frame.js"></script>'
 # Files that are allowed to differ from main (and exactly how) - everything else must be a byte copy
@@ -40,6 +42,11 @@ def main():
             continue
         if name.endswith(('.html', '.js', '.png', '.json')):
             shutil.copy2(src, os.path.join(OUT, name))
+    own = sorted(n for n in os.listdir(PAGES) if n.endswith('.html'))
+    for name in own:
+        if os.path.exists(os.path.join(ROOT, name)):
+            sys.exit(f'build_desktop: desktop/pages/{name} has the same name as a page of main')
+        shutil.copy2(os.path.join(PAGES, name), os.path.join(OUT, name))
     shutil.copytree(os.path.join(ROOT, 'lib'), os.path.join(OUT, 'lib'))
 
     def patch(rel, fn):
@@ -69,7 +76,7 @@ def main():
         for f in files:
             out = os.path.join(dp, f)
             rel = os.path.relpath(out, OUT).replace(os.sep, '/')
-            src = os.path.join(ROOT, rel)
+            src = os.path.join(PAGES if rel in own else ROOT, rel)
             if rel in PATCHED:
                 continue
             if f.endswith('.html'):

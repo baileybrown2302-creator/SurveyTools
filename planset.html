@@ -16,6 +16,8 @@
   <script src="lib/alignments.js"></script>
   <script src="lib/plansheets.js"></script>
   <script src="lib/schedules.js"></script>
+  <script src="lib/overlap.js"></script>
+  <script src="lib/plannotes.js"></script>
   <script src="lib/structlists.js"></script>
   <script src="lib/sumsheets.js"></script>
   <script src="lib/rebar.js"></script>
@@ -664,6 +666,10 @@ async function readAll() {
     if (schPages.length && !cancelled) {
       try { r.sch = await FTSched.readSheets(pdfDoc, schPages, { onStatus: t => st('Schedules: ' + t), cancel: () => cancelled, fileName: pdfName }); }
       catch (e) { r.errors.push('Schedules: ' + e.message); console.error(e); }
+      // items on more than one schedule: the plan notes beside them can say which one they are paid under
+      const twice = r.sch && !cancelled ? FTOverlap.find(r.sch.items).flatMap(g => g.items) : [];
+      if (twice.length) try { await FTPlanNotes.read(pdfDoc, twice, { all: r.sch.items, onStatus: t => st(t), cancel: () => cancelled }); }
+      catch (e) { (r.sch.warnings = r.sch.warnings || []).push('The plan notes beside items on two schedules could not be read'); console.error(e); }
     }
     if (slPages.length && !cancelled) {
       try {
@@ -844,6 +850,8 @@ function renderResults() {
       for (const it of items) { const k = `${it.schedule || 'Other'}: ${FTSched.KINDS[it.kind] ? FTSched.KINDS[it.kind].short || it.kind : it.kind}`; groups[k] = (groups[k] || 0) + 1; }
       b += `<div class="counts">${Object.entries(groups).map(([k, n]) => `<span>${escHtml(k)} \u00d7 ${n}</span>`).join('')}${heads ? `<span>signal heads \u00d7 ${heads}</span>` : ''}</div>`;
       if (r.sch.warnings && r.sch.warnings.length) b += chk('warn', '\u26a0', escHtml(r.sch.warnings.join(' \u00b7 ')));
+      const twice = FTOverlap.find(r.items);
+      if (twice.length) b += chk('warn', '\u26a0', `${plural(twice.length, 'item')} ${twice.length === 1 ? 'is' : 'are'} on more than one schedule: ${escHtml(twice.slice(0, 12).map(g => g.items.map(i => `${i.schedule} ${i.itemNo}`).join(' = ')).join(', '))}${twice.length > 12 ? '\u2026' : ''}. After saving, Breakouts and Export show each one with its plan notes, to count it once against the AEB.`);
       const ids = new Set(r.have.schItems.map(i => i.id)), upd = r.items.filter(i => ids.has(FTSched.idOf(projId, i))).length;
       if (upd) b += chk('', '\u2139', `${plural(upd, 'item')} ${upd === 1 ? 'is' : 'are'} already in the project: plan values are updated; statuses, notes and photos are kept.`);
       b += flagged.length ? chk('warn', '\u26a0', `${plural(flagged.length, 'row')} the reader wasn\u2019t sure about ${flagged.length === 1 ? 'is' : 'are'} marked \u201ccheck\u201d. Check ${flagged.length === 1 ? 'it' : 'them'} here one by one, or later in Schedules (the sheet picture is kept).`) + `<button class="btn btn-primary btn-small rv-btn" onclick="reviewItems()">Check them one by one against the sheet (${flagged.filter(i => i.kind !== 'head').length})</button>` : chk('ok', '\u2713', 'Every row read cleanly.');
@@ -1014,7 +1022,7 @@ function manualsCard(r) {
   } else b += chk('warn', '\u2013', c.ocr ? 'No DESIGN CRITERIA list could be read on the title sheet. Add the manuals here if you want them in the project.' : 'No DESIGN CRITERIA list in the text of the title sheet, and it couldn\u2019t be read as a picture. The OCR engine needs a connection the first time. Try again, or add the manuals here.')
     + (c.ocr ? '' : '<button class="btn btn-secondary btn-small" id="coverOcrBtn" style="margin:2px 0 8px" onclick="ocrCover()">Read the title sheet with OCR</button>');
   if (n && c.page) b += '<div id="coverPic" style="margin:6px 0 10px"></div>';
-  return `<div class="card" id="manCard"><h3><label><input type="checkbox" id="incMan" ${n ? 'checked' : ''}> Manuals for this project</label><span class="n">${n ? `title sheet, page ${escHtml(pageLabel(c.page))}` : ''}</span></h3>${b}<div id="manEd" oninput="$('incMan').checked = true">${FTManuals.editorHtml(c.items)}</div></div>`;
+  return `<div class="card" id="manCard"><h3><label><input type="checkbox" id="incMan" ${n && THEN !== 'tracker' ? 'checked' : ''}> Manuals for this project</label><span class="n">${n ? `title sheet, page ${escHtml(pageLabel(c.page))}` : ''}</span></h3>${b}<div id="manEd" oninput="$('incMan').checked = true">${FTManuals.editorHtml(c.items)}</div></div>`;
 }
 async function ocrCover() {
   const b = $('coverOcrBtn'); b.disabled = true; b.textContent = 'Reading\u2026';
@@ -1107,7 +1115,7 @@ async function saveAll() {
   const wantSum = $('incSums') && $('incSums').checked, wantRebar = $('incRebar') && $('incRebar').checked;
   if (!wantPts && !wantSch && !wantGf && !wantSl && !wantSum && !wantRebar && !(man && man.items.length) && !alIdx.length && !wantAeb.length) { showToast('Nothing ticked to save'); return; }
   if (projId === NEW && !(await newProjectFromPlans(r))) return;
-  $('saveBtn').disabled = true;
+  $('saveBtn').disabled = true; $('saveBtn').textContent = 'Saving\u2026';     // pictures of the rows to check can take a while
   const done = [], errs = []; let aebSaved = false;
   try {
     for (const x of wantAeb) try { done.push(await saveAeb(x)); aebSaved = true; } catch (e) { errs.push('AEB not saved: ' + e.message); console.error(e); }
@@ -1195,7 +1203,8 @@ async function saveAll() {
         await ftSaveProject(proj); done.push(`${plural(man.items.length, 'manual edition')} added to the project information`);
       } catch (e) { errs.push('Manuals not saved: ' + e.message); console.error(e); }
     }
-  } finally { $('saveBtn').disabled = false; }
+  } finally { $('saveBtn').disabled = false; $('saveBtn').textContent = 'Save to project'; }
+  if (THEN === 'tracker' && !errs.length && window.parent.trackerSaved) { window.parent.trackerSaved(projId, done); return; }     // open inside Quantity Tracker Exports
   if (THEN === 'sli' && wantSch && !errs.length) { location.href = `export.html?project=${encodeURIComponent(projId)}&imported=1`; return; }
   showDone(done, errs, { aeb: aebSaved, man: man && man.items.length, pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl, sum: wantSum, rebar: wantRebar });
 }
@@ -1255,11 +1264,12 @@ async function saveAlignments(list) {
 // Same rules as the Schedules import: new rows become items; rows already here keep status, history, note and photos
 async function saveScheduleItems(list, items) {
   const existing = new Map(items.map(i => [i.id, i])), n = { added: 0, updated: 0, missing: 0 }, seen = new Set(), recs = [];
-  const PLAN = ['schedule', 'kind', 'itemNo', 'align', 'sta', 'off', 'offAbs', 'side', 'existing', 'green', 'greenCells', 'exParts', 'exSub', 'lumEx', 'removeExisting', 'type', 'lumType', 'comments', 'from', 'to', 'lengthFt', 'dirDrill', 'fields', 'sub', 'flags'];
+  const PLAN = ['schedule', 'kind', 'itemNo', 'align', 'sta', 'off', 'offAbs', 'side', 'existing', 'green', 'greenCells', 'exParts', 'exSub', 'lumEx', 'removeExisting', 'type', 'lumType', 'comments', 'from', 'to', 'lengthFt', 'dirDrill', 'fields', 'sub', 'flags', 'moved'];
   for (const it of list) {
     const id = FTSched.idOf(projId, it); if (seen.has(id)) continue; seen.add(id);
     const old = existing.get(id), rec = old ? { ...old } : { id, projectId: projId, status: 'not_started', history: [], note: '', photos: 0 };
     for (const k of PLAN) rec[k] = it[k] ?? (k === 'flags' ? [] : null);
+    if (it.planNotes) rec.planNotes = it.planNotes.map(n => ({ ...n, page: ownPage(n.page) }));
     rec.source = { file: fileOf(it.page), page: ownPage(it.page), sheet: it.sheet };
     rec.missing = false;
     if (old && old.checked) rec.flags = rec.flags.filter(f => !/OCR not sure/.test(f));

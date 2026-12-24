@@ -97,7 +97,7 @@ def test_tool_opens_in_shell(new_page, page):
     pg.wait_for_function(IN_SHELL)
     pg.wait_for_timeout(800)
     f = pg.frame_locator('#frame')
-    assert pg.evaluate("location.hash").startswith('#' + ('export.html' if page == 'sli_export.html' else page))     # the old export page only redirects
+    assert pg.evaluate("location.hash").startswith('#' + ('quantity_tracker.html' if page == 'sli_export.html' else page))     # the old export page's address
     # the phone "Menu" link is hidden (the sidebar replaces it) and the desktop layout is on even though the frame is < 1280px
     assert f.locator('a[href="index.html"]:visible').count() == 0
     if pg.evaluate("!!document.getElementById('frame').contentDocument.querySelector('link[href$=\"lib/desktop.css\"]')"):

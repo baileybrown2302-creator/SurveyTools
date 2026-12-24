@@ -86,3 +86,14 @@ def test_scanned_run_with_several_circuits(new_page):
     # the conduit is counted once for the run, the wires of its circuits are added up
     assert got == {'0801': [16, {'3" CONDUIT': 16, '#6 CONDUCTOR': 16 * 5}], '0802': [144, {'2" CONDUIT': 144, '#8 CONDUCTOR': 144 * 7}],
                    '0803': [57, {'3" CONDUIT': 57 * 2, '#8 CONDUCTOR': 57 * 7, '#6 CONDUCTOR': 57 * 4}]}
+
+
+def test_modified_service_under_a_longer_header_and_doubled_head_letters(new_page):
+    pg = new_page(1280); pg.goto(pg.base + 'schedules.html')
+    pg.add_script_tag(url=pg.base + 'lib/sliexport.js')
+    # "MODIFY EXISTING SERVICE" with a black X is new work; the same X in green is not
+    item = "{ kind: 'pedestal', itemNo: 'SP-04a', existing: true, fields: { TYPE: 'UNDERGROUND', 'MODIFY EXISTING SERVICE': 'X', EX: 'X' }, sub: [], greenCells: %s }"
+    comps = lambda green: pg.evaluate("FTSli.components(" + item % green + ").map(c => [c.component, c.qty])")
+    assert comps("['#', 'EX']") == [['MODIFY SERVICE PEDESTAL', 1]] and comps("['#', 'EX', 'MODIFY EXISTING SERVICE']") == []
+    # OCR doubles a letter in a signal head's type; anything else is left as read
+    assert pg.evaluate("['2wW3cC', '1w4cC', '2W3C/4C', '1W3C', 'B'].map(FTSched.headType)") == ['2W3C', '1W4C', '2W3C/4C', '1W3C', 'B']

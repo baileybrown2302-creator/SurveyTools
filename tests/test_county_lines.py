@@ -116,7 +116,7 @@ def test_county_line_printed_on_the_plans(new_page):
 
 def test_main_pages_ask_too(new_page):
     pg = new_page(); pg.goto(pg.base + 'breakouts.html'); pg.wait_for_function("typeof ftSaveProject === 'function'"); pg.evaluate(COUNTY, P)
-    for page in ('breakouts', 'export'):
+    for page in ('breakouts', 'export', 'desktop/app/quantity_tracker'):
         pg.goto(pg.base + f'{page}.html?project={P}'); pg.wait_for_selector(ASK)
     pg.goto(pg.base + 'planset.html'); pg.wait_for_function("projects.length > 0")
     pg.evaluate("P => { projId = P; res = { sl: [] }; showDone(['x'], [], { aeb: true }); }", P); pg.wait_for_selector(ASK)

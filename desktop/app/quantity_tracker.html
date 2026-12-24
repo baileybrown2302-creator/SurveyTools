@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en" data-ftd-width="1280">
+<head>
+<script src="../desktop_frame.js"></script>
+<script src="lib/ft-ui.js"></script>
+<script>if(localStorage.getItem('ft_theme')==='high-contrast')document.documentElement.setAttribute('data-theme','high-contrast');</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1a1a2e">
+  <link rel="icon" type="image/png" href="icon.png">
+  <script src="db.js"></script>
+  <script src="lib/alignments.js"></script>
+  <script src="lib/schedules.js"></script>
+  <script src="lib/ocrsnip.js"></script>
+  <script src="lib/xlsxwrite.js"></script>
+  <script src="lib/structlists.js"></script>
+  <script src="lib/sliexport.js"></script>
+  <script src="lib/slipanel.js"></script>
+  <script src="lib/breakouts.js"></script>
+  <script src="lib/ctyask.js"></script>
+  <script src="lib/bkask.js"></script>
+  <script src="lib/overlap.js"></script>
+  <script src="lib/sumsheets.js"></script>
+  <script src="lib/structexport.js"></script>
+  <script src="lib/qtynav.js"></script>
+  <title>Quantity Tracker Exports — Field Tools</title>
+  <!-- OFFICE VERSION ONLY. Edit it in desktop/pages/; tools/build_desktop.py copies it into desktop/app/, where its lib/ files are.
+       Everything for the quantity tracker's import on one page: the AEB and the plan sheets go in at the top, the SLI files come out at
+       the bottom. The PDFs are read and saved by Plan Set Import (planset.html?then=tracker), open in a frame over this page. The checks,
+       bid items and files are lib/slipanel.js, shared with export.html. Only SLI for now; other files for the tracker would be more steps here. -->
+  <style>
+    :root {
+      --bg-primary:#f3f4f6;--bg-secondary:#ffffff;--bg-tertiary:#f9fafb;
+      --text-primary:#111827;--text-secondary:#374151;--text-tertiary:#6b7280;--text-muted:#9ca3af;
+      --border-primary:#e5e7eb;--border-secondary:#d1d5db;
+      --accent-blue:#3b82f6;--accent-green:#16a34a;--accent-red:#ef4444;--accent-amber:#f59e0b;
+      --input-bg:#ffffff;--input-border:#d1d5db;
+      --warn-bg:#fffbeb;--warn-border:#fcd34d;--warn-text:#92400e;--ok-bg:#f0fdf4;--ok-border:#86efac;--ok-text:#166534;
+    }
+    [data-theme="high-contrast"] {
+      --bg-primary:#000;--bg-secondary:#0a0a0a;--bg-tertiary:#111;--text-primary:#fff;--text-secondary:#f0f0f0;--text-tertiary:#ccc;--text-muted:#999;
+      --border-primary:#333;--border-secondary:#444;--input-bg:#111;--input-border:#555;--warn-bg:#2a2000;--warn-border:#a16207;--warn-text:#fcd34d;
+      --ok-bg:#052e16;--ok-border:#166534;--ok-text:#86efac;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg-primary);color:var(--text-primary);min-height:100vh;padding-bottom:60px;}
+    .hidden{display:none!important;}
+    .top-nav{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bg-secondary);border-bottom:1px solid var(--border-primary);position:sticky;top:0;z-index:20;}
+    .nav-back{color:var(--accent-blue);text-decoration:none;font-weight:600;}
+    .nav-title{flex:1;font-weight:800;font-size:1.05em;}
+    .content{padding:12px 14px;max-width:1200px;margin:0 auto;}
+    .btn{border:0;border-radius:9px;padding:9px 14px;font-weight:700;font-size:0.9em;cursor:pointer;font-family:inherit;}
+    .btn-primary{background:var(--accent-blue);color:#fff;}
+    .btn-secondary{background:var(--bg-tertiary);color:var(--text-primary);border:1px solid var(--border-secondary);}
+    .btn:disabled{opacity:.45;cursor:default;}
+    .input{width:100%;padding:8px 10px;border:1.5px solid var(--input-border);border-radius:8px;background:var(--input-bg);color:var(--text-primary);font-size:15px;font-family:inherit;}
+    .proj-row{display:flex;gap:8px;align-items:center;margin-bottom:12px;}
+    .proj-row select{flex:1;max-width:520px;}
+    .panel{background:var(--bg-secondary);border:1px solid var(--border-primary);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
+    .panel h2{font-size:1em;font-weight:800;margin-bottom:6px;display:flex;align-items:center;gap:8px;}
+    .panel h2 .n{background:var(--accent-blue);color:#fff;border-radius:999px;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:.8em;}
+    .muted{color:var(--text-tertiary);font-size:0.85em;line-height:1.45;}
+    .box{border-radius:9px;padding:9px 11px;margin:8px 0;font-size:.9em;}
+    .box.warn{background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-text);}
+    .box.ok{background:var(--ok-bg);border:1px solid var(--ok-border);color:var(--ok-text);}
+    .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+    table.t{width:100%;border-collapse:collapse;font-size:.86em;margin-top:6px;}
+    table.t th{background:var(--bg-tertiary);text-align:left;padding:6px 7px;color:var(--text-secondary);font-size:.92em;white-space:nowrap;position:sticky;top:0;}
+    table.t td{padding:5px 7px;border-top:1px solid var(--border-primary);vertical-align:top;font-variant-numeric:tabular-nums;}
+    table.t td.num{text-align:right;}
+    table.t input{padding:4px 6px;font-size:14px;width:120px;}
+    .scroll{max-height:420px;overflow:auto;border:1px solid var(--border-primary);border-radius:9px;}
+    .green{color:#15803d;font-weight:700;}
+    .tag{display:inline-block;border-radius:6px;padding:1px 6px;font-size:.78em;font-weight:700;background:var(--bg-tertiary);border:1px solid var(--border-secondary);}
+    .tag.sugg{border-color:#93c5fd;color:#1d4ed8;}
+    .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:0.9em;opacity:0;transition:.25s;z-index:200;pointer-events:none;}
+    .toast.show{opacity:1;}
+    .exp-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}
+    .cands{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px;}
+    .cand{background:var(--bg-tertiary);border:1px solid var(--border-secondary);border-radius:7px;padding:3px 7px;font-size:12px;cursor:pointer;color:var(--text-primary);text-align:left;}
+    .cand:hover{border-color:var(--accent-blue);}
+    .cand-none{display:block;font-size:12px;margin-top:3px;}
+    .drops{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px;} @media(max-width:700px){.drops{grid-template-columns:1fr;}}
+    .spot{border:2px dashed var(--border-secondary);border-radius:12px;padding:14px;background:var(--bg-tertiary);display:flex;flex-direction:column;gap:6px;align-items:flex-start;}
+    .spot.over{border-color:var(--accent-blue);}
+    .spot h3{font-size:1em;font-weight:800;}
+    .spot .have{font-size:.88em;color:var(--text-secondary);}
+    .pick{display:flex;align-items:center;gap:8px;font-size:.88em;font-weight:600;overflow-wrap:anywhere;}
+    .pick button{border:0;background:none;color:var(--accent-red);font:inherit;font-weight:700;cursor:pointer;padding:4px 6px;}
+    label.btn{display:inline-flex;align-items:center;}
+    #reader{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;background:var(--bg-primary);}
+    #readerBar{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg-secondary);border-bottom:1px solid var(--border-primary);}
+    #readerBar b{flex:1;}
+    #reader iframe{flex:1;width:100%;border:0;}
+  </style>
+<link rel="stylesheet" href="lib/desktop.css">
+<script src="lib/desktop.js"></script>
+<link rel="stylesheet" href="lib/ft-ui.css">
+</head>
+<body>
+<div class="top-nav">
+  <a href="index.html" class="nav-back">‹ Menu</a>
+  <span class="nav-title">Quantity Tracker Exports</span>
+</div>
+
+<div class="content">
+  <div class="proj-row"><select class="input" id="projSel" onchange="selectProject(this.value)" aria-label="Project"></select></div>
+  <div id="savedBox" class="box ok hidden"></div>
+  <div id="planAlBox" class="box warn hidden"></div>
+
+  <div class="panel" id="upPanel">
+    <h2><span class="n">1</span>AEB and plan sheets</h2>
+    <p class="muted">Add the AEB, the plan sheets, or both, then read them. You see what was found before anything is saved.</p>
+    <div class="drops">
+      <div class="spot" data-k="aeb"><h3>AEB</h3><div class="have" id="haveAeb"></div><div class="picks"></div>
+        <label class="btn btn-secondary" for="aebInput">Choose the AEB PDF</label><input type="file" id="aebInput" class="hidden" accept="application/pdf,.pdf" onchange="picked('aeb', this)"><span class="muted">or drag it here</span></div>
+      <div class="spot" data-k="plans"><h3>Plan sheets</h3><div class="have" id="havePlans"></div><div class="picks"></div>
+        <label class="btn btn-secondary" for="plansInput">Choose the plan PDFs</label><input type="file" id="plansInput" class="hidden" accept="application/pdf,.pdf" multiple onchange="picked('plans', this)"><span class="muted">or drag them here, one or more</span></div>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="btn btn-primary" id="readBtn" onclick="readPdfs()" disabled>Read the PDFs</button><span class="muted" id="readHint"></span></div>
+  </div>
+
+  <div id="mainArea" class="hidden">
+    <div class="panel"><h2><span class="n">2</span>Check what was read</h2><div id="checkArea"></div><div id="overlaps"></div></div>
+    <div class="panel"><h2><span class="n">3</span>Bid items</h2><div id="bidArea"></div></div>
+    <div class="panel"><h2><span class="n">4</span>Breakouts</h2><div id="bkArea"></div><div id="bkAsk"></div></div>
+    <div class="panel" id="expPanel">
+      <h2><span class="n">5</span>SLI files for the tracker</h2>
+      <p class="muted" id="sliLine"></p>
+      <div id="sliWarn"></div>
+      <div class="exp-btns" id="expBtns"></div>
+      <h3 style="font-size:.92em;margin:16px 0 6px">What is in the files</h3>
+      <div id="summary"></div>
+      <div class="row" style="margin-top:10px"><a class="btn btn-secondary" id="mapLink" href="stationing.html">Schedule items on the map</a><a class="btn btn-secondary" id="schedLink" href="schedules.html">Open Schedules</a></div>
+    </div>
+  </div>
+</div>
+<div id="reader" class="hidden"><div id="readerBar"><b>Reading the AEB and plan sheets</b><button class="btn btn-secondary" id="readerClose" onclick="closeReader()">Back to Quantity Tracker Exports</button></div></div>
+<datalist id="bidList"></datalist>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const NEW = '__new';                                   // "New project", the same value as in Plan Set Import
+let projects = [], projId = '', conf = {}, run = 0;
+let picks = { aeb: [], plans: [] };                    // PDFs chosen, not read yet
+const $ = id => document.getElementById(id);
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let _tt; function showToast(m, ms = 2600) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), ms); }
+const plural = FTStructX.plural;
+
+// ── Project ──
+async function init(want) {
+  projects = (await ftGetAllProjects()).filter(p => !p.archived).sort((a, b) => ftProjectTitle(a).localeCompare(ftProjectTitle(b)));
+  conf = (await ftGetSetting('ftSliExport', null)) || {};
+  $('projSel').innerHTML = projects.map(p => `<option value="${escHtml(p.id)}">${escHtml(ftProjectTitle(p))}</option>`).join('') + `<option value="${NEW}">＋ New project from these PDFs</option>`;
+  const qp = new URLSearchParams(location.search).get('project');
+  await selectProject([want, qp, conf.projId].find(id => id && projects.some(p => p.id === id)) || (projects[0] ? projects[0].id : NEW));
+}
+async function selectProject(id) {
+  projId = id; $('projSel').value = id; $('savedBox').classList.add('hidden');
+  if (id !== NEW) {
+    conf.projId = id; await ftSetSetting('ftSliExport', conf);
+    $('schedLink').href = FTQty.url('schedules.html', id); $('mapLink').href = FTQty.url('stationing.html', id, '&tab=nav&fit=sched&back=tracker');
+  }
+  await reload();
+}
+async function reload() {
+  const id = projId;
+  if (id === NEW) {
+    $('mainArea').classList.add('hidden'); $('planAlBox').classList.add('hidden');
+    $('haveAeb').textContent = $('havePlans').textContent = 'You fill in the project\u2019s numbers before saving.'; drawPicks(); return;
+  }
+  const [{ items, contracts }, rec, sp] = await Promise.all([FTSliPanel.load({ projId: id, project: projects.find(p => p.id === id), conf }), ftGetStructureLists(id), ftGetScheduleProject(id)]);
+  if (id !== projId) return;
+  FTStructX.useAeb(contracts);
+  const notes = ((rec && rec.lists) || []).filter(L => L.kind === 'lighting').reduce((s, L) => s + L.rows.length, 0), last = ((sp && sp.imports) || []).slice(-1)[0];
+  $('haveAeb').innerHTML = contracts.length ? '&#10003; In this project: ' + contracts.map(c => `contract ${escHtml(c.contractNo || c.projectNo || 'without a number')}, ${plural((c.breakouts || []).length, 'breakout')}`).join('; ') : 'None in this project yet.';
+  $('havePlans').innerHTML = items.length || notes ? `&#10003; In this project: ${plural(items.length, 'schedule item')}${notes ? ` and ${plural(notes, 'SLI structure list note')}` : ', no SLI structure list'}${last && last.file ? ` (${escHtml(last.file)}, ${escHtml(new Date(last.at).toLocaleDateString())})` : ''}` : 'None in this project yet.';
+  $('mainArea').classList.toggle('hidden', !items.length);
+  $('sliLine').textContent = `One Excel file per discipline, with ${notes ? 'the schedule tabs, the quantities and the SLI structure list' : 'the schedule tabs and the quantities'}. They go to your Downloads folder; pick them there in the tracker.`;
+  drawPicks(); FTSliPanel.render(); await renderOpen();
+}
+// What is still open: the breakouts of the SLI lines, and a reminder next to the export buttons
+async function renderOpen() {
+  const mine = ++run, b = await FTBreak.load(projId).catch(e => { console.error(e); return null; });
+  if (mine !== run) return;
+  if (b) FTCtyAsk.auto(b, { onChange: renderOpen });      // is the station of each county line right?
+  // items on more than one schedule: counted once, under the one they are paid under (lib/overlap.js)
+  FTSliPanel.counted(b); FTOverlap.render($('overlaps'), b, { onChange: renderOpen });
+  const twice = FTOverlap.open(b);
+  const lines = b ? b.lines.filter(l => l.src === 'sched' || l.kindOf === 'lighting').map(l => b.res.get(l.id)) : [], none = lines.filter(r => !r.how).length, check = lines.filter(r => r.check).length;
+  const bk = [none ? plural(none, 'SLI line') + ' without a breakout' : '', check ? plural(check, 'SLI line') + ' to check' : ''].filter(Boolean).join(' and '), noAeb = !b || !b.breakouts.length;
+  $('bkArea').innerHTML = !b ? '<div class="box warn">The breakouts could not be worked out. Open Breakouts to see why.</div>'
+    : noAeb ? '<div class="box warn">Add the AEB in step 1 to get a breakout on every line.</div>'
+    : bk ? `<div class="box warn">${bk}. <a href="${FTQty.url('breakouts.html', projId)}"><b>Go to Breakouts</b></a></div>` : '<div class="box ok">&#10003; Every SLI line has a breakout.</div>';
+  // schedule lines with no new quantity whose neighbors are in different breakouts (lib/bkask.js)
+  if (window.FTBkAsk && b && !noAeb) FTBkAsk.render($('bkAsk'), b, { onChange: renderOpen }); else $('bkAsk').innerHTML = '';
+  const ask = window.FTBkAsk && b && !noAeb ? FTBkAsk.open(b) : 0;
+  const open = [FTSliPanel.open().text, twice ? plural(twice, 'item') + ' on two schedules to pick' : '', noAeb ? 'no AEB' : bk, ask ? plural(ask, 'breakout question') + ' to answer' : ''].filter(Boolean).join(', ');
+  $('sliWarn').innerHTML = open ? `<div class="box warn">Still open above: ${open}. You can export anyway.</div>` : '<div class="box ok">&#10003; Nothing left to check.</div>';
+}
+FTSliPanel.setup({ changed: renderOpen, reload, importAeb: () => $('aebInput').click() });
+
+// ── The two spots for PDFs ──
+const isPdf = f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
+function addPdfs(k, list) {
+  const fs = [...list].filter(isPdf); if (!fs.length) { if (list.length) showToast('Only PDF files can be read here'); return; }
+  picks[k] = k === 'aeb' ? fs.slice(0, 1) : picks[k].concat(fs.filter(f => !picks[k].some(x => x.name === f.name && x.size === f.size)));
+  drawPicks();
+}
+function picked(k, inp) { addPdfs(k, inp.files); inp.value = ''; }
+function drawPicks() {
+  for (const s of document.querySelectorAll('.spot')) s.querySelector('.picks').innerHTML = picks[s.dataset.k].map((f, i) => `<div class="pick"><span>${escHtml(f.name)}</span><button type="button" data-i="${i}" aria-label="Remove ${escHtml(f.name)}">Remove</button></div>`).join('');
+  const n = picks.aeb.length + picks.plans.length;
+  $('readBtn').disabled = !n; $('readBtn').textContent = n > 1 ? `Read the ${n} PDFs` : n ? 'Read the PDF' : 'Read the PDFs';
+  $('readHint').textContent = n ? projId === NEW ? 'Saved as a new project.' : 'Saved to the project picked above.' : '';
+}
+document.querySelector('.drops').addEventListener('click', e => { const b = e.target.closest('.pick button'); if (b) { picks[b.closest('.spot').dataset.k].splice(+b.dataset.i, 1); drawPicks(); } });
+const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files'), spotAt = e => e.target.closest && e.target.closest('.spot');
+const over = s => document.querySelectorAll('.spot').forEach(x => x.classList.toggle('over', x === s));
+document.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); over(spotAt(e)); } });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) over(null); });
+document.addEventListener('drop', e => {          // beside the spots nothing happens, so a stray file doesn't open in the tab
+  if (!hasFiles(e)) return; e.preventDefault(); over(null);
+  const s = spotAt(e); if (s) addPdfs(s.dataset.k, e.dataTransfer.files); else showToast('Drop it on AEB or on Plan sheets');
+});
+
+// ── Reading: Plan Set Import, in a frame over this page ──
+let reader = null;
+const inReader = expr => { try { return reader.contentWindow.eval(expr); } catch (e) { return undefined; } };
+window.ftReader = () => reader && reader.contentWindow;     // the Office shell keeps this page loaded while it reads (parkReading)
+function readPdfs() {
+  const fs = [...picks.aeb, ...picks.plans]; if (!fs.length || reader) return;
+  reader = document.createElement('iframe'); reader.title = 'Read the AEB and plan sheets';
+  reader.src = 'planset.html?then=tracker' + (projId === NEW ? '' : '&project=' + encodeURIComponent(projId));
+  const fr = reader;
+  fr.onload = () => {
+    const w = fr.contentWindow, d = w.document, css = d.createElement('style');
+    css.textContent = '.top-nav,#bgBtn{display:none!important}'; d.head.appendChild(css);     // its menu; the sidebar opens the other tools
+    const until = Date.now() + 15000;
+    (function tick() {        // once its project list is there: the project picked here, then the files
+      if (fr !== reader) return;
+      if (d.querySelector(`#projSel option[value="${NEW}"]`)) { d.getElementById('projSel').value = projId; w.projectChanged(); w.pdfPicked({ files: fs, value: '' }); }
+      else if (Date.now() < until) setTimeout(tick, 60);
+      else { dropReader(); showToast('The PDF reader did not open. Try again.', 5000); }
+    })();
+  };
+  $('reader').appendChild(fr); $('reader').classList.remove('hidden'); document.body.style.overflow = 'hidden';
+}
+// Taking the frame away stops writes that are still on their way to the database, so wait for them: a write over every store has to wait its turn
+async function settled() {
+  const db = await ftOpenDB();
+  await new Promise((res, rej) => { const tx = db.transaction([...db.objectStoreNames], 'readwrite'); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+}
+function dropReader() { if (reader) reader.remove(); reader = null; $('reader').classList.add('hidden'); document.body.style.overflow = ''; }
+async function closeReader() {
+  if (inReader("$('saveBtn').disabled")) { showToast('Still saving. This page comes back by itself when it is done.', 4000); return; }
+  const saved = inReader("!$('step4').classList.contains('hidden')");      // saved, but with a problem: it stayed open to show it
+  if (!saved && inReader('busy || !!res') && !confirm('Nothing from these PDFs is saved yet. Stop and go back?')) return;
+  const id = saved ? inReader('projId') : ''; if (saved) await settled(); dropReader();
+  if (saved) { picks = { aeb: [], plans: [] }; await init(id); }
+}
+// Called by planset.html (?then=tracker) after everything was saved
+window.trackerSaved = async (id, done) => {
+  await settled();
+  dropReader(); picks = { aeb: [], plans: [] };
+  await init(id);
+  $('savedBox').innerHTML = '&#10003; Saved: ' + escHtml(done.join('; ')) + '.'; $('savedBox').classList.remove('hidden'); window.scrollTo(0, 0);
+};
+
+init().catch(e => { console.error(e); showToast('Could not load: ' + e.message, 5000); });
+</script>
+</body>
+</html>
