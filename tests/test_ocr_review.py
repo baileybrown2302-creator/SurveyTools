@@ -203,7 +203,7 @@ def test_joined_rows_are_split_automatically_and_by_hand(new_page):
     pg.evaluate(f"""(async () => {{ await ftSaveScheduleItem({{ id: '{P}|Lighting|conduit|052324', projectId: '{P}', schedule: 'Lighting', kind: 'conduit', itemNo: '052324',
       from: 'PULL BOX (05f) PULL BOX (05c)', to: 'PULL BOX (05q) PULL BOX (05r)', fields: {{}}, sub: [], flags: [], status: 'installed', history: [{{ status: 'installed', at: '2026-12-20' }}], note: 'n', photos: 0 }}); await reload(); }})()""")
     pg.evaluate(f"openItem('{P}|Lighting|conduit|052324')")
-    pg.click('#itemSheet >> text=Split it')
+    pg.click('#itemSheet >> text=Correct it from the sheet')
     pg.wait_for_selector('.ftrv')
     pg.click('.ftrv [data-a="split"]')
     pg.wait_for_function("document.querySelector('.ftrv-n') && /of 2/.test(document.querySelector('.ftrv-n').textContent)")
@@ -213,3 +213,31 @@ def test_joined_rows_are_split_automatically_and_by_hand(new_page):
     assert set(db) == {'0523', '0524'}, list(db)
     assert db['0523']['status'] == 'installed' and db['0523']['note'] == 'n' and db['0523']['from'] == 'PULL BOX (05f)'
     assert db['0524']['status'] == 'not_started' and db['0524']['to'] == 'PULL BOX (05r)'
+
+
+def test_existing_marks_read_by_ocr_and_corrected_in_the_review(new_page):
+    # on a scanned set (Bailey's 4560 plans, not in the repo) OCR read EX. X's as "xX" / "XX", and missed faint green ones
+    pg = new_page(); open_schedules(pg)
+    r = pg.evaluate("""(() => {
+      const row = { cells: { 1: 'xX', 2: 'XX', 3: '', 4: '', 5: 'X.', 6: 'C' }, exInk: [3] };
+      const seen = FTSched.settleExMarks(row, [1, 2, 3, 4, 5, 6]);
+      return { cells: row.cells, seen }; })()""")
+    assert r['cells'] == {'1': 'X', '2': 'X', '3': 'X', '4': '', '5': 'X', '6': 'C'} and r['seen'] == [3]
+    import_pdf(pg, TEXT_PDF, '1')
+    # a row the reader was sure of: the pencil opens it; Existing can be set from the sheet
+    i = pg.evaluate("preview.findIndex(i => i.kind === 'pullbox' && !i.existing && !i.flags.length)")
+    pg.eval_on_selector_all('#pvTable .pv-split', f'(bs, i) => bs.find(b => b.getAttribute("onclick") === "pvReview(" + i + ")").click()', i)
+    pg.wait_for_selector('.ftrv')
+    assert field(pg, 'existing').input_value() == 'No'
+    pg.locator('.ftrv-f:has(input[data-k="existing"]) .ftrv-opts button', has_text='Yes').click()
+    pg.click('.ftrv [data-a="save"]')
+    assert pg.evaluate(f"preview[{i}].existing") is True
+    # a row flagged because the X was only seen as ink: Existing is the box to check
+    j = pg.evaluate("preview.findIndex((x, k) => k !== %d && x.kind === 'pullbox' && !x.flags.length)" % i)
+    pg.evaluate(f"preview[{j}].existing = true; preview[{j}].flags.push('EX. mark seen but not read: check existing'); renderPreview()")
+    pg.eval_on_selector_all('#pvTable .pv-split', f'(bs, i) => bs.find(b => b.getAttribute("onclick") === "pvReview(" + i + ")").click()', j)
+    pg.wait_for_selector('.ftrv')
+    assert pg.locator('.ftrv-f.bad input[data-k="existing"]').count() == 1 and field(pg, 'existing').input_value() == 'Yes'
+    field(pg, 'existing').fill('No')
+    pg.click('.ftrv [data-a="save"]')
+    assert pg.evaluate(f"[preview[{j}].existing, preview[{j}].flags.length]") == [False, 0]
