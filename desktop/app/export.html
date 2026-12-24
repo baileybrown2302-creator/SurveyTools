@@ -16,6 +16,7 @@
   <script src="lib/structlists.js"></script>
   <script src="lib/sliexport.js"></script>
   <script src="lib/breakouts.js"></script>
+  <script src="lib/ctyask.js"></script>
   <script src="lib/bkask.js"></script>
   <script src="lib/sumsheets.js"></script>
   <script src="lib/structexport.js"></script>
@@ -263,6 +264,7 @@ async function renderTrack() {
   const run = ++trackRun, b = await FTBreak.load(projId).catch(e => { console.error(e); return null; });
   if (run !== trackRun) return;
   bk = b;
+  if (b) FTCtyAsk.auto(b, { onChange: renderTrack });      // is the station of each county line right?
   FTBkAsk.render($('quiet'), bk);
   const c = bk && bk.breakouts.length && bk.lines.length ? FTBreak.count(bk) : null;
   $('bkExp').disabled = !c;

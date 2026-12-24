@@ -24,6 +24,9 @@
   <script src="lib/ocrsnip.js"></script>
   <script src="lib/qtynav.js"></script>
   <script src="lib/aebread.js"></script>
+  <script src="lib/sliexport.js"></script>
+  <script src="lib/breakouts.js"></script>
+  <script src="lib/ctyask.js"></script>
   <title>Plan Set Import — Field Tools</title>
   <style>
     :root {
@@ -236,8 +239,9 @@ let projects = [], projId = '', pdfDoc = null, pdfName = '', pdfKey = '', cancel
 // an AEB what was read (aeb). The globals below are the plan set shown in step 2 (files[cur]); showFile() swaps them.
 // While reading and in the results, pdfDoc is all the plan sets put end to end (joinPlans) and cur is -1.
 let files = [], cur = -1, shown = -1, joined = [];
-let lcFound = [], schFound = [], slFound = [], slCache = {}, planNotes = [], structTitles = [], cover = null, res = null;   // res: what was read, see readAll()
+let lcFound = [], schFound = [], slFound = [], slCache = {}, planNotes = [], ctyMarks = [], structTitles = [], cover = null, res = null;   // res: what was read, see readAll()
 // cover: the manual editions listed on the title sheet (FTManuals.readCover)
+// ctyMarks: county lines printed with their station (FTPlans.countyMarks), for the county line question after saving
 // planNotes: the note legend of each plan sheet [{ page, sheet, notes }], for the structure lists' offsets
 // structTitles: title blocks of the bridge / structure plan sheets [{ page, sheet, no, label, title }], to name the structures
 
@@ -408,7 +412,7 @@ async function scanFile(x) {
 // Keep what is on screen with its file / show another file's sheets
 function stash() {
   const x = files[cur]; if (!x || x.kind !== 'plans') return;
-  x.st = { lcFound, schFound, slFound, slCache, planNotes, structTitles, cover };
+  x.st = { lcFound, schFound, slFound, slCache, planNotes, ctyMarks, structTitles, cover };
   x.pages = { lc: $('lcPages').value, sch: $('schPages').value, sl: $('slPages').value };
   x.status = $('scanStatus').textContent; x.ocrBtn = $('ocrSearchBtn').classList.contains('hidden') ? '' : $('ocrSearchBtn').textContent;
 }
@@ -418,7 +422,7 @@ function showFile(i) {
   $('sheetCards').classList.toggle('hidden', cur < 0); $('lastStop').classList.toggle('hidden', cur < 0 || !x.lastStop); if (cur >= 0) $('lastStop').textContent = x.lastStop || '';
   if (cur < 0) { pdfDoc = null; pdfName = pdfKey = ''; $('ocrSearchBtn').classList.add('hidden'); $('fileLine').textContent = projTitle(); drawFiles(); return; }
   pdfDoc = x.doc; pdfName = x.name; pdfKey = x.key;
-  ({ lcFound, schFound, slFound, slCache, planNotes, structTitles, cover } = x.st || { lcFound: [], schFound: [], slFound: [], slCache: {}, planNotes: [], structTitles: [], cover: null });
+  ({ lcFound, schFound, slFound, slCache, planNotes, ctyMarks, structTitles, cover } = x.st || { lcFound: [], schFound: [], slFound: [], slCache: {}, planNotes: [], ctyMarks: [], structTitles: [], cover: null });
   showFound();
   if (x.pages) for (const k of ['lc', 'sch', 'sl']) $(k + 'Pages').value = x.pages[k];
   $('scanStatus').textContent = x.status || '';
@@ -523,7 +527,8 @@ async function scanText(pdf) {
         sl.push({ page: p, sheet: t.sheet, label: `Rebar lists${t.label ? ' of ' + t.label : ''}`, rows: t.tables.reduce((s, x) => s + x.bars.length, 0), rebar: true }); return; } }
       catch (e) { console.warn('rebar page ' + p, e); }
     }
-    const c = FTPlans.classify(FTPlans.groupLines(tx.items));
+    const lines = FTPlans.groupLines(tx.items), c = FTPlans.classify(lines);
+    ctyMarks.push(...FTPlans.countyMarks(lines, p, c.control || c.alignment));
     if (c.control || c.alignment) lc.push({ page: p, control: c.control, alignment: c.alignment });
     const s = FTSched.sheetOfPage(tx, p); if (s) sch.push(s);
     if (FTStruct.isBridgeSheet(tx.items)) {
@@ -646,6 +651,7 @@ async function readAll() {
   structTitles = joined.flatMap(e => shift(e.x.st.structTitles, e.base));
   planNotes = []; for (const e of [...joined].sort((a, b) => b.x.at - a.x.at)) { const have = new Set(planNotes.map(n => n.sheet)); planNotes.push(...shift(e.x.st.planNotes, e.base).filter(n => !have.has(n.sheet))); }   // the newer set's notes for a sheet in both
   const cv = covers[0] || joined.find(e => e.x.st.cover); cover = cv ? { ...cv.x.st.cover, page: cv.x.st.cover.page ? cv.x.st.cover.page + cv.base : 0 } : null;
+  const marks = joined.flatMap(e => shift(e.x.st.ctyMarks || [], e.base));
   setBusy(true);
   const st = t => { $('scanStatus').textContent = fixPages(t); };
   const stopped = t => { showFile(back >= 0 ? back : files.findIndex(x => x.kind === 'plans')); $('scanStatus').textContent = t; };
@@ -681,6 +687,7 @@ async function readAll() {
     if (plans.length && !cancelled && !(cover && (cover.items.length || cover.ocr))) await scanCover(st);
     if (one && cover) plans[0].st.cover = cover;
     if (cancelled) { stopped('Stopped.'); setBusy(false); return; }
+    r.ctyMarks = marks.concat(((r.lc && r.lc.ctyMarks) || []).filter(m => !marks.some(o => o.page === m.page && o.sta === m.sta)));      // read by OCR on a scanned sheet
     r.secs = Math.round((Date.now() - t0) / 1000);
     await loadProjectData(r);
     if (!cancelled) await planAlignments(r, st);
@@ -1289,6 +1296,15 @@ function showDone(done, errs, what) {
   $('doneLinks').innerHTML = links.join('');
   show('step4');
   showToast(errs.length ? 'Saved, with problems' : 'Saved', 3000);
+  if (what.sl || what.sum || what.sch || what.aeb) askCountyLines(projId);
+}
+// The county lines that what was just saved points to: is each station right?
+async function askCountyLines(id) {
+  try {
+    const b = await FTBreak.load(id), marks = ((res && res.ctyMarks) || []).map(({ page, ...m }) => ({ ...m, where: pageLabel(page) }));
+    if (marks.length) { b.rec.marks = marks; FTBreak.rebuild(b); await ftSaveBreakouts(b.rec); }
+    if (id === projId && !$('step4').classList.contains('hidden')) FTCtyAsk.auto(b, { onChange: () => showToast('County line saved') });
+  } catch (e) { console.error('[county lines]', e); }
 }
 
 window.addEventListener('ftdesktopchange', () => {});

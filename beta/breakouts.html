@@ -20,6 +20,7 @@
   <script src="lib/xlsxwrite.js"></script>
   <script src="lib/sliexport.js"></script>
   <script src="lib/breakouts.js"></script>
+  <script src="lib/ctyask.js"></script>
   <script src="lib/bkask.js"></script>
   <script src="lib/qtynav.js"></script>
   <title>Bid Items (AEB) — Field Tools</title>
@@ -193,7 +194,7 @@ async function init() {
   $('projSel').value = projId; $('grpBy').value = by;
   await load(); foldBids();
 }
-const foldBids = () => { $('bkPanel').classList.toggle('shut', !ctx || !ctx.guess.length); $('biPanel').classList.toggle('shut', !ctx || !ctx.lines.some(l => l.component && !l.bid)); };   // open when something is missing or to be checked
+const foldBids = () => { $('bkPanel').classList.toggle('shut', !ctx || !(ctx.guess.length || FTCtyAsk.pending(ctx).length)); $('biPanel').classList.toggle('shut', !ctx || !ctx.lines.some(l => l.component && !l.bid)); };   // open when something is missing or to be checked
 const saveView = () => ftSetSetting('ftBreakView', { projId, by });
 async function load() {
   ctx = projId ? await B.load(projId) : null; open.clear(); sel.clear(); show = 'all'; bkF = '';
@@ -207,7 +208,7 @@ async function load() {
   if (e) { renderBulk(); return; }
   $('bidList').innerHTML = ctx.bidItems.map(b => `<option value="${esc(b.bidItem)}">${esc(b.description)}</option>`).join('');
   if (!ctx.lines.some(l => l.src === src)) src = 'all';
-  render();
+  render(); FTCtyAsk.auto(ctx, { onChange: ctySaved });
 }
 async function save() { try { await ftSaveBreakouts(ctx.rec); } catch (e) { toast('Could not save: ' + e.message, 5000); } }
 
@@ -240,15 +241,15 @@ function renderBreakouts() {
   }
   const same = b => b.ranges.length && !b.wide ? ctx.breakouts.filter(o => o !== b && !o.wide && o.counties.join() === b.counties.join() && B.rangeText(o.ranges) === B.rangeText(b.ranges) && [...b.items.keys()].some(k => o.items.has(k))) : [];
   const noSta = ctx.breakouts.filter(b => !b.ranges.length).length, cos = Object.entries(ctx.counties), nWide = ctx.breakouts.filter(b => b.wide).length;
-  $('bkSum').innerHTML = ctx.guess.length ? `<span class="warn">${ctx.guess.length === 1 ? '1 county' : ctx.guess.length + ' counties'} to check</span>` : cos.length ? cos.map(([c]) => title(c)).join(', ') : noSta ? `${noSta} without stations` : '';
-  // the stretch between two counties that the plans' headings leave open
-  const gaps = []; if (cos.length && !cos.some(([, c]) => c.edited)) for (const [c, o] of cos) for (const x of o.ranges) if (x.t < B.FAR) {
-    const n = cos.flatMap(([d, q]) => q.ranges.filter(y => d !== c && y.a === x.a && y.f >= x.t).map(y => ({ d, f: y.f }))).sort((a, b) => a.f - b.f)[0];
-    if (n && n.f > x.t) gaps.push(`The ${title(c)} / ${title(n.d)} line is somewhere between "${x.a}" ${B.fmtSta(x.t)} and ${B.fmtSta(n.f)}. Tap each county and type the exact station.`); }
+  const toCheck = [[FTCtyAsk.pending(ctx).length, 'county line', 'county lines'], [ctx.guess.length, 'county', 'counties']].filter(x => x[0]).map(([n, a, b]) => `${n} ${n === 1 ? a : b}`);
+  $('bkSum').innerHTML = toCheck.length ? `<span class="warn">${toCheck.join(' and ')} to check</span>` : cos.length ? cos.map(([c]) => title(c)).join(', ') : noSta ? `${noSta} without stations` : '';
+  const gaps = [];
   const lost = new Map(); if (cos.length) for (const l of ctx.lines) if (!l.cty && l.at) for (const x of new Set(l.at.pts.map(p => p.a))) if (x && !cos.some(([, o]) => o.ranges.some(r => r.a === x || !r.a))) lost.set(x, (lost.get(x) || 0) + 1);
   if (lost.size) gaps.push(`${[...lost].map(([x, k]) => `Alignment "${x}" (${plural(k, 'line')})`).join(', ')} isn\u2019t tied to a county. Tap its county and add the alignment there, with no stations if all of it is in that county.`);
   $('cos').innerHTML = (nWide && cos.length ? '<p class="muted" style="margin:6px 0">This AEB gives the whole project\u2019s stations to most breakouts, so the county and the type of work decide.</p>' : '') +
     cos.map(([c, o]) => `<button class="bk" data-co="${esc(c)}"><span class="m"><span class="d">${esc(title(c))}${/CITY/.test(c) ? '' : ' County'}</span><div class="muted">${o.ranges.length ? esc(B.rangeText(o.ranges)) : 'Where it is on the plans is not known'} <span class="tag">${o.edited ? 'edited' : 'from the structure lists'}</span></div></span><span class="muted">Edit</span></button>`).join('') +
+    ctx.ctyLines.map(l => `<div class="${l.ask ? 'box' : 'bk'}" style="${l.ask ? '' : 'cursor:default'}"><span class="m"><b>${esc(title(l.from))} / ${esc(title(l.to))} county line</b> <span>${l.ask && l.sta == null ? `is somewhere between "${esc(l.a)}" ${B.fmtSta(Math.min(l.lo, l.hi))} and ${B.fmtSta(Math.max(l.lo, l.hi))}.` : `${l.ask ? 'looks like it is' : ''} at "${esc(l.a)}" ${B.fmtSta(l.sta)}${l.ask ? '. Is that right?' : ' <span class="tag">confirmed</span>'}`}</span></span>
+      <button class="btn ${l.ask ? 'btn-primary' : 'btn-secondary'}" style="${l.ask ? 'display:block;margin-top:6px' : ''}" data-cl="${esc(l.key)}">${l.ask ? 'Check the station' : 'Change'}</button></div>`).join('') +
     ctx.guess.map(g => `<div class="box"><b>Check: alignment "${esc(g.a)}" looks like it is in ${esc(title(g.c))}${/CITY/.test(g.c) ? '' : ' County'}</b> because ${esc(g.why)}. Its lines use that county until you say otherwise.
       <div class="row" style="margin-top:6px">${[g.c, ...cos.map(([c]) => c).filter(c => c !== g.c)].map((c, i) => `<button class="btn ${i ? 'btn-secondary' : 'btn-primary'}" data-al="${esc(g.a)}" data-in="${esc(c)}">${i ? `No, it is in ${esc(title(c))}` : `Yes, ${esc(title(c))}`}</button>`).join('')}</div></div>`).join('') +
     gaps.map(g => `<div class="box">${esc(g)}</div>`).join('');
@@ -433,7 +434,9 @@ $('bkFold').onclick = () => $('bkPanel').classList.toggle('shut');
 const closeModal = () => $('modal').classList.add('hidden');
 $('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
 $('bks').onclick = e => { const b = e.target.closest('[data-bk]'); if (b) openRanges(b.dataset.bk); };
+const ctySaved = () => { render(); toast('County line saved'); };
 $('cos').onclick = async e => {
+  const cl = e.target.closest('[data-cl]'); if (cl) { FTCtyAsk.open(ctx, { key: cl.dataset.cl, onChange: ctySaved }); return; }
   const t = e.target.closest('[data-al]'); if (t) { ctx.rec.aligns[t.dataset.al] = t.dataset.in; B.rebuild(ctx); render(); await save(); toast(`"${t.dataset.al}" is in ${title(t.dataset.in)}`); return; }
   const b = e.target.closest('[data-co]'); if (b) openCounty(b.dataset.co);
 };

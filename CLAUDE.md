@@ -123,6 +123,8 @@ Finish (once, just before asking the owner to merge):
   devices' copies note by note. Bid items can be done one at a time: always read the status through `FTStruct.noteState`. Installed quantities stay out of the app: the office tracker has them (owner, 2026-12-22).
 - Alignment elements: `{t:'L', s:{x:E,y:N}, e}` or `{t:'C', s, e, c, rot:'cw'|'ccw'}`, plus `staStart`,
   `eqs: [{internal, back, ahead}]`, units `usft`.
+- County lines: the user confirms their stations in a pop-up (`lib/ctyask.js`), saved as `rec.lines` in the breakouts. Suggested station: the sheet 2
+  milepost tabulation ahead of the Location Control sheets (owner, 2026-12-24).
 - Bid contracts link to a project by `pmProjectId`, else by contract number, else by NDOT Project ID (EA).
   `bidContract.projectId` is the **NDOT EA**, not the app's project id.
 - Control point status default is `uncategorized`.
