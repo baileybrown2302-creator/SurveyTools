@@ -8,7 +8,8 @@
        row with sub-rows), columns are the bands between vertical rules;
      • header text gives each column a path ("POLE STATION", "SIGNALS (VEH.) QUAD"), which says what the column holds;
      • cell text comes from the PDF's text layer, or from OCR of the table (rules erased first) when there is none.
-   Rows drawn in green (existing) are marked existing on scanned sheets; text PDFs use the EX. column.
+   Existing work: what is drawn in green on the sheet, cell by cell, else what the EX. column of its group marks
+   (see existingParts). The rest of the row is new work.
    Uses lib/plansheets.js (pdf.js loader, page text, OCR worker). Non-ASCII is written as \uXXXX on purpose. */
 (function (root) {
   'use strict';
@@ -118,7 +119,7 @@
     for (let i = 0, j = 0; j < g.length; i += 4, j++) {
       const r = d[i], gg = d[i + 1], b = d[i + 2];
       g[j] = (r * 3 + gg * 6 + b) / 10;
-      green[j] = gg > r + 40 && gg > b + 30 && gg < 235 ? 1 : 0;
+      green[j] = gg > r + 40 && gg > b + 30 && (gg < 235 || r < 170 && b < 170) ? 1 : 0;   // also pure bright green, but not a pale green fill
     }
     return { gray: g, green, W, H };
   }
@@ -232,7 +233,8 @@
       if (!rw.length) continue;
       // sub-row rules inside the row (partial width)
       const subYs = cluster(H.filter(r => !isFull(r) && r.y > ra + 1.5 && r.y < rb - 1.5).map(r => r.y), 1.5);
-      const row = { y0: ra, y1: rb, cells: {}, sub: [], conf: 100, words: rw.length };
+      const row = { y0: ra, y1: rb, cells: {}, sub: [], conf: 100, words: rw.length, greens: {}, split: new Set() };
+      const subWords = [];
       const byCol = new Map();
       for (const wd of rw) {
         const cx = (wd.x0 + wd.x1) / 2;
@@ -245,7 +247,8 @@
         const c = cols[ci], cmid = (c.x0 + c.x1) / 2;
         const ys = subYs.filter(y => H.some(r => !isFull(r) && near(r.y, y, 1.6) && r.x0 <= cmid && r.x1 >= cmid));
         if (ys.length) {
-          for (const wd of ws) { const k = ys.filter(y => y < wd.y).length; (row.sub[k] = row.sub[k] || {}); row.sub[k][ci] = joinWords([...(row.sub[k][ci] ? [] : []), wd], row.sub[k][ci]); }
+          row.split.add(ci);
+          for (const wd of ws) { const k = ys.filter(y => y < wd.y).length; subWords.push([k, ci, wd]); (row.sub[k] = row.sub[k] || {}); row.sub[k][ci] = joinWords([...(row.sub[k][ci] ? [] : []), wd], row.sub[k][ci]); }
           // a column split into sub-rows also gets the joined text at row level
           row.cells[ci] = joinLines(ws);
         } else row.cells[ci] = joinLines(ws);
@@ -253,10 +256,17 @@
       // single-row tables written on several text lines in one row band (no sub-rules): lines become sub-rows
       if (!row.sub.length) {
         const lines = cluster(rw.map(wd => wd.y), Math.max(1.2, median(rw.map(wd => wd.h)) * 0.55));
-        if (lines.length > 1) for (const [ci, ws] of byCol) for (const wd of ws) { const k = nearestIndex(lines, wd.y); (row.sub[k] = row.sub[k] || {}); row.sub[k][ci] = joinWords([wd], row.sub[k][ci]); }
+        if (lines.length > 1) for (const [ci, ws] of byCol) for (const wd of ws) { const k = nearestIndex(lines, wd.y); subWords.push([k, ci, wd]); (row.sub[k] = row.sub[k] || {}); row.sub[k][ci] = joinWords([wd], row.sub[k][ci]); }
       }
-      row.sub = row.sub.filter(Boolean);
-      if (page.greenAt) row.green = page.greenAt(x0, ra, x1, rb);
+      // which cells are drawn in green, for the row and for each of its lines; the row is green when all of them are
+      if (page.greenAt) {
+        const isGreen = ws => page.greenAt(ws.map(wd => ({ x0: wd.x0, x1: wd.x1, y0: Math.max(ra, wd.y - wd.h * 0.6), y1: Math.min(rb, wd.y + wd.h * 0.6) })));
+        for (const [ci, ws] of byCol) row.greens[ci] = isGreen(ws);
+        row.subGreens = row.sub.map((s, k) => Object.fromEntries(Object.keys(s).map(ci => [ci, isGreen(subWords.filter(w => w[0] === k && w[1] === +ci).map(w => w[2]))])));
+        const known = Object.entries(row.greens).filter(([ci, g]) => g != null && !/COMMENT|REMARK|EX\.?$/.test(cols[ci].path)).map(e => e[1]);
+        row.green = known.length > 0 && known.every(Boolean);
+      }
+      row.subGreens = (row.subGreens || []).filter(Boolean); row.sub = row.sub.filter(Boolean);
       rows.push(row);
     }
     return { kind, box: { x0, y0, x1, y1 }, cols, rows, headerBottom: hb, page: page.page };
@@ -379,8 +389,10 @@
     roles.id = idc;
     const st = all(/STATION/); roles.station = st;
     roles.offset = find(/OFFSET/); roles.side = find(/LT[\/I1l|]{0,2}RT|^SIDE$/);
-    // EX. column belonging to the main item: the first one after the side column (or after station)
-    const exs = all(/EX\.?$/);
+    // EX. column belonging to the main item: the first one after the side column (or after station), not the one of
+    // a pole's wires or luminaire
+    roles.exAll = all(/EX\.?$/);
+    const exs = roles.exAll.filter(i => !/^(IN-?POLE|LUMINAIRE)/.test(P2[i]));
     const after = Math.max(roles.side, roles.offset, st.length ? st[st.length - 1] : -1, idc[idc.length - 1]);
     roles.ex = exs.find(i => i > after); if (roles.ex == null) roles.ex = exs[0];
     if (tab.kind === 'conduit') { roles.ex = exs.find(i => i > find(/LEN/)); if (roles.ex == null) roles.ex = exs[0]; }
@@ -392,6 +404,26 @@
     if (tab.kind === 'lightpole') { const lt = all(/LUMINAIRE.*TYPE$/); roles.lumType = lt.length ? lt[lt.length - 1] : -1; }
     if (tab.kind === 'signalpole') { roles.hQuad = find(/SIGNALS\(?VEH.*QUAD/); roles.hMount = find(/SIGNALS\(?VEH.*MOUNT/); roles.hType = find(/SIGNALS\(?VEH.*TYPE/); }
     return roles;
+  }
+
+  // What is existing in one row: a function (column, sub-row or null) -> true / false.  A cell drawn in green is existing.
+  // Each group of columns (CONDUIT, POWER, FIBER ...) can have its own EX. column: when nothing in the group is green
+  // (plans printed in black), an X there marks the group. An EX. column without a group stands for the whole row.
+  function existingParts(tab, row, R) {
+    const path = i => (tab.cols[i] && tab.cols[i].path) || '';
+    const groups = R.exAll.map(i => ({ i, pre: path(i).replace(/\s*EX\.?$/, '') })).sort((a, b) => b.pre.length - a.pre.length);
+    const groupOf = ci => groups.find(g => g.pre === '' || path(ci).startsWith(g.pre + ' '));
+    const says = v => clean(v) && !/^[-\u2013]+$/.test(clean(v));
+    const inGreen = new Set(Object.keys(row.cells).filter(ci => row.greens && says(row.cells[ci]) && (row.greens[ci] || (row.subGreens || []).some(s => s[ci]))).map(ci => groupOf(+ci)));
+    return (ci, k) => {
+      if (ci == null || ci < 0) return false;
+      if (row.green) return true;
+      const line = k == null ? null : (row.subGreens || [])[k];
+      if (line && line[ci] != null ? line[ci] : (row.greens || {})[ci]) return true;
+      const g = groupOf(ci); if (!g || inGreen.has(g)) return false;
+      const own = k != null && row.split && row.split.has(g.i);        // one mark per line
+      return /^X( X)*$/i.test(clean(own ? (row.sub[k] || {})[g.i] : row.cells[g.i]));
+    };
   }
 
   // One table → items.  ctx = { schedule, sheet, page, file }
@@ -433,8 +465,19 @@
       if (R.offset >= 0) { const o = parseOff(cell(row, R.offset)); if (o == null) it.flags.push(cell(row, R.offset) ? 'offset unreadable' : 'no offset'); else it.offAbs = o; }
       if (R.side >= 0) { it.side = parseSide(cell(row, R.side)); if (!it.side && it.offAbs) it.flags.push('no LT/RT'); }
       if (it.offAbs != null) it.off = it.side === 'LT' ? -it.offAbs : it.offAbs;
-      it.existing = (R.ex != null && R.ex >= 0 && isX(cell(row, R.ex))) || !!row.green;
-      if (row.green) it.green = true;   // drawn in green on the sheet (kept so exports can show it green)
+      // it.existing: the item itself (a run's conduit, a pole). Parts of the row that differ from it: exParts / exSub (a run's
+      // columns), lumEx (a pole's luminaire). greenCells: what is drawn in green, so exports can show it green ('#' = its number)
+      const isEx = existingParts(tab, row, R), marked = R.ex != null && R.ex >= 0 && isX(cell(row, R.ex));
+      if (row.green) it.green = true;
+      it.greenCells = Object.keys(row.cells).filter(ci => row.greens && row.greens[ci]).map(ci => R.id.includes(+ci) ? '#' : tab.cols[ci].path).filter((h, i, a) => h && a.indexOf(h) === i);
+      if (kind === 'conduit') {
+        const parts = k => Object.keys(k == null ? row.cells : row.sub[k]).filter(ci => clean((k == null ? row.cells : row.sub[k])[ci]) && isEx(+ci, k)).map(ci => tab.cols[ci].path).filter(Boolean);
+        const ofRun = (cells, k) => Object.keys(cells).filter(ci => /^CONDUIT/.test(tab.cols[ci].path || '') && !R.exAll.includes(+ci) && clean(cells[ci]) && !/^[-\u2013]+$/.test(clean(cells[ci]))).map(ci => isEx(+ci, k));
+        const own = row.sub.length ? row.sub.flatMap((s, k) => ofRun(s, k)) : ofRun(row.cells, null);
+        it.existing = own.length ? own.every(Boolean) : marked || !!row.green;
+        it.exParts = parts(null); it.exSub = [];
+      } else it.existing = marked || !!row.green || (clean(cell(row, R.type)) ? isEx(R.type) : it.greenCells.includes('#'));
+      if (R.lumType >= 0) it.lumEx = isEx(R.lumType);
       if (R.remove >= 0 && isX(cell(row, R.remove))) it.removeExisting = true;
       if (R.type >= 0) it.type = cell(row, R.type).replace(/\bNO[,.]?\s*(?=\d)/g, 'NO. ').replace(/BOX\.\s*MOD/, 'BOX, MOD');
       if (R.lumType >= 0) it.lumType = cell(row, R.lumType);
@@ -457,19 +500,19 @@
       // every other column as a plain field
       tab.cols.forEach((c, i) => { const v = cell(row, i); if (v && !R.id.includes(i)) it.fields[c.path || ('COL ' + (i + 1))] = v; });
       // sub-rows (conduits / circuits / heads) as lists of fields
-      for (const s of row.sub) { const o = {}; for (const [ci, v] of Object.entries(s)) { const c = tab.cols[ci]; if (c && clean(v)) o[c.path || ('COL ' + (+ci + 1))] = clean(v); } if (Object.keys(o).length) it.sub.push(o); }
+      row.sub.forEach((s, k) => { const o = {}; for (const [ci, v] of Object.entries(s)) { const c = tab.cols[ci]; if (c && clean(v)) o[c.path || ('COL ' + (+ci + 1))] = clean(v); } if (Object.keys(o).length) { it.sub.push(o); if (it.exSub) it.exSub.push(Object.keys(s).filter(ci => isEx(+ci, k)).map(ci => tab.cols[ci].path)); } });
       items.push(it);
       // signal heads: one item per vehicle-signal sub-row
       if (kind === 'signalpole' && R.hType >= 0) {
         const subs = row.sub.length ? row.sub : [row.cells];
         let n = 0;
-        for (const s of subs) {
+        for (const [k, s] of subs.entries()) {
           // a head line has a type or a mount (OCR can lose the one-letter type: keep the line, flag it)
           const real = v => /[A-Za-z0-9]/.test(clean(v));
           const ty = real(s[R.hType]) ? clean(s[R.hType]) : '';
           if (!ty && !real(s[R.hMount])) continue;
           n++;
-          items.push({ kind: 'head', schedule: ctx.schedule, sheet: ctx.sheet, page: ctx.page, n, pole: it, src: it.src, type: ty, flags: ty ? [] : ['head type unreadable'],
+          items.push({ kind: 'head', schedule: ctx.schedule, sheet: ctx.sheet, page: ctx.page, n, pole: it, src: it.src, type: ty, flags: ty ? [] : ['head type unreadable'], existing: isEx(ty ? R.hType : R.hMount, row.sub.length ? k : null), green: !!row.green, greenCells: [],
             fields: { QUAD: clean(s[R.hQuad]), MOUNT: clean(s[R.hMount]), TYPE: ty }, sub: [] });
         }
       }
@@ -478,7 +521,7 @@
     // heads take their pole's number and location (after repairs)
     for (const h of items.filter(i => i.kind === 'head')) {
       const p = h.pole; delete h.pole;
-      Object.assign(h, { itemNo: p.itemNo + '-H' + h.n, parentNo: p.itemNo, align: p.align, sta: p.sta, off: p.off, offAbs: p.offAbs, side: p.side, existing: p.existing, green: p.green });
+      Object.assign(h, { itemNo: p.itemNo + '-H' + h.n, parentNo: p.itemNo, align: p.align, sta: p.sta, off: p.off, offAbs: p.offAbs, side: p.side });
       delete h.n;
     }
     return items;
@@ -596,11 +639,14 @@
     const rp = findRules(gray, W, H, Math.round(14 * scale));
     const rules = { h: rp.h.map(r => ({ y: r.y / scale, x0: r.x0 / scale, x1: r.x1 / scale })), v: rp.v.map(r => ({ x: r.x / scale, y0: r.y0 / scale, y1: r.y1 / scale })) };
     const model = { page: p, w: tx.w, h: tx.h, rules, words: [], titles: [], textOK, scale };
-    model.greenAt = (x0, y0, x1, y1) => {
+    // boxes (points) -> is their ink green? null when there is too little ink to tell
+    model.greenAt = boxes => {
       let g = 0, k = 0;
-      const X0 = Math.max(0, Math.floor(x0 * scale)), X1 = Math.min(W, Math.ceil(x1 * scale)), Y0 = Math.max(0, Math.floor(y0 * scale) + 2), Y1 = Math.min(H, Math.ceil(y1 * scale) - 2);
-      for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) { const i = y * W + x; if (green[i]) g++; else if (gray[i] < 110) k++; }
-      return g > 30 && g > k * 0.6;
+      for (const { x0, y0, x1, y1 } of boxes) {
+        const X0 = Math.max(0, Math.floor(x0 * scale)), X1 = Math.min(W, Math.ceil(x1 * scale)), Y0 = Math.max(0, Math.floor(y0 * scale) + 2), Y1 = Math.min(H, Math.ceil(y1 * scale) - 2);
+        for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) { const i = y * W + x; if (green[i]) g++; else if (gray[i] < 110) k++; }
+      }
+      return g + k < 6 ? null : g > k * 0.6;
     };
     if (textOK) {
       model.words = tx.items.flatMap(splitItem);
@@ -970,6 +1016,23 @@
 
   // ── Fixing a row by hand (import preview, step-through check, item details) ──
   // One typed value onto an item; clears the flag about that cell. list = the other items (signal heads follow their pole).
+  // How much of an item is existing: 'all', 'part' (a run with new wires in existing conduit, a new luminaire on an
+  // existing pole) or ''
+  function modifiedHere(it) {        // a black X under MODIFY EXISTING on an existing item: new work
+    const h = Object.keys(it.fields || {}).find(k => /^MODIFYEXISTING$/.test(k.replace(/\s+/g, '')) && isX(it.fields[k]));
+    return !!(h && it.existing && it.greenCells && !it.greenCells.includes(h));
+  }
+  function existingState(it) {
+    if (it.green) return 'all';
+    if (modifiedHere(it)) return 'part';
+    if (it.kind === 'conduit' && it.exParts) {
+      const lines = (it.sub || []).length ? it.sub.map((f, i) => [f, (it.exSub || [])[i] || []]) : [[it.fields || {}, it.exParts]];
+      const st = lines.flatMap(([f, ex]) => Object.entries(f).filter(([h, v]) => clean(v) && !/^[-\u2013]+$/.test(clean(v)) && !isX(v) && /^(CONDUIT|CONDUCTOR|POWER|GROUND|FIBER|CCTV|RADAR|ETHERNET|CABLE|SIGNAL)/.test(h) && !/CIRCUIT|CKT|VOLTAGE|SP\s*#/.test(h)).map(([h]) => ex.includes(h)));
+      return !st.length ? (it.existing ? 'all' : '') : st.every(Boolean) ? 'all' : st.some(Boolean) ? 'part' : '';
+    }
+    if (it.lumType && it.lumEx != null && !!it.lumEx !== !!it.existing) return 'part';
+    return it.existing ? 'all' : '';
+  }
   function applyEdit(it, k, v, list) {
     it.flags = it.flags || [];
     if (k === 'sta') { const p = parseSta(v); it.sta = p ? p.sta : null; it.flags = it.flags.filter(f => !/station/i.test(f)); }
@@ -981,6 +1044,8 @@
     }
     else if (k === 'align') it.align = String(v).trim().toUpperCase();
     else if (k === 'from' || k === 'to') { it[k] = String(v).trim(); it.flags = it.flags.filter(f => !/From \/ To/.test(f)); }
+    // ticked or unticked by hand: goes for the whole item, whatever the sheet's colors say
+    else if (k === 'existing') { it.existing = !!v; for (const x of ['green', 'greenCells', 'exParts', 'exSub', 'lumEx']) delete it[x]; it.greenCells = []; }
     else it[k] = v;
     if (it.offAbs != null) it.off = it.side === 'LT' ? -it.offAbs : it.offAbs; else it.off = null;
     if (it.kind === 'signalpole') (list || []).filter(x => x.kind === 'head' && x.parentNo === it.itemNo && x.schedule === it.schedule).forEach(x => Object.assign(x, { align: it.align, sta: it.sta, off: it.off, offAbs: it.offAbs, side: it.side }));
@@ -1081,7 +1146,7 @@
 
   const api = { dedupePaths, KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
     parseSta, parseOff, parseSide, itemNoOf, searchKey, fmtSta, idOf, endpointRef, findEndpoint, scheduleOfSheet, sheetNoOf, titlesFromWords, titlesFromOcr,
-    pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf, applyEdit, reviewFields, applyReview, splitRow, splitText, splitNumber, splitJoinedItems };
+    pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf, applyEdit, existingState, reviewFields, applyReview, splitRow, splitText, splitNumber, splitJoinedItems };
   root.FTSched = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -330,7 +330,7 @@ function baseFiltered(ignore) {
   return items.filter(it => {
     if (ignore !== 'sch' && F.sch !== 'all' && it.schedule !== F.sch) return false;
     if (ignore !== 'status' && F.status !== 'all' && (it.status || 'not_started') !== F.status) return false;
-    if (!F.existing && it.existing) return false;
+    if (!F.existing && S.existingState(it) === 'all') return false;
     if (!F.heads && it.kind === 'head') return false;
     if (F.flagged && !(it.flags || []).length && !it.missing) return false;
     if ((lo != null || hi != null) && (it.sta == null || (lo != null && it.sta < lo) || (hi != null && it.sta > hi))) return false;
@@ -381,7 +381,7 @@ function render() {
   for (const it of list) {
     const s = ST[it.status || 'not_started'], lh = lastHist(it);
     t += `<tr onclick="${selectMode ? `toggleSel('${escHtml(jsq(it.id))}')` : `openItem('${escHtml(jsq(it.id))}')`}">${selectMode ? `<td><input type="checkbox" ${selected.has(it.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleSel('${escHtml(jsq(it.id))}')"></td>` : ''}
-      <td><b>${escHtml(it.itemNo)}</b> ${it.existing ? '<span class="badge">EX</span>' : ''} ${(it.flags || []).length || it.missing ? '<span class="badge warn" title="' + escHtml([...(it.flags || []), it.missing ? 'Not in latest import' : ''].filter(Boolean).join('; ')) + '">check</span>' : ''}</td>
+      <td><b>${escHtml(it.itemNo)}</b> ${exBadge(it, 'EX', 'PART EX')} ${(it.flags || []).length || it.missing ? '<span class="badge warn" title="' + escHtml([...(it.flags || []), it.missing ? 'Not in latest import' : ''].filter(Boolean).join('; ')) + '">check</span>' : ''}</td>
       <td>${escHtml(kindLabel(it.kind))}</td><td>${escHtml(it.schedule)}</td>
       <td>${it.sta != null ? (it.align ? '"' + escHtml(it.align) + '" ' : '') + fmtSta(it.sta) : escHtml(it.kind === 'conduit' ? [it.from, it.to].filter(Boolean).join(' → ') : '')}</td>
       <td>${escHtml(offTxt(it))}</td><td>${escHtml(it.type || it.lumType || '')}</td>
@@ -402,7 +402,7 @@ function cardHtml(it) {
     ${selectMode ? `<input type="checkbox" class="sel" ${selected.has(it.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleSel('${escHtml(jsq(it.id))}')">` : ''}
     <div class="bar"></div>
     <div class="main"><div class="t1">${escHtml(it.itemNo)} <span class="muted" style="font-weight:600">${escHtml(KINDS[it.kind]?.short || it.kind)}</span>
-      ${it.existing ? '<span class="badge">EX</span>' : ''}${flags ? '<span class="badge warn">check</span>' : ''}</div>
+      ${exBadge(it, 'EX', 'PART EX')}${flags ? '<span class="badge warn">check</span>' : ''}</div>
       ${loc ? `<div class="t2">${loc}</div>` : ''}${sub ? `<div class="t3">${escHtml(sub)}</div>` : ''}</div>
     <div class="side"><span class="pill" style="--c:${s.color}">${s.label}</span>${lh ? `<span class="muted">${escHtml(String(lh.at).slice(5, 10))} ${escHtml(lh.by || '')}</span>` : ''}${it.note ? '<span class="muted">✎ note</span>' : ''}</div>
   </div>`;
@@ -472,7 +472,7 @@ async function openItem(id) {
   let h = `<div class="modal-title">${escHtml(it.itemNo)} <span class="muted">${escHtml(kindLabel(it.kind))} · ${escHtml(it.schedule)}</span><button class="x" onclick="closeItem()">×</button></div>
     <div style="font-size:0.95em;font-variant-numeric:tabular-nums">${it.sta != null ? `${it.align ? '"' + escHtml(it.align) + '" ' : ''}Sta <b>${fmtSta(it.sta)}</b>${offTxt(it) ? ' · <b>' + escHtml(offTxt(it)) + '</b>' : ''}` : ''}
       ${it.kind === 'conduit' ? `${fromIt ? `<a href="#" onclick="openItem('${escHtml(jsq(fromIt.id))}');return false">${escHtml(it.from)}</a>` : escHtml(it.from || '?')} → ${toIt ? `<a href="#" onclick="openItem('${escHtml(jsq(toIt.id))}');return false">${escHtml(it.to)}</a>` : escHtml(it.to || '?')}${it.lengthFt ? ` · ${it.lengthFt} ft` : ''}${it.dirDrill ? ' · directional drill' : ''}` : ''}
-      ${it.existing ? ' <span class="badge">Existing</span>' : ''}${it.removeExisting ? ' <span class="badge">Remove existing</span>' : ''}</div>
+      ${exBadge(it, ' Existing', ' Part existing')}${it.removeExisting ? ' <span class="badge">Remove existing</span>' : ''}</div>
     ${it.type || it.lumType ? `<div class="muted" style="margin-top:3px">Type: ${escHtml([it.type, it.lumType].filter(Boolean).join(' · '))}</div>` : ''}
     ${it.comments ? `<div class="muted" style="margin-top:3px">${escHtml(it.comments)}</div>` : ''}
     ${parent ? `<div class="muted" style="margin-top:3px">On pole <a href="#" onclick="openItem('${escHtml(jsq(parent.id))}');return false">${escHtml(parent.itemNo)}</a></div>` : ''}
@@ -612,6 +612,7 @@ async function saveAlignMap() {
 //   'markups' the same tables plus what the crew entered in the app, and (Excel) a Status history tab
 let expWhat = 'plan';
 const plural = l => l + (/x$/.test(l) ? 'es' : 's');
+const exBadge = (it, all, part) => { const e = S.existingState(it); return e ? `<span class="badge">${e === 'all' ? all : part}</span>` : ''; };
 // Plan headers that the location columns already cover (station / offset / side / existing mark)
 const LOC_RX = /STA(TION)?\.?$|OFFSET$|OFF\.?$|LT\s*\/?\s*RT$|^SIDE$|^EX\.?$/;
 const tint = (hex, k = 0.78) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + 255 * k).toString(16).padStart(2, '0')).join('');
@@ -655,7 +656,7 @@ function exportTables(list, markups) {
     if (any(it => it.sta != null)) cols.push('Station');
     if (any(it => it.offAbs != null)) cols.push('Offset');
     if (any(it => it.side)) cols.push('LT/RT');
-    if (any(it => it.existing)) cols.push('Existing');
+    if (any(it => S.existingState(it))) cols.push('Existing');
     cols.push(...extra.map(e => e[0]), ...planCols, 'Plan sheet');
     if (markups) cols.push('Status', 'Status date', 'Initials', 'Note', 'Photos', 'Needs check');
     const rows = [];
@@ -663,7 +664,7 @@ function exportTables(list, markups) {
       const sub = (it.sub || []).filter(s => Object.keys(s).length), split = !markups && sub.length > 1;
       const subKeys = new Set(sub.flatMap(s => Object.keys(s)));
       const r = { _it: it, _first: true, Item: it.itemNo, Pole: it.parentNo || '', Alignment: it.align || '', Station: it.sta != null ? fmtSta(it.sta) : '',
-        Offset: it.offAbs ?? '', 'LT/RT': it.side || '', Existing: it.existing ? 'Yes' : '', 'Plan sheet': (it.source && it.source.sheet) || '' };
+        Offset: it.offAbs ?? '', 'LT/RT': it.side || '', Existing: { all: 'Yes', part: 'Part' }[S.existingState(it)] || '', 'Plan sheet': (it.source && it.source.sheet) || '' };
       for (const [c, , get] of extra) r[c] = get(it);
       for (const h of planCols) {
         if (subKeys.has(h) && sub.length > 1) r[h] = split ? (sub[0][h] || '') : sub.map(s => s[h] || '').join(' / ');
@@ -929,7 +930,7 @@ async function saveImport() {
 // New rows become items; rows already here keep their status, history, note and photos (plan fields are updated)
 async function saveItems(list) {
   const existing = new Map(items.map(i => [i.id, i])), n = { added: 0, updated: 0, missing: 0 }, seen = new Set(), recs = [];
-  const PLAN = ['schedule', 'kind', 'itemNo', 'align', 'sta', 'off', 'offAbs', 'side', 'existing', 'green', 'removeExisting', 'type', 'lumType', 'comments', 'from', 'to', 'lengthFt', 'dirDrill', 'fields', 'sub', 'flags'];
+  const PLAN = ['schedule', 'kind', 'itemNo', 'align', 'sta', 'off', 'offAbs', 'side', 'existing', 'green', 'greenCells', 'exParts', 'exSub', 'lumEx', 'removeExisting', 'type', 'lumType', 'comments', 'from', 'to', 'lengthFt', 'dirDrill', 'fields', 'sub', 'flags'];
   for (const it of list) {
     const id = S.idOf(projId, it); if (seen.has(id)) continue; seen.add(id);
     const old = existing.get(id), rec = old ? { ...old } : { id, projectId: projId, status: 'not_started', history: [], note: '', photos: 0 };
