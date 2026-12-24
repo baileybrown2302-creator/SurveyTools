@@ -248,6 +248,7 @@ async function settled() {
 }
 function dropReader() { if (reader) reader.remove(); reader = null; $('reader').classList.add('hidden'); document.body.style.overflow = ''; }
 async function closeReader() {
+  if (inReader("$('saveBtn').disabled")) { showToast('Still saving. This page comes back by itself when it is done.', 4000); return; }
   const saved = inReader("!$('step4').classList.contains('hidden')");      // saved, but with a problem: it stayed open to show it
   if (!saved && inReader('busy || !!res') && !confirm('Nothing from these PDFs is saved yet. Stop and go back?')) return;
   const id = saved ? inReader('projId') : ''; if (saved) await settled(); dropReader();

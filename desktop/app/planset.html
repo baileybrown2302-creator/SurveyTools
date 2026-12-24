@@ -1008,7 +1008,7 @@ function manualsCard(r) {
   } else b += chk('warn', '\u2013', c.ocr ? 'No DESIGN CRITERIA list could be read on the title sheet. Add the manuals here if you want them in the project.' : 'No DESIGN CRITERIA list in the text of the title sheet, and it couldn\u2019t be read as a picture. The OCR engine needs a connection the first time. Try again, or add the manuals here.')
     + (c.ocr ? '' : '<button class="btn btn-secondary btn-small" id="coverOcrBtn" style="margin:2px 0 8px" onclick="ocrCover()">Read the title sheet with OCR</button>');
   if (n && c.page) b += '<div id="coverPic" style="margin:6px 0 10px"></div>';
-  return `<div class="card" id="manCard"><h3><label><input type="checkbox" id="incMan" ${n ? 'checked' : ''}> Manuals for this project</label><span class="n">${n ? `title sheet, page ${escHtml(pageLabel(c.page))}` : ''}</span></h3>${b}<div id="manEd" oninput="$('incMan').checked = true">${FTManuals.editorHtml(c.items)}</div></div>`;
+  return `<div class="card" id="manCard"><h3><label><input type="checkbox" id="incMan" ${n && THEN !== 'tracker' ? 'checked' : ''}> Manuals for this project</label><span class="n">${n ? `title sheet, page ${escHtml(pageLabel(c.page))}` : ''}</span></h3>${b}<div id="manEd" oninput="$('incMan').checked = true">${FTManuals.editorHtml(c.items)}</div></div>`;
 }
 async function ocrCover() {
   const b = $('coverOcrBtn'); b.disabled = true; b.textContent = 'Reading\u2026';
@@ -1101,7 +1101,7 @@ async function saveAll() {
   const wantSum = $('incSums') && $('incSums').checked, wantRebar = $('incRebar') && $('incRebar').checked;
   if (!wantPts && !wantSch && !wantGf && !wantSl && !wantSum && !wantRebar && !(man && man.items.length) && !alIdx.length && !wantAeb.length) { showToast('Nothing ticked to save'); return; }
   if (projId === NEW && !(await newProjectFromPlans(r))) return;
-  $('saveBtn').disabled = true;
+  $('saveBtn').disabled = true; $('saveBtn').textContent = 'Saving\u2026';     // pictures of the rows to check can take a while
   const done = [], errs = []; let aebSaved = false;
   try {
     for (const x of wantAeb) try { done.push(await saveAeb(x)); aebSaved = true; } catch (e) { errs.push('AEB not saved: ' + e.message); console.error(e); }
@@ -1189,7 +1189,7 @@ async function saveAll() {
         await ftSaveProject(proj); done.push(`${plural(man.items.length, 'manual edition')} added to the project information`);
       } catch (e) { errs.push('Manuals not saved: ' + e.message); console.error(e); }
     }
-  } finally { $('saveBtn').disabled = false; }
+  } finally { $('saveBtn').disabled = false; $('saveBtn').textContent = 'Save to project'; }
   if (THEN === 'tracker' && !errs.length && window.parent.trackerSaved) { window.parent.trackerSaved(projId, done); return; }     // open inside Quantity Tracker Exports
   if (THEN === 'sli' && wantSch && !errs.length) { location.href = `export.html?project=${encodeURIComponent(projId)}&imported=1`; return; }
   showDone(done, errs, { aeb: aebSaved, man: man && man.items.length, pts: wantPts, sch: wantSch, al: alIdx.length || wantGf, sl: wantSl, sum: wantSum, rebar: wantRebar });
