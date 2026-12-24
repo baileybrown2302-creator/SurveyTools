@@ -89,3 +89,22 @@ def test_export_page_and_after_the_import(new_page):
     pg.wait_for_selector(ASK); pg.fill('#ctySta', '300+50'); pg.click(f'{ASK} [data-ok]'); pg.wait_for_selector(ASK, state='detached')
     assert pg.evaluate("P => ftGetBreakouts(P).then(r => r.lines['X|LYON|MINERAL'].sta)", P) == 30050
 
+
+
+MARKS = """[{ a: 'X', sta: 19811.7, cs: [], lc: false, where: '2' }, { a: 'X', sta: 34946.85, cs: ['LYON', 'MINERAL'], lc: true, where: '57' },
+  { a: 'X', sta: 30000, cs: ['LYON', 'STOREY'], lc: true, where: '58' }, { a: 'LE', sta: 30100, cs: [], lc: true, where: '59' }]"""
+
+
+def test_county_line_printed_on_the_plans(new_page):
+    pg = new_page(); pg.goto(pg.base + 'beta/planset.html')
+    read = lambda t: pg.evaluate("t => FTPlans.countyMarks([{ text: t }], 7, true).map(m => [m.a, m.sta, m.cs])", t)
+    assert read('L = 1320.42\' "X" 349+46.85 P.O.T. = (LY/MI COUNTY LINE) 14690893.892 2521182.678') == [['X', 34946.85, ['LYON', 'MINERAL']]]
+    assert read('"X" 348+11.70 P.O.T. US95A-LY-0.00 MILEPOST 0.00/COUNTY LINE 0.000') == [['X', 34811.7, []]]
+    assert read('LYON COUNTY LINE "X" 349 + 38 LT 72-1') == [] and read('CENTERLINE "X" 349+46.85') == []       # a sign; no county line
+    # the Location Control sheet's station is suggested, and another one that disagrees is pointed out
+    start(pg); pg.click(f'{ASK} [data-later]')
+    pg.evaluate("async M => { ctx.rec.marks = new Function('return ' + M)(); await save(); sessionStorage.clear(); }", MARKS)
+    open_page(pg, ask=True); t = pg.inner_text(ASK)
+    assert 'Is the county line at 349+46.85?' in t and 'Location Control sheet (PDF page 57)' in t and 'PDF page 2 marks one at 198+11.70' in t
+    assert l2(pg) == ''
+    pg.click(f'{ASK} [data-ok]'); pg.wait_for_selector(ASK, state='detached'); assert l2(pg) == '05'

@@ -40,6 +40,8 @@
   function evidence(l) {
     const A = full(l.from), B = full(l.to);
     if (l.why === 'changed') return `You gave ${sta(l.sta)} before, but the plans now have ${A} work up to ${sta(l.lo)} and ${B} work from ${sta(l.hi)}.`;
+    if (l.why === 'printed') return `${l.lc ? 'The Location Control sheet' : 'A plan sheet'} (PDF page ${l.where}) marks the county line there.` + (l.other ? ` But PDF page ${l.other.where} marks one at ${sta(l.other.sta)}, so check which is right.` : '')
+      + ` The plans have ${A} work up to ${sta(l.lo)} and ${B} work from ${sta(l.hi)}.`;
     if (Math.abs(l.lo - l.hi) <= 1) return `On the plans, ${A} work ends and ${B} work starts there.`;
     if (l.lo > l.hi) return `The plans have ${A} work up to ${sta(l.lo)}, but ${B} work already from ${sta(l.hi)}.`;
     return `The plans have ${A} work up to ${sta(l.lo)} and ${B} work from ${sta(l.hi)}` + (l.why === 'aeb' ? `, and the AEB has a breakout that changes county at ${sta(l.sta)}.` : ', so the line is somewhere between them.');
