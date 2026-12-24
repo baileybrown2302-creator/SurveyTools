@@ -275,6 +275,28 @@ def sheet_existing(c):
            ('MODIFY EXISTING', 80, False), ('EX.', 22, False), ('COMMENTS', 120, False)]
     table(c, 640, H - 420, 'SERVICE PEDESTAL LOCATION SCHEDULE', ped, [{'cells': {0: 'SP-05a', 1: '"S1"', 2: sta(3050), 3: "52'", 4: 'RT', 5: '120/240V', 6: 'X', 7: 'X'}, 'gc': (0, 1, 2, 3, 4, 5, 7)}])
 
+    # a run in existing conduit whose old wires come out and new ones go in; ground and power sizes without a label over them
+    wires = [('CON. RUN', 22, False), ('CON. RUN', 22, False), ('FROM', 90, False), ('TO', 90, False), ('LENGTH (LF)', 56, False), ('CONDUIT|EX.', 24, False), ('CONDUIT|2"', 30, False),
+             ('CONDUCTOR|EX.', 24, False), ('CONDUCTOR|#8', 34, False), ('CONDUCTOR|#8 ', 34, False), ('COMMENTS', 190, False)]
+    run = lambda no, ex, n, gc, cm: {'cells': {0: '07', 1: no, 2: 'PULL BOX (05c)', 3: 'POLE (0501)', 4: '10', 5: ex, 6: '1', 8: '1', 9: n, 10: cm}, 'gc': gc}
+    table(c, 40, H - 580, 'CONDUIT RUN SCHEDULE', wires, [run('01', '', '2', (), ''), run('02', 'X', '4', (0, 1, 3, 4, 5, 6), 'REMOVE EXISTING LIGHTING CONDUCTORS')])
+
+    box = [('NO.', 22, False), ('NO.', 22, False), ('STATION', 22, False), ('STATION', 46, False), ('OFFSET', 40, False), ('LT/RT', 32, False), ('EX.', 22, False), ('TYPE', 100, False), ('COMMENTS', 150, False)]
+    pb = lambda no, ex, gc, cm: {'cells': {0: '05', 1: no, 2: '"S1"', 3: sta(3000 + ord(no) * 3), 4: "40'", 5: 'LT', 6: ex, 7: 'NO. 7 PULL BOX, MOD', 8: cm}, 'gc': gc}
+    table(c, 700, H - 260, 'PULL BOX SCHEDULE', box, [pb('a', '', (), ''), pb('b', 'X', (0, 1, 6), 'REPLACE EXISTING PULL BOX'), pb('c', 'X', range(9), '')])
+
+
+# ── A scanned sheet: several circuits in one conduit, so the conduit's count belongs to the whole run ──
+def sheet_circuits(c):
+    title_block(c, 'LT06', 'CONDUIT SCHEDULE')
+    cols = [('CON. RUN', 22, False), ('CON. RUN', 22, False), ('FROM', 90, False), ('TO', 90, False), ('LEN. LINFT', 40, False), ('CONDUIT|EX.', 24, False), ('CONDUIT|PLASTIC|2"', 34, False), ('CONDUIT|PLASTIC|3"', 34, False),
+            ('CONDUCTOR|CIRCUIT|CIRCUIT #', 44, True), ('CONDUCTOR|GRD|#8', 34, True), ('CONDUCTOR|GRD|#6', 34, True), ('CONDUCTOR|PWR|#8', 34, True), ('CONDUCTOR|PWR|#6', 34, True), ('COMMENTS', 120, False)]
+    run = lambda no, ln, n, cells, gc=(): {'n': n, 'gc': gc, 'cells': {0: '08', 1: no, 2: 'PULL BOX (08a)', 3: 'PULL BOX (08b)', 4: ln, **cells}}
+    rows = [run('01', "16'", 2, {7: '1', 8: ['5', '9'], 9: ['', ''], 10: ['1', ''], 11: ['', ''], 12: ['2', '2']}),
+            run('02', "144'", 1, {6: '1', 8: ['5'], 9: ['1'], 10: [''], 11: ['6'], 12: ['']}),
+            run('03', "57'", 3, {7: '2', 8: ['5', '7', '9'], 9: ['1', '', ''], 10: ['', '', '1'], 11: ['2', '4', ''], 12: ['', '', '3']})]
+    table(c, 60, H - 60, 'CONDUIT RUN SCHEDULE', cols, rows)
+
 
 def make_existing(path):
     c = canvas.Canvas(path, pagesize=(W, H))
@@ -282,13 +304,12 @@ def make_existing(path):
     sheet_existing(c); c.showPage(); c.save()
 
 
-def make_scanned(path):
+def make_scanned(path, sheets=None):
     tmp = tempfile.mkdtemp()
     vec = os.path.join(tmp, 'vec.pdf')
     c = canvas.Canvas(vec, pagesize=(W, H))
-    sheet_t01(c); c.showPage()
-    signal_conduit(c, 'T02', SIG_RUNS_1); c.showPage()
-    signal_conduit(c, 'T03', SIG_RUNS_2); c.showPage()
+    for draw in sheets or (sheet_t01, lambda c: signal_conduit(c, 'T02', SIG_RUNS_1), lambda c: signal_conduit(c, 'T03', SIG_RUNS_2)):
+        draw(c); c.showPage()
     c.save()
     subprocess.run(['pdftoppm', '-r', '200', '-png', vec, os.path.join(tmp, 'p')], check=True)
     pngs = sorted(f for f in os.listdir(tmp) if f.endswith('.png'))
@@ -305,5 +326,6 @@ if __name__ == '__main__':
     make_text(os.path.join(OUT, 'sample_schedules_text.pdf'))
     make_existing(os.path.join(OUT, 'sample_schedules_existing.pdf'))
     make_scanned(os.path.join(OUT, 'sample_schedules_scanned.pdf'))
-    for f in ('sample_schedules_text.pdf', 'sample_schedules_existing.pdf', 'sample_schedules_scanned.pdf'):
+    make_scanned(os.path.join(OUT, 'sample_schedules_circuits.pdf'), [sheet_circuits])
+    for f in ('sample_schedules_text.pdf', 'sample_schedules_existing.pdf', 'sample_schedules_circuits.pdf', 'sample_schedules_scanned.pdf'):
         print(f, os.path.getsize(os.path.join(OUT, f)) // 1024, 'KB')
