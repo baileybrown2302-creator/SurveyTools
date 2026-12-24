@@ -22,7 +22,7 @@ const ASSETS = [
   './quantities.html',
   './export.html',
   './sli_export.html',
-  './lib/breakouts.js',
+  './lib/breakouts.js', './lib/bkask.js',
   './lib/structexport.js',
   './lib/qtynav.js',
   './lib/search.js',
