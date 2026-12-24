@@ -17,6 +17,7 @@
   <script src="lib/slipanel.js"></script>
   <script src="lib/breakouts.js"></script>
   <script src="lib/bkask.js"></script>
+  <script src="lib/overlap.js"></script>
   <script src="lib/sumsheets.js"></script>
   <script src="lib/structexport.js"></script>
   <script src="lib/qtynav.js"></script>
@@ -118,7 +119,7 @@
   </div>
 
   <div id="mainArea" class="hidden">
-    <div class="panel"><h2><span class="n">2</span>Check what was read</h2><div id="checkArea"></div></div>
+    <div class="panel"><h2><span class="n">2</span>Check what was read</h2><div id="checkArea"></div><div id="overlaps"></div></div>
     <div class="panel"><h2><span class="n">3</span>Bid items</h2><div id="bidArea"></div></div>
     <div class="panel"><h2><span class="n">4</span>Breakouts</h2><div id="bkArea"></div><div id="bkAsk"></div></div>
     <div class="panel" id="expPanel">
@@ -182,6 +183,9 @@ async function reload() {
 async function renderOpen() {
   const mine = ++run, b = await FTBreak.load(projId).catch(e => { console.error(e); return null; });
   if (mine !== run) return;
+  // items on more than one schedule: counted once, under the one they are paid under (lib/overlap.js)
+  FTSliPanel.counted(b); FTOverlap.render($('overlaps'), b, { onChange: renderOpen });
+  const twice = FTOverlap.open(b);
   const lines = b ? b.lines.filter(l => l.src === 'sched' || l.kindOf === 'lighting').map(l => b.res.get(l.id)) : [], none = lines.filter(r => !r.how).length, check = lines.filter(r => r.check).length;
   const bk = [none ? plural(none, 'SLI line') + ' without a breakout' : '', check ? plural(check, 'SLI line') + ' to check' : ''].filter(Boolean).join(' and '), noAeb = !b || !b.breakouts.length;
   $('bkArea').innerHTML = !b ? '<div class="box warn">The breakouts could not be worked out. Open Breakouts to see why.</div>'
@@ -190,7 +194,7 @@ async function renderOpen() {
   // schedule lines with no new quantity whose neighbors are in different breakouts (lib/bkask.js)
   if (window.FTBkAsk && b && !noAeb) FTBkAsk.render($('bkAsk'), b, { onChange: renderOpen }); else $('bkAsk').innerHTML = '';
   const ask = window.FTBkAsk && b && !noAeb ? FTBkAsk.open(b) : 0;
-  const open = [FTSliPanel.open().text, noAeb ? 'no AEB' : bk, ask ? plural(ask, 'breakout question') + ' to answer' : ''].filter(Boolean).join(', ');
+  const open = [FTSliPanel.open().text, twice ? plural(twice, 'item') + ' on two schedules to pick' : '', noAeb ? 'no AEB' : bk, ask ? plural(ask, 'breakout question') + ' to answer' : ''].filter(Boolean).join(', ');
   $('sliWarn').innerHTML = open ? `<div class="box warn">Still open above: ${open}. You can export anyway.</div>` : '<div class="box ok">&#10003; Nothing left to check.</div>';
 }
 FTSliPanel.setup({ changed: renderOpen, reload, importAeb: () => $('aebInput').click() });

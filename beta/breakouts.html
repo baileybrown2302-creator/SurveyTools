@@ -21,6 +21,7 @@
   <script src="lib/sliexport.js"></script>
   <script src="lib/breakouts.js"></script>
   <script src="lib/bkask.js"></script>
+  <script src="lib/overlap.js"></script>
   <script src="lib/qtynav.js"></script>
   <title>Bid Items (AEB) — Field Tools</title>
   <style>
@@ -139,6 +140,7 @@
       <button class="fold" id="biFold"><h2>Bid items for schedules and summary sheets</h2><span class="muted" id="biSum"></span><span class="chev">&#9662;</span></button>
       <div class="body"><p class="muted" style="margin:6px 0">The schedules and the paving and earthwork summary sheets don&rsquo;t print bid item numbers, so they are matched to the AEB by name. Pick or type the ones that are missing. Your picks are saved for this project and used by the SLI schedules on the <a id="sliLink" href="export.html">Export page</a> too.</p><div id="bi"></div></div>
     </div>
+    <div class="panel hidden" id="overlaps"></div>
     <div class="panel hidden" id="quiet"></div>
     <div class="chips" id="show"></div>
     <div class="filters">
@@ -227,6 +229,7 @@ function render() {
   $('bulkSel').innerHTML = `<option value="">Assign to\u2026</option>` + ctx.breakouts.map(b => `<option value="${esc(b.key)}">${esc(bkName(b))}</option>`).join('') + '<option value="!none">Not paid / no breakout</option><option value="!auto">Undo my pick</option>';
   renderBreakouts(); renderBids(); renderCheck(); renderList(); renderBulk();
   FTBkAsk.render($('quiet'), ctx, { onChange: () => render() });
+  FTOverlap.render($('overlaps'), ctx, { onChange: () => render() });
 }
 const multi = () => ctx.contracts.length > 1;
 const bkName = b => `${b.no} ${b.desc}${multi() && b.contract ? ' (' + b.contract + ')' : ''}`;
@@ -278,7 +281,7 @@ function renderCheck() {
 // Every pay component read from the schedules and the bid item it is paid as (the same map as the Office SLI export)
 let biAll = false;
 function renderBids() {
-  const m = new Map(); for (const l of ctx.lines) if (l.component) { const k = l.component + '|' + l.unit, c = m.get(k) || { component: l.component, unit: l.unit, sum: l.sum, n: 0, q: 0 }; c.n++; c.q += (l.planQty ?? l.qty) || 0; m.set(k, c); }
+  const m = new Map(); for (const l of ctx.lines) if (l.component) { const k = l.component + '|' + l.unit, c = m.get(k) || { component: l.component, unit: l.unit, sum: l.sum, n: 0, q: 0 }; c.n++; c.q += l.paid ? 0 : (l.planQty ?? l.qty) || 0; m.set(k, c); }
   const list = [...m.values()].sort((a, b) => B.natCmp(a.component, b.component)).map(c => ({ ...c, b: B.bidFor(ctx, c.component, c.unit, c.sum) }));
   const nDd = ctx.items.filter(i => i.kind === 'conduit' && i.dirDrill && !i.existing && !i.remove).length, dd = (ctx.conf.dd || {})[projId];
   $('sliLink').href = FTQty.url('export.html', projId);
@@ -367,7 +370,7 @@ function lineHtml(l) {
       <select class="input${r.how ? '' : ' none'}" data-pick aria-label="Breakout"><option value="">${r.how === 'hand' ? 'Undo my pick' : 'Pick a breakout'}</option>${split ? `<option value="!split" selected>${l.ls ? `Lump sum: 1 in each of ${esc(r.parts.map(x => x.b.no).join(', '))}` : `Split: ${esc(r.parts.map(x => `${x.b.no} (${fmtQ(x.q)})`).join(', '))}`}</option>` : ''}${opts}
         <option value="!dosplit">${l.ls ? 'Put in more than one breakout' : split ? 'Change the split' : 'Split between breakouts'}\u2026</option><option value="!none"${r.notPaid ? ' selected' : ''}>Not paid / no breakout</option></select>
       ${r.how ? `<span class="tag">${r.how === 'auto' ? 'auto' : 'by hand'}</span>` : ''}</div>
-    ${p.shares && r.how === 'auto' ? '<div class="why muted">Split by the AEB: the quantities still open in these breakouts add up to this line.</div>' : ''}${l.dup && r.how === 'auto' && !why ? `<div class="why muted">${esc(l.dup)}${/^Already/.test(l.dup) ? ', so it isn\u2019t counted twice' : ''}.</div>` : ''}${why ? `<div class="why warn">${esc(why)}</div>` : ''}</div>`;
+    ${p.shares && r.how === 'auto' ? '<div class="why muted">Split by the AEB: the quantities still open in these breakouts add up to this line.</div>' : ''}${l.paid ? `<div class="why muted">Also on the ${esc(l.paid)} schedule and counted there, so it isn\u2019t counted here.</div>` : ''}${l.dup && r.how === 'auto' && !why ? `<div class="why muted">${esc(l.dup)}${/^Already/.test(l.dup) ? ', so it isn\u2019t counted twice' : ''}.</div>` : ''}${why ? `<div class="why warn">${esc(why)}</div>` : ''}</div>`;
 }
 function renderBulk() { $('bulk').classList.toggle('hidden', !sel.size || !ctx); $('selN').textContent = `${sel.size} selected`; $('bulkSel').value = ''; }
 

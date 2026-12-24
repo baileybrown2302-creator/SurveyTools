@@ -7,6 +7,7 @@
                                                         importAeb(projId): the "Import the AEB" button
      await FTSliPanel.load({ projId, project, conf })   conf: the setting ftSliExport (changed in place) -> { items, contracts }
      FTSliPanel.render()
+     FTSliPanel.counted(ctx)                            the project's breakouts are loaded: count items on two schedules once
      FTSliPanel.open()                                  what is still open: { check: items, bids: components without a bid item, text } */
 (function () {
   'use strict';
@@ -16,9 +17,12 @@
   const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const natCmp = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
 
+  // ctx of FTBreak.load, once the page has it: an item that is on two schedules counts once in the table of bid items
+  let paid = () => '';
+  function counted(ctx) { paid = ctx && window.FTOverlap ? FTOverlap.skipped(ctx.overlaps.map(g => ({ ...g, items: g.items.map(i => items.find(x => x.id === i.id) || i) }))) : () => ''; renderBids(); }
   function setup(opts) { o = opts; }
   async function load(p) {
-    projId = p.projId; proj = p.project || {}; conf = p.conf;
+    paid = () => ''; projId = p.projId; proj = p.project || {}; conf = p.conf;
     [items, contracts] = await Promise.all([ftGetScheduleItems(projId), ftGetBidContractsForProject(projId).catch(() => [])]);
     bidItems = X.bidItemsOf(contracts);
     $('bidList').innerHTML = bidItems.map(b => `<option value="${escHtml(b.bidItem)}">${escHtml(b.description)}</option>`).join('');
@@ -86,7 +90,7 @@
     for (const l of lines) {
       const k = l.component + '|' + l.unit;
       if (!comp.has(k)) comp.set(k, { component: l.component, unit: l.unit, q: {} });
-      const c = comp.get(k); c.q[l.discipline] = (c.q[l.discipline] || 0) + (l.qty || 0);
+      const c = comp.get(k); if (!paid(l.item, l.component)) c.q[l.discipline] = (c.q[l.discipline] || 0) + (l.qty || 0);
     }
     const list = [...comp.values()].sort((a, b) => natCmp(a.component, b.component));
     const fmtQ = v => v ? (Math.round(v * 100) / 100).toLocaleString() : '';
@@ -188,6 +192,10 @@
       if (wait && !confirm(`${wait} schedule line${wait !== 1 ? 's' : ''} with no new quantity still need${wait === 1 ? 's' : ''} a breakout. Export anyway?`)) return;
       meta.quiet = FTBkAsk.meta(b);
     }
+    if (b && window.FTOverlap) {
+      const n = FTOverlap.open(b); if (n && !confirm(`${n} item${n !== 1 ? 's are' : ' is'} on more than one schedule without a pick of where ${n !== 1 ? 'they are' : 'it is'} paid. The files list ${n !== 1 ? 'them' : 'it'} on every schedule either way, with a note. Export now?`)) return;
+      meta.notes = FTOverlap.noteOf(items, b.rec.paid);
+    }
     if (b) meta.list = FTBreak.sliTabs(b);
     else if (!confirm('The breakouts and the structure list could not be read, so they will be missing from the file. Export anyway?')) return;
     let n = 0;
@@ -207,5 +215,5 @@
       '. Check it against the roadway sheets before staking from it.' : '';
   }
 
-  window.FTSliPanel = { setup, load, render, open, setBid, setDd, bidMap, lines: allLines, review, importAeb, exportFiles };
+  window.FTSliPanel = { setup, load, render, counted, open, setBid, setDd, bidMap, lines: allLines, review, importAeb, exportFiles };
 })();

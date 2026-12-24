@@ -621,7 +621,18 @@
       if (!['conduit', 'loop', 'head'].includes(it.kind) && it.sta == null && !it.flags.some(f => /station/.test(f))) it.flags.push('no station');
       if (it.kind === 'conduit' && !it.from && !it.to) it.flags.push('no From / To');
     }
+    movedPoles(items);
     return items.filter(it => !it.dupOf);
+  }
+  // "REINSTALL POLE 03A" on 05E, with 03A on the same schedule: 05E is 03A moved, not a new pole.
+  // moved: 'to' (05E), 'from' (03A), 'with' (the heads of both)
+  function movedPoles(items) {
+    for (const it of items) {
+      const m = /pole$/.test(it.kind) && clean(it.comments).toUpperCase().match(/RE-?(?:INSTALL|SET|LOCATE)D?\b.*?\b(\d{1,3} ?[A-Z])\b/); if (!m) continue;
+      const no = m[1].replace(' ', ''), from = items.find(o => o !== it && o.kind === it.kind && o.schedule === it.schedule && String(o.itemNo).toUpperCase() === no); if (!from) continue;
+      it.moved = 'to'; from.moved = 'from';
+      for (const h of items) if (h.kind === 'head' && h.schedule === it.schedule && [it.itemNo, from.itemNo].includes(h.parentNo)) h.moved = 'with';
+    }
   }
 
   // ═══════════════════════ Browser driver ═══════════════════════
@@ -660,7 +671,7 @@
     const ps = P(), pdfjs = await ps.loadPdfJs(), page = await pdf.getPage(p);
     const tx = await ps.pageTextItems(pdfjs, page, p);
     const textOK = ps.textLooksUsable(tx.items);
-    const canvas = await ps.OcrPage.render(page, textOK ? 2.2 : (opts.ocrScale || 3.4)), scale = canvas.scale;
+    const canvas = await ps.OcrPage.render(page, textOK ? (opts.textScale || 2.2) : (opts.ocrScale || 3.4)), scale = canvas.scale;
     ps.freePage(page);
     const { gray, green, W, H } = grayOf(canvas);
     const rp = findRules(gray, W, H, Math.round(14 * scale));
@@ -1330,7 +1341,7 @@
 
   const api = { headType, dedupePaths, KINDS, STATUSES, SCHEDULES, titleKind, fuzzyTitleKind, findRules, tablesOnPage, tableFrame, readTable, columnRoles, itemsFromTable, checkItems,
     parseSta, parseOff, parseSide, itemNoOf, searchKey, fmtSta, idOf, endpointRef, findEndpoint, scheduleOfSheet, sheetNoOf, titlesFromWords, titlesFromOcr,
-    pageModel, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf, applyEdit, existingState, reviewFields, applyReview, splitRow, splitText, splitNumber, splitJoinedItems };
+    pageModel, ocrBox, findSheets, sheetOfPage, findSheetsOCR, readSheets, offsetDoubt, snipOf, applyEdit, existingState, reviewFields, applyReview, splitRow, splitText, splitNumber, splitJoinedItems };
   root.FTSched = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

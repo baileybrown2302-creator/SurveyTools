@@ -34,11 +34,11 @@
   const TAB_ORDER = TPL.map(t => t.name);
   const tabOf = kind => SHEET[kind] || String(kind).toUpperCase() + ' SCHEDULE';
   const FTCOLS = ['FT NUMBER', 'FT PLAN SHEET', 'FT ALIGNMENT', 'FT STATION - OFFSET', 'FT TYPE', 'FT FROM', 'FT TO', 'FT LENGTH (LF)', 'FT EXISTING',
-    'FT GREEN', 'FT REMOVE EXISTING', 'FT PARENT', 'FT COMMENTS', 'FT OTHER PLAN COLUMNS', 'FT OCR CHECK', 'FT BREAKOUT'];
-  const CHK = FTCOLS.indexOf('FT OCR CHECK');
-  const FTW = [12, 10, 10, 24, 20, 20, 20, 10, 9, 9, 11, 9, 30, 45, 45, 14];
+    'FT GREEN', 'FT REMOVE EXISTING', 'FT PARENT', 'FT COMMENTS', 'FT OTHER PLAN COLUMNS', 'FT OCR CHECK', 'FT BREAKOUT', 'FT NOTES'];
+  const CHK = FTCOLS.indexOf('FT OCR CHECK'), BRK = FTCOLS.indexOf('FT BREAKOUT');
+  const FTW = [12, 10, 10, 24, 20, 20, 20, 10, 9, 9, 11, 9, 30, 45, 45, 14, 40];
   const FTGROUP = 'FIELD TOOLS (read by the importer; not part of the standard schedule)';
-  const QCOLS = ['Discipline', 'Schedule', 'Number', 'Component', 'Count', 'Length (LF)', 'Quantity', 'Unit', 'Bid Item', 'Bid Description', 'Breakout', 'Breakout Description'];
+  const QCOLS = ['Discipline', 'Schedule', 'Number', 'Component', 'Count', 'Length (LF)', 'Quantity', 'Unit', 'Bid Item', 'Bid Description', 'Breakout', 'Breakout Description', 'Notes'];
   const LABEL = { lightpole: 'LIGHT POLE', signalpole: 'SIGNAL POLE', head: 'SIGNAL HEAD', itspole: 'ITS POLE', pullbox: 'PULL BOX',
     cabinet: 'CABINET', pedestal: 'SERVICE PEDESTAL', dms: 'DMS', cctv: 'CCTV CAMERA', rwis: 'RWIS STATION', loop: 'LOOP DETECTOR', conduit: 'CONDUIT' };
 
@@ -96,6 +96,9 @@
       if (o) { o.count += n; o.qty = o.qty == null || q == null ? null : o.qty + q; } else out.push({ component: c, count: n, length: unit === 'LINFT' ? length : null, qty: q, unit });
     };
     const label = LABEL[it.kind] || up(it.kind);
+    // a pole taken down and put up somewhere else is one "remove and reset", at its new place; its heads go with it
+    if (it.moved === 'from' || it.moved === 'with') return out;
+    if (it.moved === 'to') { add('REMOVE AND RESET ' + label, 1, 'EACH'); return out; }
     if (it.removeExisting || it.remove) add('REMOVAL OF ' + label, 1, 'EACH');
     // a black X under MODIFY EXISTING on an existing item is new work
     const mod = Object.keys(it.fields || {}).find(h => /^MODIFYEXISTING(SERVICE)?$/.test(up(h).replace(/\s+/g, '')) && /^X$/i.test(clean(it.fields[h])));
@@ -424,11 +427,11 @@
     const p = problems(it), L2 = it.kind === 'conduit' ? lengthOf(it) : (it.lengthFt ?? null);
     const ft = [no, (it.source && it.source.sheet) || it.sheet || '', it.align || '', staOff(it), clean([it.type, it.lumType].filter(Boolean).join(' / ')),
       clean(it.from), clean(it.to), L2 ?? '', whole ? 'X' : '', isGreen(it) ? 'X' : '', it.removeExisting || it.remove ? 'X' : '',
-      it.parentNo || '', clean(it.comments), other.join('; '), p.join('; '), ''];
+      it.parentNo || '', clean(it.comments), other.join('; '), p.join('; '), '', ''];
     return { v, ft, p, nc };
   }
 
-  function standardSheet(name, list, discipline, items, parts, quiet) {
+  function standardSheet(name, list, discipline, items, parts, quiet, notes) {
     const L = layout(name), t = L.t, gap = t.last + 1, rows = [];
     for (let r = 0; r < L.bot; r++) rows.push([]);
     for (const [r, c, x] of t.cells) rows[r - 1][c] = x;
@@ -439,7 +442,8 @@
       const { v, ft, p, nc } = itemCells(it, L, heads, i + 1), g = isGreen(it), color = g ? GREEN : undefined, part = g ? new Set() : greenCols(it, L, nc);
       // quiet(item): breakout of a line with no quantity, from the lines around it (FTBreak.quietLines)
       // breakouts of the item's quantities (and of a pole's signal heads), "01, 03" when there is more than one
-      if (parts) ft[FTCOLS.length - 1] = [...new Set([it, ...(heads || [])].flatMap(o => components(o).flatMap(c => parts(o, c).map(b => b.no))))].sort(natCmp).join(', ') || (quiet ? quiet(it) : '');
+      if (notes) ft[BRK + 1] = notes(it);
+      if (parts) ft[BRK] = [...new Set([it, ...(heads || [])].flatMap(o => components(o).flatMap(c => parts(o, c).map(b => b.no))))].sort(natCmp).join(', ') || (quiet ? quiet(it) : '');
       const row = [];
       for (const [c, x] of v) row[c] = color || part.has(c) || (p.length && nc.some(n => n.c === c)) ? { v: x, color: color || (part.has(c) ? GREEN : undefined), bold: nc.some(n => n.c === c), fill: p.length && nc.some(n => n.c === c) ? CHECK : undefined } : x;
       ft.forEach((x, k) => { const fill = p.length && (k === 0 || (k === CHK && x)) ? CHECK : undefined; row[gap + k] = color || fill || k === 0 ? { v: x, color, fill, bold: k === 0 } : x; });
@@ -451,6 +455,7 @@
   }
 
   // skip: components to leave out (e.g. DIRECTIONAL DRILL when it is not its own bid item on the project)
+  // notes: item -> text of the Notes columns (FTOverlap.noteOf: on which other schedules it is)
   // parts: (item, component) -> [{ no, desc, q }], the item's AEB breakouts (FTBreak.partsOf). A quantity split over several
   // breakouts gives one line per breakout, each with its share of the quantity.
   function quantityLines(items, discipline, bid, skip, parts) {
@@ -461,7 +466,7 @@
       const no = it.kind === 'head' ? (it.parentNo || it.itemNo) : it.itemNo;
       for (const c of components(it)) {
         if ((skip || []).includes(c.component)) continue;
-        const l = { discipline, schedule: tabOf(it.kind), number: String(no || ''), ...c, green: isGreen(it), bid: (bid || {})[c.component] || null, breakout: '', breakoutDesc: '' };
+        const l = { item: it, discipline, schedule: tabOf(it.kind), number: String(no || ''), ...c, green: isGreen(it), bid: (bid || {})[c.component] || null, breakout: '', breakoutDesc: '' };
         const ps = parts ? parts(it, c) : [];
         if (!ps.length) out.push(l);
         for (const p of ps) out.push({ ...l, qty: ps.length > 1 ? p.q : l.qty, breakout: p.no, breakoutDesc: p.desc });
@@ -471,11 +476,11 @@
   }
   function sheets(items, discipline, meta, bid) {
     const groups = new Map(rowsFor(items, discipline)), out = [];
-    for (const name of TAB_ORDER) out.push(standardSheet(name, groups.get(name) || [], discipline, items, meta && meta.parts, meta && meta.quiet));
+    for (const name of TAB_ORDER) out.push(standardSheet(name, groups.get(name) || [], discipline, items, meta && meta.parts, meta && meta.quiet, meta && meta.notes));
     const q = quantityLines(items, discipline, bid, meta && meta.skip, meta && meta.parts);
     out.push({ name: 'QUANTITIES', rows: [QCOLS].concat(q.map(l => [l.discipline, l.schedule, { v: l.number, bold: true, color: l.green ? GREEN : undefined }, l.component, l.count, l.length ?? '', l.qty ?? '', l.unit,
       l.bid && l.bid.bidItem ? (/^\d+$/.test(String(l.bid.bidItem).replace(/\s+/g, '')) ? +String(l.bid.bidItem).replace(/\s+/g, '') : String(l.bid.bidItem)) : '',
-      l.bid ? l.bid.description || '' : '', l.breakout, l.breakoutDesc])) });
+      l.bid ? l.bid.description || '' : '', l.breakout, l.breakoutDesc, meta && meta.notes ? meta.notes(l.item) : ''])) });
     const n = items.filter(i => i.schedule === discipline), chk = n.filter(i => problems(i).length).length;
     out.push({ name: 'INFO', rows: [['Field', 'Value'], ['Format', FORMAT], ['Discipline', discipline], ['Project', (meta && meta.project) || ''],
       ['Contract No.', (meta && meta.contractNo) || ''], ['NDOT EA', (meta && meta.ea) || ''], ['Exported', (meta && meta.at) || new Date().toLocaleString()],

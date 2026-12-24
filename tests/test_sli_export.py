@@ -89,7 +89,7 @@ def test_lighting_file_layout_quantities_and_bid_items(new_page):
     assert cr['0105']['FT GREEN'] == 'X' and row[1].font.color is not None and row[1].font.color.rgb.endswith('008000')
     # quantities: count x length for conduit, existing items none, bid items filled
     qc = sh['QUANTITIES'][0]
-    assert qc == ['Discipline', 'Schedule', 'Number', 'Component', 'Count', 'Length (LF)', 'Quantity', 'Unit', 'Bid Item', 'Bid Description', 'Breakout', 'Breakout Description']
+    assert qc == ['Discipline', 'Schedule', 'Number', 'Component', 'Count', 'Length (LF)', 'Quantity', 'Unit', 'Bid Item', 'Bid Description', 'Breakout', 'Breakout Description', 'Notes']
     q = [dict(zip(qc, r)) for r in sh['QUANTITIES'][1:]]
     run3 = {r['Component']: r for r in q if r['Number'] == '0103'}
     assert run3['2" CONDUIT']['Count'] == 2 and run3['2" CONDUIT']['Quantity'] == 500 and run3['2" CONDUIT']['Bid Item'] == 6231790

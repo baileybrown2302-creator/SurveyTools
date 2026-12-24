@@ -124,6 +124,8 @@ Finish (once, just before asking the owner to merge):
 - Field status of structure list notes (status, date, initials, note) is `ftStructField:<projectId>` in settings, apart from the
   lists (`ftStructLists:…`, replaced by each plan import). It is keyed by `FTStruct.noteBase`; `ftMergeStructField` (db.js) merges two
   devices' copies note by note. Bid items can be done one at a time: always read the status through `FTStruct.noteState`. Installed quantities stay out of the app: the office tracker has them (owner, 2026-12-22).
+- An item on two SLI schedules (`lib/overlap.js`, FTOverlap) stays on both in the exports, with a Notes column; in the app it counts once, under the
+  schedule it is paid under (`rec.paid` of `ftBreakouts:<projectId>`, else suggested from the plan notes that `lib/plannotes.js` reads at import).
 - Alignment elements: `{t:'L', s:{x:E,y:N}, e}` or `{t:'C', s, e, c, rot:'cw'|'ccw'}`, plus `staStart`,
   `eqs: [{internal, back, ahead}]`, units `usft`.
 - Bid contracts link to a project by `pmProjectId`, else by contract number, else by NDOT Project ID (EA).
