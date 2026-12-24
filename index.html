@@ -175,7 +175,7 @@
         <!-- Footer + changelog -->
         <div class="home-footer">
             <div>
-            <div class="footer-meta"><span>Last updated Dec 23, 2026</span></div>
+            <div class="footer-meta"><span>Last updated Dec 24, 2026</span></div>
             <div class="update-row">
                 <button class="update-btn" id="updBtn" onclick="checkForUpdates()">⟳ Check for updates</button>
                 <span class="update-ver" id="updVer"></span>
@@ -190,6 +190,19 @@
                 <span id="clToggleLabel">What’s new</span><span id="clChevron"></span>
             </button>
             <div class="changelog" id="changelog">
+
+                <div class="cl-entry">
+                    <div class="cl-date">Dec 24, 2026</div>
+                    <div class="cl-title">Existing work on the SLI schedules</div>
+                    <ul class="cl-items">
+                        <li><strong>Export:</strong> on the SLI schedules only what is drawn in green on the plans is green in Excel and left out of the quantities. New work on the same line, such as new wires in existing conduit, now has its quantity and breakout.</li>
+                        <li><strong>Scanned plans:</strong> conduit runs with several circuits now have their conduit and wire quantities, and lengths and counts are read more reliably. A pull box that replaces an existing one counts as new.</li>
+                        <li><strong>Breakouts:</strong> a schedule line with nothing new on it takes the breakout of the lines above and below it. When those differ, or there is only one, <b>Breakouts</b> and <b>Export</b> ask you to pick.</li>
+                        <li><strong>Bid items:</strong> light poles, Type A and B luminaires, signal cable and loop lead-in now find their own bid item. A loop detector line counts all of its loops.</li>
+                        <li>Read the plan set again in <b>Plan Set Import</b> to get this on a project you already imported. Statuses, notes and photos stay.</li>
+                        <li><strong>Schedules:</strong> a line that is only partly existing is marked <b>PART EX</b>.</li>
+                    </ul>
+                </div>
 
                 <div class="cl-entry">
                     <div class="cl-date">Dec 23, 2026</div>

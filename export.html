@@ -15,6 +15,7 @@
   <script src="lib/structlists.js"></script>
   <script src="lib/sliexport.js"></script>
   <script src="lib/breakouts.js"></script>
+  <script src="lib/bkask.js"></script>
   <script src="lib/sumsheets.js"></script>
   <script src="lib/structexport.js"></script>
   <script src="lib/rebar.js"></script>
@@ -109,6 +110,7 @@
       <div id="bkWarn"></div>
       <div class="xr"><div class="m"><b>SLI schedules and structure list</b><span class="muted" id="sliLine"></span></div><div class="b" id="expBtns"></div></div>
       <div id="sliWarn"></div>
+      <div class="hidden" id="quiet" style="margin-top:10px"></div>
     </div>
 
     <div class="panel" id="listPanel">
@@ -260,6 +262,7 @@ async function renderTrack() {
   const run = ++trackRun, b = await FTBreak.load(projId).catch(e => { console.error(e); return null; });
   if (run !== trackRun) return;
   bk = b;
+  FTBkAsk.render($('quiet'), bk);
   const c = bk && bk.breakouts.length && bk.lines.length ? FTBreak.count(bk) : null;
   $('bkExp').disabled = !c;
   $('bkLine').textContent = c ? `Every quantity with its AEB breakout, totals, and the sheets\u2019 Total and USE TOTAL rows: ${plural(bk.lines.length, 'line')}` : 'Every quantity with its AEB breakout, totals, and the sheets\u2019 Total and USE TOTAL rows';
@@ -318,11 +321,13 @@ function renderSummary() {
   const tabs = new Map();
   for (const d of DISC) for (const [tab, list] of X.rowsFor(items, d)) { if (!tabs.has(tab)) tabs.set(tab, {}); tabs.get(tab)[d] = list.length; }
   const order = [...tabs.keys()].sort((a, b) => (X.TAB_ORDER.indexOf(a) + 1 || 99) - (X.TAB_ORDER.indexOf(b) + 1 || 99));
-  const green = items.filter(X.isGreen).length;
+  const green = items.filter(X.isGreen).length, part = items.filter(it => !X.isGreen(it) && X.exNote(it) && !X.wholeEx(it)).length;
   $('summary').innerHTML = `<table class="t" style="max-width:720px"><thead><tr><th>Tab (same name on every project)</th>${DISC.map(d => `<th class="num">${d}</th>`).join('')}</tr></thead><tbody>` +
     order.map(t => `<tr><td>${escHtml(t)}</td>${DISC.map(d => `<td class="num">${tabs.get(t)[d] || ''}</td>`).join('')}</tr>`).join('') +
     `<tr><td><b>QUANTITIES</b>, <b>INFO</b></td>${DISC.map(d => `<td class="num">${X.quantityLines(items, d, null, skip()).length ? X.quantityLines(items, d, null, skip()).length + ' lines' : ''}</td>`).join('')}</tr></tbody></table>` +
-    (green ? `<p class="muted" style="margin-top:6px"><span class="green">${green} item${green !== 1 ? 's' : ''}</span> drawn green (existing) on the plans: green text in Excel, no quantities.</p>` : '');
+    (green ? `<p class="muted" style="margin-top:6px"><span class="green">${green} item${green !== 1 ? 's' : ''}</span> drawn green (existing) on the plans: green text in Excel, no quantities.</p>` : '') +
+    (part ? `<p class="muted" style="margin-top:6px"><span class="green">${part} line${part !== 1 ? 's' : ''}</span> partly existing: only the existing part is left out of the quantities.</p>` : '') +
+    (items.some(it => it.existing && !it.greenCells && it.source) ? `<div class="box warn" id="oldGreen">These schedules were imported before the app read green cell by cell, so a line with any existing work has no quantity at all. <a href="${FTQty.url('planset.html', projId)}"><b>Import the plan set again</b></a> to count the new work on those lines.</div>` : '');
 }
 
 function needCheck() { return items.filter(it => X.problems(it).length).sort((a, b) => natCmp(a.schedule + a.kind + a.itemNo, b.schedule + b.kind + b.itemNo)); }
@@ -444,7 +449,11 @@ async function exportFiles(list) {
   // and the SLI structure list with its Total rows, so the tracker needs one file for SLI
   const b = await FTBreak.load(projId).catch(e => { console.error('[export]', e); return null; });
   if (b && contracts.length) meta.parts = (it, c) => FTBreak.partsOf(b, it, c);
-  if (b) meta.list = FTBreak.sliTabs(b);
+  if (b) {
+    const ask = FTBreak.quietLines(b).filter(q => !q.how && list.includes(q.item.schedule)).length;
+    if (ask && !confirm(`${plural(ask, 'schedule line')} with no new quantity still need${ask === 1 ? 's' : ''} a breakout. Export anyway? Their FT BREAKOUT is left blank.`)) return;
+    meta.quiet = FTBkAsk.meta(b); meta.list = FTBreak.sliTabs(b);
+  }
   else if (!confirm('The breakouts and the structure list could not be read, so they will be missing from the file. Export anyway?')) return;
   let n = 0;
   for (const d of list) {

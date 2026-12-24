@@ -747,8 +747,9 @@
     const alignment = (/PROJECTALIGNMENT|ALIGNMENTCONTINUED/.test(all) && staRecs >= 2) || staRecs >= 6 && /C\.?C\./.test(lines.map(l => l.text).join(' '));
     return { control, alignment, locationControl: /LOCATIONCONTROL/.test(all) };
   }
-  // County lines printed with their station, as on the Location Control sheets: '"X" 349+46.85 P.O.T. = (LY/MI COUNTY LINE)'
-  // -> [{ a: 'X', sta: 34946.85, cs: ['LYON', 'MINERAL'] or [], page, lc }]. Only stations with decimals: a "COUNTY LINE" sign has its own.
+  // County lines printed with their station: in the milepost tabulation (sheet 2) '"X" 348+11.70 P.O.T. US95A-LY-0.00 MILEPOST 0.00/COUNTY LINE',
+  // and on the Location Control sheets '"X" 349+46.85 P.O.T. = (LY/MI COUNTY LINE)'
+  // -> [{ a: 'X', sta: 34946.85, cs: ['LYON', 'MINERAL'] (the counties named, maybe one or none), page, mp: milepost tabulation, lc: LC sheet }]. Only stations with decimals: a "COUNTY LINE" sign has its own.
   const CO_CODES = { CC: 'CARSON CITY', CH: 'CHURCHILL', CL: 'CLARK', DO: 'DOUGLAS', EL: 'ELKO', ES: 'ESMERALDA', EU: 'EUREKA', HU: 'HUMBOLDT', LA: 'LANDER', LN: 'LINCOLN', LY: 'LYON', MI: 'MINERAL', NY: 'NYE', PE: 'PERSHING', ST: 'STOREY', WA: 'WASHOE', WP: 'WHITE PINE' };
   function countyMarks(lines, page, lc) {
     const out = [];
@@ -758,8 +759,9 @@
       const m = [...t.matchAll(/(?:"\s*([A-Z0-9-]{1,8})\s*"\s*)?\b(\d{1,4})\s*\+\s*(\d\d\.\d+)/g)].sort((x, y) => Math.abs(x.index - at) - Math.abs(y.index - at))[0];
       if (!m) continue;
       const two = t.slice(0, at).match(/\b([A-Z]{2,}(?: CITY| PINE)?)\s*[\/-]\s*([A-Z]{2,}(?: CITY| PINE)?)\s*$/), all = Object.values(CO_CODES);
-      const cs = two ? [two[1], two[2]].map(c => CO_CODES[c] || (all.includes(c) ? c : '')) : [];
-      out.push({ a: (m[1] || '').replace(/[^A-Z0-9]/g, ''), sta: Math.round((+m[2] * 100 + +m[3]) * 100) / 100, cs: cs.length && cs.every(Boolean) ? cs : [], page, lc: !!lc });
+      const mp = /\bMILE\s*POST\b/.test(t), lrs = mp && t.match(/\b(?:US|SR|IR|I|FR|SPUR|[A-Z]{2})\s*\d+[A-Z]*\s*-\s*([A-Z]{2})\s*-\s*\d/);
+      const cs = lrs && CO_CODES[lrs[1]] ? [CO_CODES[lrs[1]]] : two ? [two[1], two[2]].map(c => CO_CODES[c] || (all.includes(c) ? c : '')) : [];
+      out.push({ a: (m[1] || '').replace(/[^A-Z0-9]/g, ''), sta: Math.round((+m[2] * 100 + +m[3]) * 100) / 100, cs: cs.length && cs.every(Boolean) ? cs : [], page, mp, lc: !!lc && !mp });
     }
     return out;
   }

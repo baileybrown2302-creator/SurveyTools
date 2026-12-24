@@ -1,4 +1,4 @@
-const CACHE_NAME = 'survey-tool-v118';
+const CACHE_NAME = 'survey-tool-v120';
 const ASSETS = [
   './',
   './index.html',
@@ -22,7 +22,7 @@ const ASSETS = [
   './quantities.html',
   './export.html',
   './sli_export.html',
-  './lib/breakouts.js',
+  './lib/breakouts.js', './lib/bkask.js',
   './lib/ctyask.js',
   './lib/structexport.js',
   './lib/qtynav.js',

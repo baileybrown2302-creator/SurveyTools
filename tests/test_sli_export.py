@@ -305,3 +305,15 @@ def test_new_project_from_the_export_page(new_page):
     assert '4002' in pg.evaluate("document.querySelector('#projSel').selectedOptions[0].textContent")
     ps = pg.evaluate("ftGetAllProjects()")
     assert sorted(p['contractNumber'] for p in ps) == ['4001', '4002']
+
+
+def test_bid_items_by_the_names_on_the_schedules(new_page):
+    pg = new_page(1280); pg.goto(pg.base + 'export.html')
+    got = pg.evaluate("""() => { const d = (bidItem, description, unitMeas = 'EACH') => ({ bidItem, description, unitMeas });
+      const aeb = [d('1', 'LUMINAIRE, TYPE A'), d('2', 'LUMINAIRE, TYPE B'), d('3', 'STEEL POLE, TYPE 7 (WITH SAFETY BASE)'), d('4', 'STEEL POLE, TYPE 35A'), d('5', '15 CONDUCTOR NO. 14 CABLE', 'LINFT'),
+        d('6', '25 CONDUCTOR NO. 14 CABLE', 'LINFT'), d('7', 'LEAD-IN CABLE FOR LOOP DETECTORS', 'LINFT'), d('8', 'ETHERNET CABLE', 'LINFT'), d('9', 'NO. 14 CONDUCTOR', 'LINFT'), d('10', 'LOOP DETECTOR')];
+      return [['LUMINAIRE LUMINAIRE (TYPE B) (SL)', 'EACH'], ['LUMINAIRE LUMINAIRE (TYPE C)', 'EACH'], ['LIGHT POLE 7', 'EACH'], ['SIGNALS CONDUCTOR 25#14', 'LINFT'], ['SIGNALS LOOPS LEAD-IN', 'LINFT'],
+        ['SIGNALS CCTV (FIXED) ETHERNET', 'LINFT']].map(([c, u]) => (FTSli.suggest(c, u, aeb) || {}).bidItem || ''); }""")
+    assert got == ['2', '', '3', '6', '7', '8']
+    # one line of the loop schedule can stand for several loops
+    assert pg.evaluate("FTSli.components({ kind: 'loop', fields: { '# OF LOOPS': '4' } }).map(c => c.qty)") == [4]

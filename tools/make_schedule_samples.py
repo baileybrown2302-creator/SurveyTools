@@ -7,6 +7,7 @@ label + station in two cells, multi-line rows with partial rules, EX. column, ex
 every value is invented: contract 3999 "US-50 DEMO OVERLAY", alignment label "S1".
 
   sample_schedules_text.pdf     text layer, page 1 stored portrait with /Rotate 90 (like many plan sets)
+  sample_schedules_existing.pdf existing work drawn in green cell by cell, one EX. column per group of columns
   sample_schedules_scanned.pdf  pictures only (no text), read with OCR
 
 Needs reportlab and pypdf, and pdftoppm (poppler) for the scanned copy.
@@ -21,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, 'tests', 'data')
 W, H = 1224, 792          # 17 x 11 in, landscape
 GREEN = Color(0.0, 0.55, 0.15)
+BRIGHT = Color(0, 1, 0)         # the pure green some plan sets use
 FONT, FS = 'Helvetica', 7.5
 
 
@@ -32,7 +34,7 @@ def text_c(c, x0, x1, y, s, size=FS, bold=False):
 def table(c, x, ytop, title, cols, rows, sub_h=13, fs=FS):
     """cols: [(path, width, multi)]  path = 'GROUP|NAME' (two columns with the same path share one header cell);
        multi = True for a column with one value per sub-row.
-       rows: [{'cells': {col index: value or [values]}, 'n': sub-rows, 'green': bool}]
+       rows: [{'cells': {col index: value or [values]}, 'n': sub-rows, 'green': bool, 'gc': column indexes drawn in bright green}]
        Returns the y of the table bottom."""
     xs = [x]
     for _, w, _ in cols:
@@ -85,9 +87,10 @@ def table(c, x, ytop, title, cols, rows, sub_h=13, fs=FS):
         col = GREEN if r.get('green') else black
         for ci, (_, w, multi) in enumerate(cols):
             v = r['cells'].get(ci, '')
-            c.setFillColor(col)
+            c.setFillColor(BRIGHT if ci in r.get('gc', ()) else col)
             if isinstance(v, list):
                 for k, s in enumerate(v):
+                    c.setFillColor(BRIGHT if ci in r.get('gc', ()) or (ci, k) in r.get('gc', ()) else col)
                     text_c(c, xs[ci], xs[ci + 1], y - (k + 0.5) * sub_h - 2.5, s, size=fs)
             elif v:
                 text_c(c, xs[ci], xs[ci + 1], y - h / 2 - 2.5, v, size=fs)
@@ -243,13 +246,70 @@ def make_text(path):
         w.write(f)
 
 
-def make_scanned(path):
+# ── Sheet LT05: existing work shown in green cell by cell, and an EX. column for each group ──
+def sheet_existing(c):
+    title_block(c, 'LT05', 'LIGHTING SCHEDULES')
+    cols = [('CON. RUN', 22, False), ('CON. RUN', 22, False), ('FROM', 90, False), ('TO', 90, False), ('LENGTH (LF)', 56, False),
+            ('CONDUIT|EX.', 24, False), ('CONDUIT|2"', 30, False), ('CONDUIT|3"', 30, False),
+            ('POWER|EX.', 24, False), ('POWER|GRD #8', 50, False), ('POWER|PWR #8', 50, False), ('FIBER|EX.', 24, False), ('FIBER|BC', 30, False), ('COMMENTS', 120, False)]
+    run = lambda no, ln, cells, gc=(), cm='': {'cells': {0: '05', 1: no, 2: 'PULL BOX (05a)', 3: 'PULL BOX (05b)', 4: ln, **cells, 13: cm}, 'gc': gc}
+    rows = [run('01', '100', {5: 'X', 6: '1', 9: '1', 10: '2'}, (6,), 'NEW WIRES IN EXISTING CONDUIT'),
+            run('02', '50', {6: '1', 9: '1', 10: '2'}, (2,)),                              # only the FROM cell is green
+            run('03', '80', {5: 'X', 7: '1', 8: 'X', 9: '1', 10: '2', 12: '1'}),           # no green: the EX. marks decide
+            run('04', '40', {5: 'X', 6: '1', 10: '2'}, range(14)),                         # all of it existing
+            run('05', '30', {5: 'X', 6: '1', 7: '1'}, (5, 6)),                             # one of two conduits existing
+            run('06', '20', {5: 'X', 6: '1'}, (6,))]                                       # nothing new on the line
+    table(c, 40, H - 40, 'CONDUIT RUN SCHEDULE', cols, rows)
+    multi = [('CON. RUN', 22, False), ('CON. RUN', 22, False), ('FROM', 90, False), ('TO', 90, False), ('LENGTH (LF)', 56, False), ('EX.', 22, False),
+             ('CONDUIT|SIZE', 34, True), ('CONDUIT|QTY', 30, True), ('CONDUCTORS|SIZE', 40, True), ('CONDUCTORS|QTY', 38, True), ('COMMENTS', 120, False)]
+    rows = [{'n': 2, 'gc': ((6, 0), (7, 0)), 'cells': {0: '06', 1: '01', 2: 'PULL BOX (05a)', 3: 'PULL BOX (05c)', 4: '200', 5: 'X',
+                                                       6: ['2"', '3"'], 7: ['1', '1'], 8: ['#8', '#10'], 9: ['3', '2']}},
+            {'n': 1, 'cells': {0: '06', 1: '02', 2: 'PULL BOX (05c)', 3: 'POLE (0501)', 4: '10', 6: ['2"'], 7: ['1'], 8: ['#8'], 9: ['3']}}]
+    table(c, 40, H - 260, 'CONDUIT RUN SCHEDULE', multi, rows)
+    lum = [('NO.', 22, False), ('NO.', 22, False), ('POLE|STATION', 22, False), ('POLE|STATION', 46, False), ('POLE|OFFSET', 40, False), ('POLE|LT/RT', 32, False),
+           ('POLE|TYPE', 50, False), ('POLE|EX.', 22, False), ('LUMINAIRE|EX.', 60, False), ('LUMINAIRE|TYPE', 60, False), ('COMMENTS', 110, False)]
+    pole = lambda no, ex, lt, gc: {'cells': {0: '05', 1: no, 2: '"S1"', 3: sta(3000 + int(no) * 100), 4: "38'", 5: 'RT', 6: '30-A', 7: ex, 9: lt}, 'gc': gc}
+    table(c, 40, H - 420, 'STREET LIGHTING LUMINAIRE SCHEDULE', lum, [pole('01', '', 'LED-2', ()), pole('02', 'X', 'LED-2', range(8)), pole('03', 'X', 'LED-2', range(11))])
+
+    ped = [('LABEL', 50, False), ('STATION', 22, False), ('STATION', 46, False), ('OFFSET', 40, False), ('LT/RT', 32, False), ('TYPE', 70, False),
+           ('MODIFY EXISTING', 80, False), ('EX.', 22, False), ('COMMENTS', 120, False)]
+    table(c, 640, H - 420, 'SERVICE PEDESTAL LOCATION SCHEDULE', ped, [{'cells': {0: 'SP-05a', 1: '"S1"', 2: sta(3050), 3: "52'", 4: 'RT', 5: '120/240V', 6: 'X', 7: 'X'}, 'gc': (0, 1, 2, 3, 4, 5, 7)}])
+
+    # a run in existing conduit whose old wires come out and new ones go in; ground and power sizes without a label over them
+    wires = [('CON. RUN', 22, False), ('CON. RUN', 22, False), ('FROM', 90, False), ('TO', 90, False), ('LENGTH (LF)', 56, False), ('CONDUIT|EX.', 24, False), ('CONDUIT|2"', 30, False),
+             ('CONDUCTOR|EX.', 24, False), ('CONDUCTOR|#8', 34, False), ('CONDUCTOR|#8 ', 34, False), ('COMMENTS', 190, False)]
+    run = lambda no, ex, n, gc, cm: {'cells': {0: '07', 1: no, 2: 'PULL BOX (05c)', 3: 'POLE (0501)', 4: '10', 5: ex, 6: '1', 8: '1', 9: n, 10: cm}, 'gc': gc}
+    table(c, 40, H - 580, 'CONDUIT RUN SCHEDULE', wires, [run('01', '', '2', (), ''), run('02', 'X', '4', (0, 1, 3, 4, 5, 6), 'REMOVE EXISTING LIGHTING CONDUCTORS')])
+
+    box = [('NO.', 22, False), ('NO.', 22, False), ('STATION', 22, False), ('STATION', 46, False), ('OFFSET', 40, False), ('LT/RT', 32, False), ('EX.', 22, False), ('TYPE', 100, False), ('COMMENTS', 150, False)]
+    pb = lambda no, ex, gc, cm: {'cells': {0: '05', 1: no, 2: '"S1"', 3: sta(3000 + ord(no) * 3), 4: "40'", 5: 'LT', 6: ex, 7: 'NO. 7 PULL BOX, MOD', 8: cm}, 'gc': gc}
+    table(c, 700, H - 260, 'PULL BOX SCHEDULE', box, [pb('a', '', (), ''), pb('b', 'X', (0, 1, 6), 'REPLACE EXISTING PULL BOX'), pb('c', 'X', range(9), '')])
+
+
+# ── A scanned sheet: several circuits in one conduit, so the conduit's count belongs to the whole run ──
+def sheet_circuits(c):
+    title_block(c, 'LT06', 'CONDUIT SCHEDULE')
+    cols = [('CON. RUN', 22, False), ('CON. RUN', 22, False), ('FROM', 90, False), ('TO', 90, False), ('LEN. LINFT', 40, False), ('CONDUIT|EX.', 24, False), ('CONDUIT|PLASTIC|2"', 34, False), ('CONDUIT|PLASTIC|3"', 34, False),
+            ('CONDUCTOR|CIRCUIT|CIRCUIT #', 44, True), ('CONDUCTOR|GRD|#8', 34, True), ('CONDUCTOR|GRD|#6', 34, True), ('CONDUCTOR|PWR|#8', 34, True), ('CONDUCTOR|PWR|#6', 34, True), ('COMMENTS', 120, False)]
+    run = lambda no, ln, n, cells, gc=(): {'n': n, 'gc': gc, 'cells': {0: '08', 1: no, 2: 'PULL BOX (08a)', 3: 'PULL BOX (08b)', 4: ln, **cells}}
+    rows = [run('01', "16'", 2, {7: '1', 8: ['5', '9'], 9: ['', ''], 10: ['1', ''], 11: ['', ''], 12: ['2', '2']}),
+            run('02', "144'", 1, {6: '1', 8: ['5'], 9: ['1'], 10: [''], 11: ['6'], 12: ['']}),
+            run('03', "57'", 3, {7: '2', 8: ['5', '7', '9'], 9: ['1', '', ''], 10: ['', '', '1'], 11: ['2', '4', ''], 12: ['', '', '3']})]
+    table(c, 60, H - 60, 'CONDUIT RUN SCHEDULE', cols, rows)
+
+
+def make_existing(path):
+    c = canvas.Canvas(path, pagesize=(W, H))
+    c.setTitle('Sample schedules with existing work (made up)')
+    sheet_existing(c); c.showPage(); c.save()
+
+
+def make_scanned(path, sheets=None):
     tmp = tempfile.mkdtemp()
     vec = os.path.join(tmp, 'vec.pdf')
     c = canvas.Canvas(vec, pagesize=(W, H))
-    sheet_t01(c); c.showPage()
-    signal_conduit(c, 'T02', SIG_RUNS_1); c.showPage()
-    signal_conduit(c, 'T03', SIG_RUNS_2); c.showPage()
+    for draw in sheets or (sheet_t01, lambda c: signal_conduit(c, 'T02', SIG_RUNS_1), lambda c: signal_conduit(c, 'T03', SIG_RUNS_2)):
+        draw(c); c.showPage()
     c.save()
     subprocess.run(['pdftoppm', '-r', '200', '-png', vec, os.path.join(tmp, 'p')], check=True)
     pngs = sorted(f for f in os.listdir(tmp) if f.endswith('.png'))
@@ -264,6 +324,8 @@ def make_scanned(path):
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     make_text(os.path.join(OUT, 'sample_schedules_text.pdf'))
+    make_existing(os.path.join(OUT, 'sample_schedules_existing.pdf'))
     make_scanned(os.path.join(OUT, 'sample_schedules_scanned.pdf'))
-    for f in ('sample_schedules_text.pdf', 'sample_schedules_scanned.pdf'):
+    make_scanned(os.path.join(OUT, 'sample_schedules_circuits.pdf'), [sheet_circuits])
+    for f in ('sample_schedules_text.pdf', 'sample_schedules_existing.pdf', 'sample_schedules_circuits.pdf', 'sample_schedules_scanned.pdf'):
         print(f, os.path.getsize(os.path.join(OUT, f)) // 1024, 'KB')

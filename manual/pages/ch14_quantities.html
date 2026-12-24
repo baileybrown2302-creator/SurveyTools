@@ -20,7 +20,7 @@
 <p><span class="b">Export</span> has every file on one page:</p>
 <ul>
 <li><b>Breakouts</b>: one Excel workbook with every quantity and its AEB breakout, for the quantity tracker. Lines without a breakout are still in it, marked yellow with the reason. The last tab has the <b>Total</b> and <b>USE TOTAL</b> rows printed on the structure lists, with the AEB quantity and unit price. Read the plan set again if it was imported before December 23, 2026.</li>
-<li><b>SLI schedules and structure list</b>: one Excel file each for Lighting, Signal and ITS on the SLI Standard Schedule, with the SLI structure list and its totals on the last two tabs. Open <b>SLI schedule details</b> to check doubtful reads, set bid item numbers, say whether directional drilling is its own bid item, and see the items on the map.</li>
+<li><b>SLI schedules and structure list</b>: one Excel file each for Lighting, Signal and ITS on the SLI Standard Schedule, with the SLI structure list and its totals on the last two tabs. Open <b>SLI schedule details</b> to check doubtful reads, set bid item numbers, say whether directional drilling is its own bid item, and see the items on the map. Only what is green on the sheet is green and without a quantity; the rest of the line counts. Read plan sets imported before December 24, 2026 again to get this.</li>
 <li><b>Single lists</b>: one list as on the plans or totaled by bid item, in Excel or CSV. Type in <i>Only rows with</i> to export part of it.</li>
 </ul>
 </div><div class="fig"><img src="img/qty_export.jpg">Export</div></div>
@@ -35,6 +35,7 @@
 <li><span class="b">Automatic</span> picks the breakout that has the bid item and matches the county, stations and type of work. <span class="b">Suggest</span> shows its pick and waits for you. <span class="b">Manual</span> leaves it all to you.</li>
 <li>Lines that fit more than one breakout, or none, stay under <b>Needs a breakout</b> with the reason. Tap a line to pick its breakout, split it, or mark it not paid. Your picks always win over the automatic ones.</li>
 <li><b>Breakouts, counties and stations</b>: tap a breakout to correct its limits when the AEB's are wrong or cover the whole project. The AEB itself isn't changed.</li>
+<li><b>Schedule lines with no new quantity</b>: existing items take the breakout of the lines above and below them. When those differ, or only one side has one, pick it here or on the Export page.</li>
 <li><b>Bid items for schedules and summary sheets</b>: those sheets have no bid item numbers, so they are matched by name. Pick or type any that are missing.</li>
 <li>A lump sum counts as 1 in every breakout it is in.</li>
 </ul>
@@ -43,7 +44,7 @@
 <h3 style="margin-top:0">Check against the AEB</h3>
 <p>The <span class="b">Check</span> tab puts what is assigned to each breakout next to the AEB's quantity, says which items add up, and how far off the others are. <span class="b">See its lines</span> goes to the notes and items behind a number.</p>
 <div class="note"><b class="k">IMPORTED BEFORE?</b>Import an AEB again and choose <b>Update existing</b> if it was imported before December 22, 2026: counties and long breakout descriptions weren't kept then. Read the plan set again to get the 3-Sheets and bridges.</div>
-</div><div class="fig" style="width:1.65in"><img src="img/qty_check.jpg">Check</div></div>
+</div><div class="fig" style="width:1.3in"><img src="img/qty_check.jpg">Check</div></div>
 <h2>NDOT Manuals</h2>
 <p>Home → <span class="b">NDOT Manuals</span> has links to NDOT's Standard Specifications, Standard Plans, design guides, and testing and construction manuals, with the older editions (needs a signal). Pick a project to see the <b>editions its plans call for</b>: Plan Set Import reads them from the title sheet, and they can be typed in or corrected under <b>Manuals for this project</b> in Project Manager.</p>
 <div class="foot"><span>Field Tools — How-To Manual</span><span>40</span></div>
