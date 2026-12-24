@@ -16,6 +16,7 @@
   <script src="lib/sliexport.js"></script>
   <script src="lib/slipanel.js"></script>
   <script src="lib/breakouts.js"></script>
+  <script src="lib/ctyask.js"></script>
   <script src="lib/bkask.js"></script>
   <script src="lib/overlap.js"></script>
   <script src="lib/sumsheets.js"></script>
@@ -232,6 +233,7 @@ async function renderTrack() {
   const run = ++trackRun, b = await FTBreak.load(projId).catch(e => { console.error(e); return null; });
   if (run !== trackRun) return;
   bk = b;
+  if (b) FTCtyAsk.auto(b, { onChange: renderTrack });      // is the station of each county line right?
   FTBkAsk.render($('quiet'), bk); FTSliPanel.counted(bk);
   FTOverlap.render($('overlaps'), bk, { onChange: () => renderTrack() });
   const c = bk && bk.breakouts.length && bk.lines.length ? FTBreak.count(bk) : null;

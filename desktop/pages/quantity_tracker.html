@@ -16,6 +16,7 @@
   <script src="lib/sliexport.js"></script>
   <script src="lib/slipanel.js"></script>
   <script src="lib/breakouts.js"></script>
+  <script src="lib/ctyask.js"></script>
   <script src="lib/bkask.js"></script>
   <script src="lib/overlap.js"></script>
   <script src="lib/sumsheets.js"></script>
@@ -183,6 +184,7 @@ async function reload() {
 async function renderOpen() {
   const mine = ++run, b = await FTBreak.load(projId).catch(e => { console.error(e); return null; });
   if (mine !== run) return;
+  if (b) FTCtyAsk.auto(b, { onChange: renderOpen });      // is the station of each county line right?
   // items on more than one schedule: counted once, under the one they are paid under (lib/overlap.js)
   FTSliPanel.counted(b); FTOverlap.render($('overlaps'), b, { onChange: renderOpen });
   const twice = FTOverlap.open(b);

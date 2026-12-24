@@ -36,6 +36,13 @@ def imported(pg):
     pg.wait_for_selector('#incSums')
 
 
+def save(pg):
+    pg.locator('#saveBtn').click(); pg.wait_for_function("/summary sheets/.test(document.getElementById('doneSummary').textContent)")
+    # the plans change county between two rows: the station of the line is asked for right away (lib/ctyask.js)
+    pg.wait_for_selector('.cty-ask'); t = pg.inner_text('.cty-ask'); assert 'Churchill County to Pershing County' in t and '41+00' in t and '60+00' in t
+    pg.click('.cty-ask [data-later]')
+
+
 def test_read_and_saved(new_page):
     pg = new_page(); imported(pg)
     s = pg.evaluate('res.sums')
@@ -48,14 +55,14 @@ def test_read_and_saved(new_page):
     assert c['group'] == 'US 50 NB WIDENING RIVER EAST' and c['sta'] == '"E" 30+00.00 to "E" 40+00.00' and pads['q'] == {'BASE AGGREGATE': 46}
     assert [r['q'] for r in s[1]['rows'] if r['group'] == 'APPROACH EXCAVATION'] == [{'ROADWAY EXCAVATION': 20.25}, {'ROADWAY EXCAVATION': 14.25}]
     assert [r['q'].get('BORROW') for r in s[1]['rows'][:4]] == [80, -65.5, 70.5, -885]        # embankment less all excavation, not the sheet's column
-    pg.locator('#saveBtn').click(); pg.wait_for_function("/summary sheets/.test(document.getElementById('doneSummary').textContent)")
+    save(pg)
     rec = pg.evaluate("P => ftGetStructureLists(P)", P)
     assert len(rec['lists']) == 3 and len(rec['sums']) == 3        # the structure lists already there stay
 
 
 def test_breakouts_and_check(new_page):
     pg = new_page(); imported(pg)
-    pg.locator('#saveBtn').click(); pg.wait_for_function("/summary sheets/.test(document.getElementById('doneSummary').textContent)")
+    save(pg)
     pg.goto(pg.base + f'beta/breakouts.html?project={P}'); pg.wait_for_selector('#main:not(.hidden)')
     g = {(l[0], l[1]): l[2:] for l in pg.evaluate("ctx.lines.filter(l => l.sum).map(l => { const r = ctx.res.get(l.id); return [l.grp || l.desc, l.component, r.parts.map(p => p.b.no).join('+'), r.notPaid, r.check, l.dup]; })")}
     mill, wide = 'US50 NB MILL & OVERLAY', 'US 50 NB WIDENING RIVER EAST'
@@ -87,7 +94,7 @@ def test_breakouts_and_check(new_page):
 def test_three_sheets_tab(new_page):
     """Structure Lists > 3-Sheets: everything read from the summary sheets, widths and depths included, and its export."""
     pg = new_page(390, downloads=True); imported(pg)
-    pg.locator('#saveBtn').click(); pg.wait_for_function("/summary sheets/.test(document.getElementById('doneSummary').textContent)")
+    save(pg)
     pg.locator('#doneLinks a', has_text='3-Sheets').click()
     pg.wait_for_selector('#areaTabs .on:has-text("3-Sheets")')
     assert not pg.locator('#viewSeg').is_visible()
