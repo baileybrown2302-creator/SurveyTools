@@ -52,6 +52,7 @@ const ASSETS = [
   './lib/ft-ui.js',
   './lib/desktop.js',
   './lib/betaseed.js',
+  './lib/fullbackup.js',
   './lib/sample_alignment.xml',
   './lib/stationfield.js',
   './lib/stationmap.js',

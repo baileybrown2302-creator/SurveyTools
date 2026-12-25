@@ -132,6 +132,9 @@ Finish (once, just before asking the owner to merge):
   milepost tabulation ahead of the Location Control sheets (owner, 2026-12-24).
 - Bid contracts link to a project by `pmProjectId`, else by contract number, else by NDOT Project ID (EA).
   `bidContract.projectId` is the **NDOT EA**, not the app's project id.
+- Backups (beta first): a project's data goes in `pkg.projects`; `ftBackupOther` (db.js) picks up every other record and setting by itself, except
+  settings named in `FT_NOT_BACKED_UP`. A new per-project setting (`name:<projectId>`) has to be added to `ftExportSelected` / `ftImportSelected`.
+  `lib/fullbackup.js` (FTFull) writes the zip with the pictures. `tests/test_full_backup.py` compares both databases after a restore.
 - Control point status default is `uncategorized`.
 
 ## Conventions and gotchas

@@ -13,6 +13,7 @@
     <link rel="apple-touch-icon" href="./icon.png">
     <title>Project Manager — Field Tools</title>
     <script src="db.js"></script><script src="lib/betaseed.js"></script>
+    <script src="lib/fullbackup.js"></script>
     <script src="lib/manuals.js"></script>
     <script src="lib/alignments.js"></script>
     <style>
@@ -173,6 +174,7 @@
             <button class="btn btn-secondary btn-sm" onclick="openImportModal()">&#8595; Import</button>
             <button class="btn btn-secondary btn-sm" onclick="openBackupExport()">&#8593; Backup</button>
             <button class="btn btn-secondary btn-sm" onclick="openBackupRestore()">&#8595; Restore</button>
+            <button class="btn btn-secondary btn-sm" onclick="openFullBackup()">Full backup</button>
             <a href="transfer.html" class="btn btn-secondary btn-sm">&#8644; Transfer</a>
         </div>
         <div id="projectsList"></div>
@@ -413,6 +415,20 @@
     </div>
 </div>
 
+<!-- ===== Full Backup Modal ===== -->
+<div class="modal-overlay hidden" id="fullBackupModal">
+    <div class="modal-sheet" style="max-width:560px;">
+        <div class="modal-handle"></div>
+        <div class="modal-title">Full backup with photos</div>
+        <p style="margin:0 0 10px;line-height:1.45;">Saves everything in the app on this device in one file: all projects, Station Photos, schedule and structure photos, and plan sheets on the map. Use it to move to a new phone or computer. The file can be big, so use Wi-Fi if you send it.</p>
+        <div class="restore-file-status" id="fullStatus"></div>
+        <div class="modal-btn-row">
+            <button class="btn btn-secondary" onclick="closeFullBackup()">Close</button>
+            <button class="btn btn-primary" id="fullBtn" onclick="fullBackupStep()">Prepare file</button>
+        </div>
+    </div>
+</div>
+
 <!-- ===== Backup Restore Modal ===== -->
 <div class="modal-overlay hidden" id="backupRestoreModal">
     <div class="modal-sheet" style="max-width:560px;">
@@ -420,7 +436,7 @@
         <div class="modal-title">Restore from Backup</div>
         <div class="field-group">
             <label class="label">Select backup file</label>
-            <input type="file" class="input" id="restoreFileInput" accept=".json" onchange="handleRestoreFile(this)" style="padding:8px;">
+            <input type="file" class="input" id="restoreFileInput" accept=".json,.zip" onchange="handleRestoreFile(this)" style="padding:8px;">
             <div class="restore-file-status" id="restoreFileStatus">No file selected.</div>
         </div>
         <div id="restoreTreeSection" class="hidden">
@@ -431,6 +447,8 @@
                 <button class="btn btn-secondary btn-xs" onclick="treeExpandAll('selTreeWrapRestore',false)">Collapse All</button>
             </div>
             <div class="tree-wrap" id="selTreeWrapRestore"></div>
+            <label class="tree-item-row hidden" id="restoreOtherRow" style="margin-top:8px;"><input type="checkbox" id="restoreOtherCb"> <span id="restoreOtherText"></span></label>
+            <label class="tree-item-row hidden" id="restorePhotosRow" style="margin-top:8px;"><input type="checkbox" id="restorePhotosCb"> <span id="restorePhotosText"></span></label>
         </div>
         <div class="modal-btn-row">
             <button class="btn btn-secondary" onclick="closeModal('backupRestoreModal')">Cancel</button>
@@ -491,6 +509,7 @@ async function init() {
     }
     await renderProjectList();
     if (location.hash === '#restore') openBackupRestore();
+    if (location.hash === '#fullbackup') openFullBackup();
     // Opened from the search on the home page: #project=<id>
     const hp = new URLSearchParams(location.hash.slice(1)).get('project'); if (hp) await openDetailView(hp);
 }
@@ -1270,7 +1289,8 @@ function getSelectionFromContainer(containerId) {
     scope.querySelectorAll('.tree-proj-cb').forEach(projCb => {
         const pid = projCb.dataset.pid;
         const checked = scope.querySelectorAll(`.tree-item-cb[data-pid="${pid}"]:checked`);
-        if (checked.length === 0) return;
+        // a project with nothing listed under it (only its details, lists or settings) goes by its own tick
+        if (checked.length === 0 && (!projCb.checked || scope.querySelector(`.tree-item-cb[data-pid="${pid}"]`))) return;
         const sel = { projectId: pid, levelLoops: [], controlPoints: [], stakeSessions: [], materialIndices: [], compactionTests: [], soilTests: [], bidContracts: [], alignments: [], scheduleItems: [], planSheets: [] };
         checked.forEach(cb => {
             const cat = cb.dataset.cat;
@@ -1314,6 +1334,36 @@ async function confirmBackupExport() {
     } finally { btn.disabled = false; btn.textContent = 'Download'; }
 }
 
+// ---- Full backup (lib/fullbackup.js) ----
+// Two taps: a phone only opens the share sheet right after a tap, and preparing a big file takes longer than that.
+let _fullFile = null, _fullRun = 0;
+function openFullBackup() {
+    closeFullBackup();
+    document.getElementById('fullStatus').textContent = '';
+    document.getElementById('fullBackupModal').classList.remove('hidden');
+}
+function closeFullBackup() {
+    _fullFile = null; _fullRun++;
+    const btn = document.getElementById('fullBtn'); btn.disabled = false; btn.textContent = 'Prepare file';
+    closeModal('fullBackupModal');
+}
+async function fullBackupStep() {
+    const btn = document.getElementById('fullBtn'), st = document.getElementById('fullStatus');
+    btn.disabled = true;
+    try {
+        if (!_fullFile) {
+            const run = _fullRun, r = await FTFull.make(t => { if (run === _fullRun) st.textContent = t; });
+            if (run !== _fullRun) return;   // closed meanwhile
+            _fullFile = r.blob; btn.textContent = 'Save file';
+            st.textContent = `Ready: ${FTFull.summary(r.counts)}. ${FTFull.size(r.blob.size)}. Tap Save file, and keep it in Files, OneDrive or on a computer.`;
+        } else if (await ftSaveTextFile(_fullFile, `fieldtools-full-backup_${todayStr()}.zip`, 'application/zip') !== false) {
+            await ftMarkBackedUp();
+            st.textContent = 'Saved. Check that the file is where you put it before you delete anything.';
+        }
+    } catch (e) { st.textContent = 'Full backup failed: ' + e.message; }
+    btn.disabled = false;
+}
+
 // ---- Backup Restore ----
 let _restorePkg = null;
 
@@ -1332,8 +1382,7 @@ async function handleRestoreFile(input) {
     const statusEl = document.getElementById('restoreFileStatus');
     statusEl.textContent = 'Reading…';
     try {
-        const text = await file.text();
-        const pkg = JSON.parse(text);
+        const pkg = await FTFull.isZip(file) ? await FTFull.open(file) : JSON.parse(await file.text());
         if (pkg.format !== 'surveytoolsbackup-v1' || !Array.isArray(pkg.projects)) {
             statusEl.textContent = 'Invalid backup file format.'; return;
         }
@@ -1343,20 +1392,29 @@ async function handleRestoreFile(input) {
         document.getElementById('restoreTreeSection').classList.remove('hidden');
         document.getElementById('backupRestoreConfirmBtn').disabled = false;
         await buildSelectionTreeFromPkg(pkg);
+        const row = (id, on, text) => { document.getElementById(id + 'Row').classList.toggle('hidden', !on); document.getElementById(id + 'Cb').checked = !!on; document.getElementById(id + 'Text').textContent = text; };
+        const nOther = ftCountOther(pkg.other), nPhotos = (pkg.stationPhotos || []).length;
+        row('restoreOther', pkg.other, `App settings${nOther ? ` and ${nOther} item${nOther === 1 ? '' : 's'} not in a project` : ''}`);
+        row('restorePhotos', nPhotos, `Station Photos (${nPhotos})`);
     } catch(e) { statusEl.textContent = 'Error: ' + e.message; }
 }
 
 async function confirmBackupRestore() {
     if (!_restorePkg) return;
     const sel = getSelectionFromContainer('selTreeWrapRestore');
-    if (!sel.length) { showToast('Nothing selected.'); return; }
+    const other = document.getElementById('restoreOtherCb').checked && _restorePkg.other, photos = document.getElementById('restorePhotosCb').checked && _restorePkg.stationPhotos;
+    if (!sel.length && !other && !photos) { showToast('Nothing selected.'); return; }
     const btn = document.getElementById('backupRestoreConfirmBtn');
     btn.disabled = true; btn.textContent = 'Importing…';
     try {
-        const summary = await ftImportSelected(_restorePkg, sel);
+        const summary = await ftImportSelected({ ..._restorePkg, projects: _restorePkg.projects.filter(pd => sel.some(s => s.projectId === pd.project.id)) }, sel);
+        if (other) summary.push(await ftRestoreOther(other));
+        if (photos) summary.push(await FTFull.restorePhotos(photos, t => { btn.textContent = t; }));
         closeModal('backupRestoreModal');
         await renderProjectList();
         showToast('Restored: ' + ftImportSummaryText(summary) + '.');
+    } catch (e) {
+        document.getElementById('restoreFileStatus').textContent = 'Restore stopped: ' + e.message + ' What was restored so far is kept. You can restore the same file again.';
     } finally { btn.disabled = false; btn.textContent = 'Restore Selected'; }
 }
 
