@@ -12,6 +12,7 @@ const ASSETS = [
   './area.html',
   './hma.html',
   './manifest.json',
+  './db.js',
   './icon.png',
   './controlpoints.html',
   './planset.html',

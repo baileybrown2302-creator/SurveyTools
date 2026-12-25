@@ -200,6 +200,10 @@
                     <div class="cl-date">Dec 24, 2026</div>
                     <div class="cl-title">Existing work on the SLI schedules</div>
                     <ul class="cl-items">
+                        <li><strong>No signal:</strong> your projects and points now open and save right after an app update, even if you lose signal before opening the app again.</li>
+                        <li>Beta: new <b>Full backup</b> (Project Manager, or the link under <b>Back up now</b>) saves everything on the phone or computer in one file: all projects, Station Photos, schedule and structure photos and plan sheets. Put it back with <b>Restore</b>.</li>
+                        <li>Beta: <b>Back up now</b> also saves tests, level loops and bid contracts that aren&rsquo;t in a project, Grade and Area &amp; Volume results, your initials and settings. It leaves out photos and plan sheets.</li>
+                        <li>Beta: <b>Restore</b> brings back coordinate settings and stakeout lists for projects with no alignment, and projects that have nothing in them yet.</li>
                         <li><strong>Export:</strong> on the SLI schedules only what is drawn in green on the plans is green in Excel and left out of the quantities. New work on the same line, such as new wires in existing conduit, now has its quantity and breakout.</li>
                         <li><strong>Scanned plans:</strong> conduit runs with several circuits now have their conduit and wire quantities, and lengths and counts are read more reliably. A pull box that replaces an existing one counts as new.</li>
                         <li><strong>Breakouts:</strong> a schedule line with nothing new on it takes the breakout of the lines above and below it. When those differ, or there is only one, <b>Breakouts</b> and <b>Export</b> ask you to pick.</li>
@@ -659,12 +663,14 @@
             let projects = [];
             try { projects = await ftGetAllProjects(); } catch (e) {}
             const last = await ftLastBackup();
-            if (!projects.length && !last) { row.classList.add('hidden'); return; }
+            const any = projects.length || (await Promise.all(['levelLoops', 'soilTests', 'compactionTests', 'bidContracts'].map(s => ftGetAll(s)))).some(a => a.length);
+            if (!any && !last) { row.classList.add('hidden'); return; }
             const days = last ? Math.floor((Date.now() - last) / 86400000) : null, due = !last || days >= FT_BACKUP_DAYS;
             document.getElementById('backupTitle').textContent = !last ? 'Not backed up yet' : days === 0 ? 'Backed up today' : days === 1 ? 'Backed up yesterday' : `Last backup ${days} days ago`;
             document.getElementById('backupSub').innerHTML = due
                 ? 'Removing the app from the home screen deletes everything in it. Save a backup to Files or OneDrive. <a href="project_manager.html#restore" style="color:inherit;">Restore</a>'
                 : `Next reminder in ${FT_BACKUP_DAYS - days} day${FT_BACKUP_DAYS - days !== 1 ? 's' : ''} · <a href="project_manager.html#restore" style="color:inherit;">Restore</a>`;
+            document.getElementById('backupSub').innerHTML += ' · <a href="project_manager.html#fullbackup" style="color:inherit;">Full backup with photos</a>';
             row.classList.toggle('due', due); row.classList.remove('hidden');
         }
         async function resetBetaSample() {

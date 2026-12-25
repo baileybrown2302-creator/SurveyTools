@@ -453,6 +453,18 @@ async function _ftPhotoToJson(ph) {
   const { blob, ...rest } = ph;
   return { ...rest, type: blob.type || 'image/jpeg', data: btoa(bin) };
 }
+// opts.putPicture (lib/fullbackup.js): the picture becomes a file of its own beside the JSON instead of text inside it
+async function _ftPhotoOut(ph, opts) {
+  if (!opts.putPicture) return _ftPhotoToJson(ph);
+  const { blob, ...rest } = ph;
+  return { ...rest, type: blob.type || 'image/jpeg', file: await opts.putPicture(blob, 'photos/' + ph.id) };
+}
+// j.load: set by lib/fullbackup.js, reads that file when its turn comes
+async function _ftPhotoIn(j) {
+  if (!j.load) return _ftPhotoFromJson(j);
+  const { load, file, type, ...rest } = j;
+  return { ...rest, blob: await load() };
+}
 function _ftPhotoFromJson(j) {
   const bin = atob(j.data || ''), buf = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
@@ -513,6 +525,7 @@ async function _ftSheetsForExport(projectId, opts = {}) {
     if (opts.onStatus) opts.onStatus(`Preparing plan sheet ${i + 1} of ${all.length}\u2026`);
     const blob = await ftGetSetting('ftSheetImg:' + all[i].id, null);
     if (!blob) continue;
+    if (opts.putPicture) { out.sheets.push({ ...all[i], pic: { type: blob.type, file: await opts.putPicture(blob, 'plan-sheets/' + all[i].id) } }); continue; }
     const p = await ftSheetPicToSend(blob), { data, type } = await _ftPhotoToJson({ blob: p.blob });
     out.sheets.push({ ...all[i], imgW: p.w, imgH: p.h, pic: { type, data } });
   }
@@ -527,7 +540,7 @@ async function _ftImportSheets(projectId, inc, ids, n) {
   const have = await ftGetSheetLayers(projectId), r = have || { projectId, updatedAt: 0, look: inc.look || 'auto', types: inc.types || {}, sheets: [] };
   r.sheets = r.sheets || [];
   const place = s => { const { on, pic, imgW, imgH, ...rest } = s; return _ftSameJson(rest); };
-  const savePic = s => ftSetSetting('ftSheetImg:' + s.id, _ftPhotoFromJson(s.pic).blob), dropPic = id => ftDelete('settings', 'ftSheetImg:' + id);
+  const savePic = async s => ftSetSetting('ftSheetImg:' + s.id, (await _ftPhotoIn(s.pic)).blob), dropPic = id => ftDelete('settings', 'ftSheetImg:' + id);
   let changed = false;
   for (const s of inc.sheets || []) {
     if ((ids && !ids.includes(s.id)) || !s.pic) continue;
@@ -596,7 +609,15 @@ async function ftSaveStationingSettingsIfMissing(projectId, ps) {
   if (!ps) return false;
   const s = (await ftGetSetting('ftStationing', null)) || { g: {}, p: {} };
   s.p = s.p || {};
-  if (s.p[projectId] && Object.keys(s.p[projectId]).length > 2) return false;
+  const have = s.p[projectId];
+  if (have && Object.keys(have).length > 2) {
+    // this device's coordinate settings stay, but its empty stakeout list doesn't keep the file's points out
+    const points = x => (x.stakeList || []).length || (x.stakeLists || []).some(l => (l.points || []).length);
+    if (points(have) || !points(ps)) return false;
+    have.stakeList = ps.stakeList || []; have.stakeLists = ps.stakeLists || []; have.stakeListId = ps.stakeListId || '';
+    await ftSetSetting('ftStationing', s);
+    return true;
+  }
   s.p[projectId] = Object.assign(s.p[projectId] || {}, ps);
   await ftSetSetting('ftStationing', s);
   return true;
@@ -691,7 +712,8 @@ async function ftExportSelected(selProjects, opts = {}) {
       soilTests: pick(m.soilTests, sel.soilTests),
       bidContracts: pick(m.bidContracts, sel.bidContracts),
       alignments: pick(m.alignments, sel.alignments || []),
-      stationingSettings: pick(m.alignments, sel.alignments || []).length ? await ftGetStationingSettings(sel.projectId) : null,
+      // coordinate settings and stakeout lists go with the alignments, or by themselves when the project has none
+      stationingSettings: !m.alignments.length || pick(m.alignments, sel.alignments || []).length ? await ftGetStationingSettings(sel.projectId) : null,
     });
     const schedItems = pick(m.scheduleItems, sel.scheduleItems || []), pd = result.projects[result.projects.length - 1];
     // structure lists travel with the project (they are set up in the office) unless the selection leaves them out
@@ -700,7 +722,7 @@ async function ftExportSelected(selProjects, opts = {}) {
       const sf = await ftGetStructField(sel.projectId);
       if (sf && Object.keys(sf.notes).length) pd.structField = sf;
       if (opts.schedulePhotos) {
-        const ph = []; for (const p of await ftGetStructPhotosForProject(sel.projectId)) if (p.blob) ph.push(await _ftPhotoToJson(p));
+        const ph = []; for (const p of await ftGetStructPhotosForProject(sel.projectId)) if (p.blob) ph.push(await _ftPhotoOut(p, opts));
         if (ph.length) pd.structPhotos = ph;
       }
     }
@@ -712,7 +734,7 @@ async function ftExportSelected(selProjects, opts = {}) {
       if (opts.schedulePhotos) {
         const ids = new Set(schedItems.map(i => i.id));
         pd.schedulePhotos = [];
-        for (const ph of await ftGetSchedulePhotosForProject(sel.projectId)) if (ids.has(ph.itemId) && ph.blob) pd.schedulePhotos.push(await _ftPhotoToJson(ph));
+        for (const ph of await ftGetSchedulePhotosForProject(sel.projectId)) if (ids.has(ph.itemId) && ph.blob) pd.schedulePhotos.push(await _ftPhotoOut(ph, opts));
       }
     }
   }
@@ -809,7 +831,8 @@ async function ftImportSelected(pkg, selProjects) {
         await ftSaveAlignment(inc); n.updated++;
       } else n.kept++;
     }
-    if (alignsIn.length && pd.stationingSettings) await ftSaveStationingSettingsIfMissing(projId, pd.stationingSettings);
+    // Coordinate settings and stakeout lists: also for a project without alignments
+    if (pd.stationingSettings && (alignsIn.length || !(pd.alignments || []).length)) await ftSaveStationingSettingsIfMissing(projId, pd.stationingSettings);
 
     // Schedules: items merge one by one (newer wins); the label map / imported sheets record too
     const schedIn = pick(pd.scheduleItems, sel?.scheduleItems);
@@ -823,7 +846,7 @@ async function ftImportSelected(pkg, selProjects) {
     // field status of the notes: merged note by note, so two phones can mark notes of the same project
     if (pd.structField && sel?.structureLists !== false) { const m = await ftMergeStructField(projId, pd.structField); for (const k in m) n[k] += m[k]; }
     if (pd.structPhotos && sel?.structureLists !== false) {
-      for (const j of pd.structPhotos) if (!(await ftGet('schedulePhotos', j.id))) { await ftSaveSchedulePhoto(_ftPhotoFromJson({ ...j, projectId: projId })); n.added++; }
+      for (const j of pd.structPhotos) if (!(await ftGet('schedulePhotos', j.id))) { await ftSaveSchedulePhoto(await _ftPhotoIn({ ...j, projectId: projId })); n.added++; }
     }
     if (pd.breakouts) {
       const inc = { ...pd.breakouts, projectId: projId }, ex = await ftGetBreakouts(projId);
@@ -837,7 +860,7 @@ async function ftImportSelected(pkg, selProjects) {
     for (const it of schedIn) await merge('scheduleItems', it, await ftGetScheduleItem(it.id));
     if (schedIn.length && pd.schedulePhotos) {
       const ids = new Set(schedIn.map(i => i.id));
-      for (const j of pd.schedulePhotos) if (ids.has(j.itemId) && !(await ftGet('schedulePhotos', j.id))) { await ftSaveSchedulePhoto(_ftPhotoFromJson({ ...j, projectId: projId })); n.added++; }
+      for (const j of pd.schedulePhotos) if (ids.has(j.itemId) && !(await ftGet('schedulePhotos', j.id))) { await ftSaveSchedulePhoto(await _ftPhotoIn({ ...j, projectId: projId })); n.added++; }
     }
 
     summary.push({ projectId: projId, ...n, skipped: n.same + n.kept });
@@ -857,7 +880,8 @@ function ftImportSummaryText(summary) {
 
 // --- One-tap full backup + reminder ---
 const FT_BACKUP_DAYS = 7;
-// Everything in the app, as a Project Manager backup file (all projects, archived included)
+// Everything in the app except pictures, as a Project Manager backup file (all projects, archived included).
+// With pictures and Station Photos: FTFull (lib/fullbackup.js).
 async function ftBackupEverything(opts = {}) {
   const projects = await ftGetAllProjects(), sel = [];
   for (const p of projects) {
@@ -869,7 +893,54 @@ async function ftBackupEverything(opts = {}) {
   const pkg = await ftExportSelected(sel, opts);
   // stake lists / coordinate settings are kept for every project, even ones without alignments
   for (const pd of pkg.projects) if (!pd.stationingSettings && typeof ftGetStationingSettings === 'function') pd.stationingSettings = await ftGetStationingSettings(pd.project.id);
+  pkg.other = await ftBackupOther(pkg);
   return pkg;
+}
+// What the projects in pkg don't cover: { stores: { <store>: [records] }, alignments, settings }. Records that belong to no project
+// (or were left out of their project's part), calculator results and the app's settings.
+const FT_NOT_BACKED_UP = /:|^(ftSyncCfg|ftSyncState|ftLastBackup|betaSeed.*)$/;   // ':' = kept for one project (goes with it); a crew sync key is this device's own
+async function ftBackupOther(pkg) {
+  const db = await ftOpenDB(), out = { stores: {}, alignments: [], settings: {} }, ids = new Set(pkg.projects.map(pd => pd.project.id));
+  const inFile = { projects: 'project', levelProjects: 'levelProject', controlProjects: 'controlProject', scheduleProjects: 'scheduleProject' };   // others: same name as the store
+  for (const store of db.objectStoreNames) {
+    if (['settings', 'stakeContext', 'schedulePhotos'].includes(store)) continue;
+    const key = db.transaction(store).objectStore(store).keyPath, done = new Set();
+    for (const pd of pkg.projects) for (const r of [].concat(pd[inFile[store] || store] || [])) done.add(r[key]);
+    const left = (await ftGetAll(store)).filter(r => !done.has(r[key]));
+    if (left.length) out.stores[store] = left;
+  }
+  const al = new Set(pkg.projects.flatMap(pd => pd.alignments.map(a => a.id)));
+  out.alignments = ((await _ftAlignTx('readonly', os => os.getAll())) || []).filter(a => !al.has(a.id));
+  const keys = await new Promise((res, rej) => { const r = db.transaction('settings').objectStore('settings').getAllKeys(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  for (const k of keys) {
+    if (FT_NOT_BACKED_UP.test(k)) continue;
+    let v = await ftGetSetting(k);
+    if (v instanceof Blob) continue;
+    if (k === 'ftStationing' && v) v = { ...v, p: Object.fromEntries(Object.entries(v.p || {}).filter(([id]) => !ids.has(id))) };
+    out.settings[k] = v;
+  }
+  return out;
+}
+function ftCountOther(other) { return other ? Object.values(other.stores || {}).reduce((n, a) => n + a.length, 0) + (other.alignments || []).length : 0; }
+// Put them back. Records: newer wins, as in ftImportSelected. Settings: this device's own stay, only missing ones are filled in.
+async function ftRestoreOther(other) {
+  const n = { added: 0, updated: 0, same: 0, kept: 0 }, db = await ftOpenDB();
+  for (const [store, recs] of Object.entries(other.stores || {})) {
+    if (!db.objectStoreNames.contains(store)) continue;
+    // the Area & Volume list is one running total: never mix two devices' lists
+    if (store === 'areaTotals' && (await ftGetAll(store)).some(r => !recs.some(x => x.id === r.id))) { n.kept += recs.length; continue; }
+    const key = db.transaction(store).objectStore(store).keyPath;
+    for (const r of recs) n[await _ftMergeRecord(store, r, await ftGet(store, r[key]))]++;
+  }
+  for (const a of other.alignments || []) if (await ftGetAlignment(a.id)) n.same++; else { await ftSaveAlignment(a); n.added++; }
+  const plain = v => v && typeof v === 'object' && !Array.isArray(v);
+  const fill = (have, inc) => {
+    if (have === undefined || have === null || have === '') return inc;
+    if (plain(have) && plain(inc)) for (const k of Object.keys(inc)) have[k] = fill(have[k], inc[k]);
+    return have;
+  };
+  for (const [k, v] of Object.entries(other.settings || {})) if (!FT_NOT_BACKED_UP.test(k)) await ftSetSetting(k, fill(await ftGetSetting(k), v));
+  return { projectId: null, ...n, skipped: n.same + n.kept };
 }
 // Save a backup: share sheet on phones (Save to Files / OneDrive / Mail), download elsewhere
 async function ftSaveBackupFile(pkg, name) {
