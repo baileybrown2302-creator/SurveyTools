@@ -1,7 +1,7 @@
 # SurveyTools
 Level Looping tool and other survey helping tools
 
-Developer notes (layout, release checklist, tests): see [CLAUDE.md](CLAUDE.md). Tests: `python -m pytest tests -q`; before committing: `python3 tools/check_release.py`.
+Developer notes (layout, release checklist, tests): see [docs/dev-notes.md](docs/dev-notes.md). Tests: `python -m pytest tests -q`; before committing: `python3 tools/check_release.py`.
 
 ## Demo version (`/demo/`)
 
